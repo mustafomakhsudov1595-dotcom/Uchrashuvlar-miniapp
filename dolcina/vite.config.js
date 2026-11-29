@@ -6,5 +6,5 @@ import { resolve } from 'node:path';
 export default defineConfig({
   plugins: [react()],
   build: { rollupOptions: { input: { main: resolve('index.html'), admin: resolve('admin.html') } } },
-  server: { host: true, port: 5175, allowedHosts: true, proxy: { '/api': 'http://localhost:3000', '/uploads': 'http://localhost:3000' } },
+  server: { host: true, port: 5175, allowedHosts: true, proxy: { '/api': 'http://localhost:8787', '/uploads': 'http://localhost:8787' } },
 });

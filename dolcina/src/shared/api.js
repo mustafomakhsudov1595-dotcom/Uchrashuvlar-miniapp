@@ -25,5 +25,6 @@ export const adminApi = (token) => ({
   delCategory: (id) => call('DELETE', '/api/admin/category/' + id, null, token),
   saveSettings: (s) => call('POST', '/api/admin/settings', s, token),
   status: (id, status) => call('POST', `/api/admin/order/${id}/status`, { status }, token),
+  setupBot: () => call('POST', '/api/admin/setup-bot', {}, token),
   upload: (dataUrl) => call('POST', '/api/admin/upload', { dataUrl }, token),
 });

@@ -221,6 +221,7 @@ function Categories({ data, api, reload }) {
 function Settings({ data, api, reload }) {
   const [s, setS] = useState(data.settings);
   const [ok, setOk] = useState(false);
+  const [bot, setBot] = useState('');
   const set = (k, v) => setS((x) => ({ ...x, [k]: v }));
   const save = async () => { await api.saveSettings(s); setOk(true); setTimeout(() => setOk(false), 2000); reload(); };
   return (
@@ -232,6 +233,12 @@ function Settings({ data, api, reload }) {
       <label className="field"><span>Ish vaqti</span><input value={s.hours} onChange={(e) => set('hours', e.target.value)} /></label>
       <label className="field"><span>Yetkazib berish haqida</span><input value={s.deliveryNote} onChange={(e) => set('deliveryNote', e.target.value)} /></label>
       <button className="btn" onClick={save}>{ok ? '✓ Saqlandi' : 'Saqlash'}</button>
+    </div>
+    <div className="box" style={{ marginTop: 12 }}>
+      <b>🤖 Telegram bot</b>
+      <p className="muted">Bir marta bosing: bot shu sayt bilan ulanadi (/start, menyu tugmasi, admin xabarlari).</p>
+      <button className="btn" onClick={async () => { setBot('...'); try { const r = await api.setupBot(); setBot(r.ok ? `✅ @${r.username} ulandi` : '❌ Ulanmadi'); } catch (e) { setBot('❌ ' + e.message); } }}>Botni ulash</button>
+      {bot && <p style={{ fontWeight: 700 }}>{bot}</p>}
     </div></div>
   );
 }

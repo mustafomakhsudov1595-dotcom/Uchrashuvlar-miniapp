@@ -1,0 +1,27 @@
+name: Deploy Dolcina (Cloudflare)
+on:
+  push:
+    branches: [main, ccr-6cba9e65-wt0qya]
+    paths: ['dolcina/**', '.github/workflows/deploy-dolcina.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run build
+        working-directory: dolcina
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: dolcina
+          command: deploy
+          secrets: |
+            BOT_TOKEN
+            ADMIN_PASSWORD
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}

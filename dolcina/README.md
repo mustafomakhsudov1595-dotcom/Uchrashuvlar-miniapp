@@ -1,31 +1,29 @@
-# Dolcina Gelato — Telegram Mini App (mijozlar + admin panel + bot)
+# Dolcina Gelato — Telegram Mini App (Cloudflare Workers)
 
-- **Mijoz ilovasi** (`/`): kategoriyalar, mahsulotlar, aksiyalar, savat, buyurtma, buyurtmalar tarixi, info/xarita. Har bir dona 10 000 so'm, **kamida 5 dona** (admin sozlamalarda o'zgartiradi).
-- **Admin panel** (`/admin.html`, parol: `dolcina2026`): statistika, buyurtmalar (holat o'zgartirish), mahsulotlar (rasm bilan), aksiyalar (har kategoriya uchun alohida), kategoriyalar, sozlamalar.
-- **Bot**: `/start` — logotip, gelato haqida ma'lumot, «Buyurtma berish» va «Manzil» tugmalari. Yangi buyurtma adminga Telegram'da keladi, mijozga esa holat o'zgarganda xabar boradi.
+- **Mijoz ilovasi** `/` — menyu, aksiya, savat, buyurtma (har dona 10 000 so'm, kamida 5 dona).
+- **Admin panel** `/admin.html` — parol `dolcina2026` (o'zgartirish: `ADMIN_PASSWORD`). Statistika, buyurtmalar, mahsulotlar, aksiyalar, kategoriyalar, sozlamalar.
+- **Bot** — `/start` ma'lumot + tugmalar. Cloudflare'da webhook orqali ishlaydi.
+- Backend: Worker + Durable Object (ma'lumotlar), statik fayllar Workers Assets'da. Hammasi bitta Worker.
 
-## Ishga tushirish
+## Cloudflare'ga joylash (GitHub Actions orqali)
+
+1. https://dash.cloudflare.com → **My Profile → API Tokens → Create Token** → shablon **Edit Cloudflare Workers**. Tokenni nusxalang.
+   **Account ID** — dash.cloudflare.com → Workers & Pages sahifasining o'ng tomonida.
+2. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BOT_TOKEN` (BotFather tokeni), `ADMIN_PASSWORD` (`dolcina2026`).
+3. **Actions → Deploy Dolcina (Cloudflare) → Run workflow** (yoki shu branchga push qiling).
+   Tugagach manzil chiqadi: `https://dolcina-gelato.<akkaunt>.workers.dev`.
+4. Admin panelni oching (`<manzil>/admin.html`) → parol → **Sozlamalar → «Botni ulash»**. Tamom: botga `/start` yozing.
+5. Admin panelda telefon va manzil matnini to'ldiring.
+
+## Lokal sinov
 
 ```bash
-cd dolcina
-cp .env.example .env     # BOT_TOKEN va WEBAPP_URL ni to'ldiring
 npm install
-npm run build
-npm start                # http://localhost:3000
+npm run dev:worker     # http://localhost:8787
 ```
-
-Ishlab chiqish: `npm run server` (bir terminalda) va `npm run dev` (ikkinchisida, http://localhost:5175).
-
-## Internetga joylash (server kerak)
-
-Admin panel va buyurtmalar umumiy bo'lishi uchun backend kerak, shuning uchun GitHub Pages yetmaydi.
-Render.com: New → Blueprint → shu repo (`render.yaml` tayyor). Environment'ga `BOT_TOKEN` va `WEBAPP_URL` (masalan `https://dolcina-gelato.onrender.com`) kiriting.
-Ma'lumotlar `data/` papkada saqlanadi — hostingda doimiy disk ulang.
 
 ## Xavfsizlik
 
-- **Bot tokenini kodga yoki GitHub'ga yozmang** — faqat `BOT_TOKEN` muhit o'zgaruvchisida. Token chatda ochiq yozilgan bo'lsa, @BotFather → `/revoke` bilan yangilang.
+- Bot tokeni faqat GitHub Secrets / Cloudflare secret'da. Kodga yozmang. Chatda ochiq yozilgan bo'lsa, @BotFather → `/revoke` qiling.
 - Narxlar serverda qayta hisoblanadi, Telegram `initData` serverda tekshiriladi.
-- Admin parolini hostingda `ADMIN_PASSWORD` orqali almashtirishingiz mumkin.
-- Admin panelni Telegram ichida ochib kirsangiz, yangi buyurtma xabarlari sizga keladi (yoki `ADMIN_CHAT_IDS`).
-- Manzilni admin panel → Sozlamalar'da to'ldiring (xarita havolasi tayyor).
