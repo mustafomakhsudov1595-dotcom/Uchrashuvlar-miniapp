@@ -123,7 +123,7 @@ function orderText(o, head) {
     `${o.delivery === 'delivery' ? '🚚 Yetkazib berish' : '🏪 Olib ketish'}\n` +
     (o.address ? `📍 ${esc(o.address)}\n` : '') + (o.date ? `🗓 ${fmtDate(o.date)}\n` : '') +
     (o.inscription ? `✍️ Yozuv: «${esc(o.inscription)}»\n` : '') +
-    `👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n` + (o.comment ? `💬 ${esc(o.comment)}\n` : '') + (o.username ? `✈️ @${esc(o.username)}` : '')
+    `👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n` + (o.comment ? `💬 ${esc(o.comment)}\n` : '') + (o.username ? `✈️ @${esc(o.username)}` : '') + (o.guest ? '🌐 Saytdan buyurtma' : '')
   );
 }
 async function notifyAdmins(env, o, ids) {
@@ -150,7 +150,7 @@ async function onCallback(env, q, sql) {
       chat_id: q.message.chat.id, message_id: q.message.message_id, text: orderText(o, '📋 Buyurtma'),
       parse_mode: 'HTML', reply_markup: adminMarkup(env, id, status),
     }),
-    say(env, row.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[status] || ''}`),
+    row.user_id && say(env, row.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[status] || ''}`),
   ]);
 }
 
@@ -204,7 +204,10 @@ async function api(req, env, ctx, url, sql) {
     return json({ shop: SHOP, settings: getSettings(sql), categories: c.map(cat), products: pr.map(prod) });
   }
 
-  const u = await verifyInitData(env, req.headers.get('x-init-data'));
+  let u = await verifyInitData(env, req.headers.get('x-init-data'));
+  // Sayt (Telegram'siz) rejimi: faqat buyurtma va promokod tekshiruvi ruxsat etiladi
+  const guestOk = (p === '/api/orders' && m === 'POST') || (p === '/api/promo' && m === 'POST');
+  if (!u && guestOk) u = { id: 0, guest: true };
   if (!u) return json({ error: 'Telegram orqali oching' }, 401);
   const isAdmin = isAdminId(env, sql, u.id);
 
@@ -213,7 +216,8 @@ async function api(req, env, ctx, url, sql) {
   if (p === '/api/orders' && m === 'POST') {
     const b = await body();
     const recent = first('SELECT COUNT(*) c FROM orders WHERE user_id = ? AND created_at > ?', u.id, new Date(Date.now() - 3600e3).toISOString());
-    if (recent.c >= 5) return json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring" }, 429);
+    if (u.guest && recent.c >= 40) return json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring" }, 429);
+    if (!u.guest && recent.c >= 5) return json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring" }, 429);
     const settings = getSettings(sql);
     if (!settings.open) return json({ error: "Hozir buyurtmalar qabul qilinmayapti. Keyinroq urinib ko'ring" }, 400);
     const { items, soldOut } = resolveItems(b.items);
@@ -221,6 +225,10 @@ async function api(req, env, ctx, url, sql) {
     if (!items.length) return json({ error: "Savat bo'sh" }, 400);
     const name = clean(b.name, 80), phone = clean(b.phone, 30);
     if (!name || phone.replace(/\D/g, '').length < 9) return json({ error: "Ism va telefonni to'g'ri kiriting" }, 400);
+    if (b.website) return json({ id: 0 }); // bot tuzog'i: odam to'ldirmaydigan maydon
+    const digits = phone.replace(/\D/g, '');
+    const samePhone = all('SELECT data FROM orders WHERE created_at > ?', new Date(Date.now() - 3600e3).toISOString()).filter((r) => { try { return JSON.parse(r.data).phone.replace(/\D/g, '') === digits; } catch { return false; } }).length;
+    if (samePhone >= 3) return json({ error: "Bu raqamdan juda ko'p buyurtma berildi. Qo'ng'iroq qiling: " + SHOP.phone }, 429);
     const delivery = b.delivery === 'delivery' ? 'delivery' : 'pickup';
     const address = clean(b.address, 300);
     if (delivery === 'delivery' && !address) return json({ error: 'Manzilni kiriting' }, 400);
@@ -240,11 +248,11 @@ async function api(req, env, ctx, url, sql) {
       promo = pr.code; discount = pr.discount;
     }
     const fee = delivery === 'delivery' ? settings.deliveryFee : 0;
-    const data = { promo, discount, inscription: clean(b.inscription, 120), username: u.username || '', items, fee, total: subtotal - discount + fee, name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
+    const data = { guest: !!u.guest, promo, discount, inscription: clean(b.inscription, 120), username: u.username || '', items, fee, total: subtotal - discount + fee, name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
     const createdAt = new Date().toISOString();
     const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, 'new', createdAt, JSON.stringify(data));
     if (promo) run('UPDATE promos SET uses = uses + 1 WHERE code = ?', promo);
-    saveUser(sql, u);
+    if (!u.guest) saveUser(sql, u);
     const order = { ...data, id: r, userId: u.id, status: 'new', createdAt };
     ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
     return json({ id: order.id });
@@ -418,7 +426,7 @@ async function api(req, env, ctx, url, sql) {
     const o = await first('SELECT * FROM orders WHERE id = ?', id);
     if (!o || !STATUSES[b.status]) return json({ error: "noto'g'ri" }, 400);
     await run('UPDATE orders SET status = ? WHERE id = ?', b.status, id);
-    if (o.status !== b.status) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[b.status] || ''}`));
+    if (o.status !== b.status && o.user_id) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[b.status] || ''}`));
     return json({ ok: true });
   }
   return json({ error: 'not found' }, 404);
