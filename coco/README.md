@@ -50,3 +50,14 @@ DEV_AUTH=1 node server/index.js   # API, Telegramsiz sinash (hamma admin hisobla
 npm run dev                       # Vite, /api ni 3000 portga yo'naltiradi
 ```
 `DEV_AUTH=1` ni hech qachon ishlab turgan serverda yoqmang.
+
+## Cloudflare'ga joylash (hozirgi holat)
+
+Ilova Cloudflare Worker sifatida ishlaydi: https://coco-shop.uchrashuvlar-mini-app.workers.dev
+Kod: `worker/index.js`, sozlama: `wrangler.toml`. Ma'lumotlar Durable Object (SQLite) ichida saqlanadi, bot webhook orqali ishlaydi.
+
+```bash
+npm run build && npx wrangler deploy         # yangilash
+npx wrangler secret put ADMIN_IDS            # adminlar: 123456,789012
+```
+Sirlar (`BOT_TOKEN`, `WEBHOOK_SECRET`, `ADMIN_IDS`) faqat Cloudflare'da saqlanadi. Webhook: `setWebhook` → `https://<domen>/webhook/<WEBHOOK_SECRET>`.

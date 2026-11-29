@@ -3,3 +3,5 @@ dist
 .env
 data/db.json
 data/uploads
+.dev.vars
+.wrangler

@@ -1,0 +1,20 @@
+name = "coco-shop"
+main = "worker/index.js"
+compatibility_date = "2025-09-01"
+
+[vars]
+WEBAPP_URL = "https://coco-shop.uchrashuvlar-mini-app.workers.dev"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/uploads/*", "/webhook/*"]
+
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Store"]
