@@ -4,7 +4,8 @@ import { confirmDialog, notify, haptic } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
 
 const DAY = 86400000;
-const revenue0 = (list) => list.filter((o) => o.status !== 'cancelled').reduce((t, o) => t + o.total, 0);
+const counted = (o) => o.status !== 'cancelled' && o.status !== 'awaiting';
+const revenue0 = (list) => list.filter(counted).reduce((t, o) => t + o.total, 0);
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
 
 export default function App() {
@@ -27,7 +28,7 @@ export default function App() {
 
   const say = (m) => { notify(); setToast(m); };
   const props = { d, reload: load, say };
-  const newCount = d.orders.filter((o) => o.status === 'new').length;
+  const newCount = d.orders.filter((o) => o.status === 'new' || o.status === 'awaiting').length;
 
   return (
     <>
@@ -62,18 +63,18 @@ function Stats({ d }) {
     const from = range === 0 ? 0 : startOfDay(Date.now()) - (range - 1) * DAY;
     const inRange = d.orders.filter((o) => new Date(o.createdAt).getTime() >= from);
     const span = range === 0 ? 0 : range * DAY;
-    const prev = range === 0 ? [] : d.orders.filter((o) => { const t = new Date(o.createdAt).getTime(); return t >= from - span && t < from && o.status !== 'cancelled'; });
+    const prev = range === 0 ? [] : d.orders.filter((o) => { const t = new Date(o.createdAt).getTime(); return t >= from - span && t < from && counted(o); });
     const prevRevenue = prev.reduce((t, o) => t + o.total, 0);
     const delta = range === 0 ? null : prevRevenue ? Math.round(((revenue0(inRange) - prevRevenue) / prevRevenue) * 100) : revenue0(inRange) ? 100 : null;
-    const delivery = inRange.filter((o) => o.status !== 'cancelled' && o.delivery === 'delivery').length;
-    const valid = inRange.filter((o) => o.status !== 'cancelled');
+    const delivery = inRange.filter((o) => counted(o) && o.delivery === 'delivery').length;
+    const valid = inRange.filter((o) => counted(o));
     const revenue = valid.reduce((t, o) => t + o.total, 0);
     const top = {};
     valid.forEach((o) => o.items.forEach((i) => { top[i.name] = top[i.name] || { name: i.name, qty: 0, sum: 0 }; top[i.name].qty += i.qty; top[i.name].sum += i.qty * i.price; }));
     const days = [];
     for (let k = 6; k >= 0; k--) {
       const t = startOfDay(Date.now()) - k * DAY;
-      const v = d.orders.filter((o) => o.status !== 'cancelled' && startOfDay(o.createdAt) === t);
+      const v = d.orders.filter((o) => counted(o) && startOfDay(o.createdAt) === t);
       days.push({ label: new Date(t).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }), sum: v.reduce((a, o) => a + o.total, 0), n: v.length });
     }
     const byStatus = {};
@@ -131,20 +132,22 @@ function Stats({ d }) {
 }
 
 /* ---------------- Buyurtmalar ---------------- */
-const NEXT = { new: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
+const NEXT = { new: ['confirmed', 'cancelled'], awaiting: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
 const BTNL = { confirmed: 'Tasdiqlash', ready: 'Tayyor', delivered: 'Topshirildi', cancelled: 'Bekor qilish' };
+const btnLabel = (status, st) => (status === 'awaiting' ? { confirmed: "To'lovni tasdiqlash", cancelled: 'Rad etish' }[st] : BTNL[st]);
 const when = (x) => { const t = new Date(x); return isNaN(t) ? x : t.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }); };
 
 function Orders({ d, reload, say }) {
   const [f, setF] = useState('all');
   const [q, setQ] = useState('');
   const [due, setDue] = useState('');
+  const [viewer, setViewer] = useState('');
   const term = q.trim().toLowerCase();
   const dayKey = (x) => { const t = new Date(x); return isNaN(t) ? '' : `${t.getFullYear()}-${t.getMonth()}-${t.getDate()}`; };
   const keyOf = (plus) => dayKey(Date.now() + plus * DAY);
   const counts = Object.fromEntries(Object.keys(d.statuses).map((k) => [k, d.orders.filter((o) => o.status === k).length]));
   let list = d.orders.filter((o) => (f === 'all' || o.status === f) && (!term || `${o.id} ${o.name} ${o.phone} ${o.username}`.toLowerCase().includes(term))
-    && (!due || (o.status !== 'cancelled' && dayKey(o.date) === keyOf(due === 'today' ? 0 : 1))));
+    && (!due || (counted(o) && dayKey(o.date) === keyOf(due === 'today' ? 0 : 1))));
   if (due) list = [...list].sort((x, y) => new Date(x.date) - new Date(y.date));
   async function setStatus(o, status) {
     if (status === 'cancelled' && !(await confirmDialog(`#${o.id} buyurtma bekor qilinsinmi?`))) return;
@@ -165,6 +168,7 @@ function Orders({ d, reload, say }) {
         <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>Hammasi · {d.orders.length}</button>
         {Object.entries(d.statuses).map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} · {counts[k]}</button>)}
       </div>
+      {viewer && <div className="viewer" onClick={() => setViewer('')}><img src={viewer} alt="Chek" /><button><Icon n="x" size={20} sw={2.6} /></button></div>}
       {!list.length && <div className="empty"><div className="big"><Icon n="list" size={36} /></div><p>Buyurtmalar yo'q</p></div>}
       {list.map((o) => (
         <div key={o.id} className={'card order s-' + o.status}>
@@ -173,6 +177,11 @@ function Orders({ d, reload, say }) {
           {o.date && <div className="when"><Icon n="clock" size={16} /> Kerak: <b>{when(o.date)}</b></div>}
           <div className="items">{o.items.map((i) => <div key={i.id + (i.option || '')} className="rowb"><span>{i.name}{i.option ? ` (${i.option})` : ''} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
           {o.discount > 0 && <div className="meta muted">Promokod {o.promo}: −{money(o.discount)}</div>}
+          <div className={'paytag ' + (o.payment === 'card' ? (o.paid ? 'paid' : 'wait') : 'cash')}>
+            <Icon n={o.payment === 'card' ? 'card' : 'cash'} size={16} />
+            {o.payment === 'card' ? (o.paid ? "Karta — to'langan ✓" : "Karta — to'lov tekshirilishi kerak") : 'Naqd pul'}
+          </div>
+          {o.receipt && <button className="receipt-thumb" onClick={() => setViewer(o.receipt)}><img src={o.receipt} alt="Chek" /><span>Chekni ko'rish</span></button>}
           {o.fee > 0 && <div className="meta muted"><Icon n="truck" size={15} />Yetkazish: {money(o.fee)}</div>}
           {o.inscription && <div className="meta">✍️ Yozuv: <b>«{o.inscription}»</b></div>}
           <div className="rowb"><b className="acc">{money(o.total)}</b><span className="muted">{o.delivery === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</span></div>
@@ -185,7 +194,7 @@ function Orders({ d, reload, say }) {
           {NEXT[o.status].length > 0 && (
             <div className="row actions">
               {NEXT[o.status].map((st) => (
-                <button key={st} className={'btn sm grow ' + (st === 'cancelled' ? 'danger' : '')} onClick={() => setStatus(o, st)}>{BTNL[st]}</button>
+                <button key={st} className={'btn sm grow ' + (st === 'cancelled' ? 'danger' : '')} onClick={() => setStatus(o, st)}>{btnLabel(o.status, st)}</button>
               ))}
             </div>
           )}

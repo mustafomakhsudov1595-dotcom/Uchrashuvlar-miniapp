@@ -116,7 +116,8 @@ const fmtDate = (d) => {
   const [y, m, dd] = t.date.split('-');
   return `${dd}.${m}.${y} ${t.time}`;
 };
-const NEXT = { new: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
+const NEXT = { new: ['confirmed', 'cancelled'], awaiting: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
+const btnLabel = (prev, st) => (prev === 'awaiting' ? { confirmed: "✅ To'lovni tasdiqlash", cancelled: '❌ Rad etish' }[st] : BTN[st]);
 const BTN = { confirmed: '✅ Tasdiqlash', ready: '🎂 Tayyor', delivered: '📦 Topshirildi', cancelled: '❌ Bekor qilish' };
 const CUSTOMER_MSG = {
   confirmed: 'Buyurtmangiz <b>tasdiqlandi</b> ✅ Tayyorlashni boshlaymiz!',
@@ -124,10 +125,22 @@ const CUSTOMER_MSG = {
   delivered: 'Buyurtmangiz <b>topshirildi</b> 📦 Yoqimli ishtaha! COCO ni tanlaganingiz uchun rahmat 💛',
   cancelled: 'Buyurtmangiz <b>bekor qilindi</b>. Savollar bo\'lsa: ' + SHOP.phone,
 };
+const customerMsg = (prev, st) => (prev === 'awaiting'
+  ? { confirmed: "To'lovingiz <b>tasdiqlandi</b> ✅ Buyurtma qabul qilindi, tayyorlashni boshlaymiz!", cancelled: "To'lov tasdiqlanmadi, buyurtma <b>bekor qilindi</b>. Savollar bo'lsa: " + SHOP.phone }[st]
+  : CUSTOMER_MSG[st]) || '';
+// Holatni o'zgartiradi; to'lov kutilayotgan buyurtma tasdiqlansa "to'langan" deb belgilanadi
+function applyStatus(sql, row, status) {
+  let data = row.data;
+  if (row.status === 'awaiting' && status === 'confirmed') {
+    try { data = JSON.stringify({ ...JSON.parse(row.data), paid: true }); } catch {}
+  }
+  sql.exec('UPDATE orders SET status = ?, data = ? WHERE id = ?', status, data, row.id);
+  return { ...row, status, data };
+}
 function adminMarkup(env, id, status) {
   const rows = [];
   const next = NEXT[status] || [];
-  if (next.length) rows.push(next.map((st) => ({ text: BTN[st], callback_data: `o:${id}:${st}` })));
+  if (next.length) rows.push(next.map((st) => ({ text: btnLabel(status, st), callback_data: `o:${id}:${st}` })));
   rows.push([{ text: '⚙️ Admin panel', web_app: { url: base(env) + '/admin.html' } }]);
   return { inline_keyboard: rows };
 }
@@ -136,13 +149,22 @@ function orderText(o, head) {
   return (
     `${head} <b>#${o.id}</b> · ${esc(STATUSES[o.status] || '')}\n\n${items}\n\n💰 Jami: <b>${fmt(o.total)}</b>\n` +
     `${o.delivery === 'delivery' ? '🚚 Yetkazib berish' : '🏪 Olib ketish'}\n` +
+    (o.payment === 'card' ? (o.paid ? '💳 Karta — to\'langan ✅\n' : '💳 Karta — <b>to\'lov tekshirilishi kerak</b> ⏳\n') : '💵 Naqd pul\n') +
     (o.address ? `📍 ${esc(o.address)}\n` : '') + (o.date ? `🗓 ${fmtDate(o.date)}\n` : '') +
     (o.inscription ? `✍️ Yozuv: «${esc(o.inscription)}»\n` : '') +
     `👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n` + (o.comment ? `💬 ${esc(o.comment)}\n` : '') + (o.username ? `✈️ @${esc(o.username)}` : '') + (o.guest ? '🌐 Saytdan buyurtma' : '')
   );
 }
 async function notifyAdmins(env, o, ids) {
-  await Promise.all(ids.map((id) => say(env, id, orderText(o, '🆕 Yangi buyurtma'), { reply_markup: adminMarkup(env, o.id, o.status) })));
+  const text = orderText(o, o.status === 'awaiting' ? '💳 Yangi buyurtma (to\'lov kutilmoqda)' : '🆕 Yangi buyurtma');
+  const reply_markup = adminMarkup(env, o.id, o.status);
+  await Promise.all(ids.map(async (id) => {
+    if (o.receipt) {
+      const r = await tg(env, 'sendPhoto', { chat_id: id, photo: base(env) + o.receipt, caption: text.slice(0, 1000), parse_mode: 'HTML', reply_markup });
+      if (r.ok) return;
+    }
+    await say(env, id, text, { reply_markup });
+  }));
 }
 async function notifyCancelled(env, o, ids) {
   await Promise.all(ids.map((id) => say(env, id, `⚠️ Mijoz buyurtmani bekor qildi: <b>#${o.id}</b> (${esc(o.name)}, ${esc(o.phone)})`)));
@@ -157,15 +179,17 @@ async function onCallback(env, q, sql) {
   const row = sql.exec('SELECT * FROM orders WHERE id = ?', id).toArray()[0];
   if (!row || !STATUSES[status]) return answer('Topilmadi');
   if (!(NEXT[row.status] || []).includes(status)) return answer('Holat allaqachon o\'zgargan');
-  sql.exec('UPDATE orders SET status = ? WHERE id = ?', status, id);
-  const o = ord({ ...row, status });
+  const upd = applyStatus(sql, row, status);
+  const o = ord(upd);
+  const txt = orderText(o, '📋 Buyurtma');
+  const isPhoto = !!q.message?.photo;
   await Promise.all([
     answer(STATUSES[status]),
-    q.message && tg(env, 'editMessageText', {
-      chat_id: q.message.chat.id, message_id: q.message.message_id, text: orderText(o, '📋 Buyurtma'),
+    q.message && tg(env, isPhoto ? 'editMessageCaption' : 'editMessageText', {
+      chat_id: q.message.chat.id, message_id: q.message.message_id, ...(isPhoto ? { caption: txt.slice(0, 1000) } : { text: txt }),
       parse_mode: 'HTML', reply_markup: adminMarkup(env, id, status),
     }),
-    row.user_id && say(env, row.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[status] || ''}`),
+    row.user_id && say(env, row.user_id, `Buyurtma <b>#${id}</b>\n${customerMsg(row.status, status)}`),
   ]);
 }
 
@@ -173,6 +197,7 @@ async function onCallback(env, q, sql) {
 const cat = (r) => ({ id: r.id, name: r.name, sort: r.sort });
 const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
 const ord = (r) => ({ ...JSON.parse(r.data), id: r.id, userId: r.user_id, status: r.status, createdAt: r.created_at });
+const RL = new Map(); // yuklashlarni cheklash (xotirada)
 const DEFAULTS = { open: true, banner: '', deliveryFee: 0, minLeadHours: 3, hours: '09:00 – 21:00', dailyLimit: 0 };
 const getSettings = (sql) => {
   const r = sql.exec("SELECT value FROM settings WHERE key = 'main'").toArray()[0];
@@ -221,7 +246,7 @@ async function api(req, env, ctx, url, sql) {
 
   let u = await verifyInitData(env, req.headers.get('x-init-data'));
   // Sayt (Telegram'siz) rejimi: faqat buyurtma va promokod tekshiruvi ruxsat etiladi
-  const guestOk = (p === '/api/orders' && m === 'POST') || (p === '/api/promo' && m === 'POST');
+  const guestOk = (p === '/api/orders' && m === 'POST') || (p === '/api/receipt' && m === 'POST') || (p === '/api/promo' && m === 'POST');
   if (!u && guestOk) u = { id: 0, guest: true };
   if (!u) return json({ error: 'Telegram orqali oching' }, 401);
   const isAdmin = isAdminId(env, sql, u.id);
@@ -263,14 +288,35 @@ async function api(req, env, ctx, url, sql) {
       promo = pr.code; discount = pr.discount;
     }
     const fee = delivery === 'delivery' ? settings.deliveryFee : 0;
-    const data = { guest: !!u.guest, promo, discount, inscription: clean(b.inscription, 120), username: u.username || '', items, fee, total: subtotal - discount + fee, name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
+    const payment = b.payment === 'card' ? 'card' : 'cash';
+    let receipt = '';
+    if (payment === 'card') {
+      receipt = clean(b.receipt, 80);
+      if (!/^\/uploads\/rc[\w]+\.(jpg|png|webp)$/.test(receipt) || !first('SELECT 1 FROM uploads WHERE id = ?', receipt.slice(9))) return json({ error: "To'lov chekining rasmini yuklang" }, 400);
+    }
+    const data = { payment, receipt, paid: false, guest: !!u.guest, promo, discount, inscription: clean(b.inscription, 120), username: u.username || '', items, fee, total: subtotal - discount + fee, name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
     const createdAt = new Date().toISOString();
-    const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, 'new', createdAt, JSON.stringify(data));
+    const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, payment === 'card' ? 'awaiting' : 'new', createdAt, JSON.stringify(data));
     if (promo) run('UPDATE promos SET uses = uses + 1 WHERE code = ?', promo);
     if (!u.guest) saveUser(sql, u);
-    const order = { ...data, id: r, userId: u.id, status: 'new', createdAt };
+    const order = { ...data, id: r, userId: u.id, status: payment === 'card' ? 'awaiting' : 'new', createdAt };
+    if (payment === 'card' && !u.guest) ctx.waitUntil(say(env, u.id, `Buyurtma <b>#${r}</b> qabul qilindi 🙌\nTo'lovingiz tekshirilmoqda — tasdiqlangach xabar beramiz.`));
     ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
     return json({ id: order.id });
+  }
+
+  if (p === '/api/receipt' && m === 'POST') {
+    const type = req.headers.get('content-type') || '';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) return json({ error: 'Faqat JPG, PNG yoki WEBP rasm' }, 400);
+    const rk = 'r:' + u.id, now = Date.now();
+    const hits = (RL.get(rk) || []).filter((t) => now - t < 3600e3);
+    if (hits.length >= (u.guest ? 6 : 12)) return json({ error: "Juda ko'p yuklash. Birozdan keyin urinib ko'ring" }, 429);
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > 1_500_000 || buf.byteLength < 200) return json({ error: 'Rasm hajmi 1.5 MB dan oshmasin' }, 400);
+    hits.push(now); RL.set(rk, hits);
+    const id = 'rc' + hex(crypto.getRandomValues(new Uint8Array(10))) + { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[type];
+    run('INSERT INTO uploads (id, type, data) VALUES (?, ?, ?)', id, type, buf);
+    return json({ url: '/uploads/' + id });
   }
 
   if (p === '/api/promo' && m === 'POST') {
@@ -285,7 +331,7 @@ async function api(req, env, ctx, url, sql) {
   if ((cm = p.match(/^\/api\/orders\/(\d+)\/cancel$/)) && m === 'POST') {
     const row = first('SELECT * FROM orders WHERE id = ? AND user_id = ?', +cm[1], u.id);
     if (!row) return json({ error: 'topilmadi' }, 404);
-    if (row.status !== 'new') return json({ error: "Buyurtma allaqachon qabul qilingan. Telefon orqali bog'laning: " + SHOP.phone }, 400);
+    if (row.status !== 'new' && row.status !== 'awaiting') return json({ error: "Buyurtma allaqachon qabul qilingan. Telefon orqali bog'laning: " + SHOP.phone }, 400);
     run('UPDATE orders SET status = ? WHERE id = ?', 'cancelled', row.id);
     ctx.waitUntil(notifyCancelled(env, ord(row), allAdmins(env, sql)));
     return json({ ok: true });
@@ -440,8 +486,8 @@ async function api(req, env, ctx, url, sql) {
     const b = await body();
     const o = await first('SELECT * FROM orders WHERE id = ?', id);
     if (!o || !STATUSES[b.status]) return json({ error: "noto'g'ri" }, 400);
-    await run('UPDATE orders SET status = ? WHERE id = ?', b.status, id);
-    if (o.status !== b.status && o.user_id) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[b.status] || ''}`));
+    applyStatus(sql, o, b.status);
+    if (o.status !== b.status && o.user_id) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b>\n${customerMsg(o.status, b.status)}`));
     return json({ ok: true });
   }
   return json({ error: 'not found' }, 404);
@@ -501,16 +547,17 @@ async function report(env, sql, kind) {
   const ids = allAdmins(env, sql);
   if (!ids.length) return;
   const rows = sql.exec("SELECT * FROM orders WHERE status != 'cancelled'").toArray().map(ord);
-  const dueOn = (day) => rows.filter((o) => o.status !== 'delivered' && tash(o.date)?.date === day).sort((a, b) => (tash(a.date).time > tash(b.date).time ? 1 : -1));
+  const dueOn = (day) => rows.filter((o) => o.status !== 'delivered' && o.status !== 'awaiting' && tash(o.date)?.date === day).sort((a, b) => (tash(a.date).time > tash(b.date).time ? 1 : -1));
   const line = (o) => `• <b>${tash(o.date).time}</b> #${o.id} ${esc(o.name)} — ${o.items.map((i) => esc(i.name) + (i.option ? ' ' + esc(i.option) : '') + ' ×' + i.qty).join(', ')}${o.inscription ? ' ✍️«' + esc(o.inscription) + '»' : ''} · ${o.delivery === 'delivery' ? '🚚' : '🏪'}`;
   const pending = rows.filter((o) => o.status === 'new').length;
+  const unpaid = rows.filter((o) => o.status === 'awaiting').length;
   let text;
   if (kind === 'morning') {
     const list = dueOn(todayStr());
-    text = `☀️ <b>Xayrli tong! Bugungi buyurtmalar</b> (${list.length})\n\n` + (list.length ? list.map(line).join('\n') : 'Bugunga buyurtma yo\'q.') + (pending ? `\n\n⏳ Tasdiqlanmagan: <b>${pending}</b> ta` : '');
+    text = `☀️ <b>Xayrli tong! Bugungi buyurtmalar</b> (${list.length})\n\n` + (list.length ? list.map(line).join('\n') : 'Bugunga buyurtma yo\'q.') + (pending ? `\n\n⏳ Tasdiqlanmagan: <b>${pending}</b> ta` : '') + (unpaid ? `\n💳 To'lovi tekshirilmagan: <b>${unpaid}</b> ta` : '');
   } else {
     const today = todayStr();
-    const made = rows.filter((o) => tash(o.createdAt)?.date === today);
+    const made = rows.filter((o) => o.status !== 'awaiting' && tash(o.createdAt)?.date === today);
     const sum = made.reduce((t, o) => t + o.total, 0);
     const tomorrow = dueOn(todayStr(1));
     text = `🌙 <b>Kun yakuni</b>\n\nBugun kelgan buyurtmalar: <b>${made.length}</b> ta, ${fmt(sum)}\n` + (pending ? `⏳ Tasdiqlanmagan: <b>${pending}</b> ta\n` : '') +

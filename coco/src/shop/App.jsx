@@ -252,13 +252,13 @@ export default function App({ introOpen }) {
       </nav>
 
       {open && <Pdp origin={origin} p={open} cart={cart} add={add} fav={favs.includes(open.id)} toggleFav={() => toggleFav(open)} category={catName(open)} st={st} close={() => setOpen(null)} />}
-      {checkout && <Checkout lines={lines} total={total} settings={st} close={() => setCheckout(false)} onDone={(id) => { notify(); setCart({}); setCheckout(false); setTab('menu'); setDone(id); }} />}
+      {checkout && <Checkout lines={lines} total={total} settings={st} card={shop.card} close={() => setCheckout(false)} onDone={(id, card) => { notify(); setCart({}); setCheckout(false); setTab('menu'); setDone({ id, card }); }} />}
       {done && (
         <div className="sheet-bg" onClick={() => setDone(null)}>
           <div className="sheet done" onClick={(e) => e.stopPropagation()}>
             <div className="okmark"><Icon n="check" size={38} sw={3} /></div>
             <h2 className="serif">Buyurtma qabul qilindi!</h2>
-            <p className="muted">{done ? <>Buyurtma raqami: <b>#{done}</b>. </> : null}Tez orada siz bilan bog'lanamiz.</p>
+            <p className="muted">{done.id ? <>Buyurtma raqami: <b>#{done.id}</b>. </> : null}{done.card ? "To'lovingiz tekshirilmoqda — admin tasdiqlagach buyurtma qabul qilinadi va sizga xabar beramiz." : "Tez orada siz bilan bog'lanamiz."}</p>
             <button className="btn block" onClick={() => setDone(null)}>Yaxshi</button>
           </div>
         </div>

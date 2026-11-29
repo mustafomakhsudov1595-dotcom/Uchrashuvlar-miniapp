@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { api, money } from '../shared/api.js';
 import { notify, tg, confirmDialog } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
+import { shrink, copyText } from '../shared/img.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const toLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
@@ -14,12 +15,49 @@ const dayAt = (plus, cur, h = 3) => {
   return toLocal(d < min ? min : d);
 };
 
-export function Checkout({ lines, total, settings, close, onDone }) {
+function PayBlock({ card, amount, receipt, up, pick, clear }) {
+  const [copied, setCopied] = useState('');
+  const num = card.number.replace(/(\d{4})(?=\d)/g, '$1 ');
+  const doCopy = async (key, text) => { if (await copyText(text)) { setCopied(key); notify(); setTimeout(() => setCopied(''), 1600); } };
+  return (
+    <div className="payblock">
+      <div className="paycard">
+        <div className="pc-top"><span>COCO</span><i className="chip" /></div>
+        <div className="pc-num">{num}</div>
+        <div className="pc-row">
+          <div><small>Karta egasi</small><b>{card.holder.toUpperCase()}</b></div>
+          <button className="pc-copy" onClick={() => doCopy('n', card.number)}>{copied === 'n' ? <><Icon n="check" size={15} sw={3} />Nusxalandi</> : <><Icon n="copy" size={15} />Nusxalash</>}</button>
+        </div>
+      </div>
+      <div className="payamount">
+        <div><small>O'tkazma summasi</small><b>{money(amount)}</b></div>
+        <button className="btn sm ghost" onClick={() => doCopy('a', String(amount))}>{copied === 'a' ? 'Nusxalandi' : <><Icon n="copy" size={14} />Summa</>}</button>
+      </div>
+      <ol className="paysteps">
+        <li>Yuqoridagi kartaga <b>{money(amount)}</b> o'tkazing</li>
+        <li>To'lov chekining (skrinshot) rasmini yuklang</li>
+        <li>Admin to'lovni tasdiqlagach, buyurtma qabul qilinadi</li>
+      </ol>
+      {receipt ? (
+        <div className="receipt-ok"><img src={receipt} alt="Chek" /><div className="grow"><b>Chek yuklandi</b><span className="muted small">Admin tekshiradi</span></div><button className="btn sm danger" onClick={clear}>Almashtirish</button></div>
+      ) : (
+        <label className={'receipt-up' + (up ? ' busy' : '')}>
+          <Icon n="image" size={22} />
+          <span>{up ? 'Yuklanmoqda…' : 'Chek rasmini yuklash'}</span>
+          <input type="file" accept="image/*" hidden onChange={pick} disabled={up} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function Checkout({ lines, total, settings, card, close, onDone }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem('coco-contact')) || {}; } catch { return {}; } })();
   const [f, setF] = useState({
     name: saved.name || tg?.initDataUnsafe?.user?.first_name || '', phone: saved.phone || '+998',
-    delivery: saved.address ? 'delivery' : 'pickup', address: saved.address || '', date: '', inscription: '', comment: '', website: '',
+    delivery: saved.address ? 'delivery' : 'pickup', address: saved.address || '', date: '', inscription: '', comment: '', website: '', payment: 'cash', receipt: '',
   });
+  const [up, setUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [promoCode, setPromoCode] = useState('');
@@ -33,16 +71,30 @@ export function Checkout({ lines, total, settings, close, onDone }) {
     catch (e) { setPromo(null); setErr(e.message); notify('error'); }
   }
 
+  const pay = total - discount + fee;
+  async function pickReceipt(e) {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    setUp(true); setErr('');
+    try {
+      const blob = await shrink(file);
+      const r = await api('/receipt', { method: 'POST', body: blob, raw: true, headers: { 'content-type': 'image/jpeg' } });
+      setF((x) => ({ ...x, receipt: r.url })); notify();
+    } catch (er) { setErr(er.message || 'Rasm yuklanmadi'); notify('error'); }
+    setUp(false);
+  }
+
   async function submit() {
     if (!f.name.trim()) return setErr('Ismingizni kiriting');
     if (f.phone.replace(/\D/g, '').length < 9) return setErr("Telefon raqamini to'liq kiriting");
     if (f.delivery === 'delivery' && !f.address.trim()) return setErr('Manzilni kiriting');
     if (!f.date) return setErr('Qachonga kerakligini tanlang');
+    if (f.payment === 'card' && !f.receipt) return setErr("To'lov chekining rasmini yuklang");
     setBusy(true); setErr('');
     try {
       const r = await api('/orders', { method: 'POST', body: { ...f, date: new Date(f.date).toISOString(), promo: promo?.code || '', items: lines.map((l) => ({ id: l.p.id, opt: l.opt, qty: l.qty })) } });
       try { localStorage.setItem('coco-contact', JSON.stringify({ name: f.name, phone: f.phone, address: f.delivery === 'delivery' ? f.address : saved.address || '' })); } catch {}
-      onDone(r.id);
+      onDone(r.id, f.payment === 'card');
     } catch (e) { setErr(e.message); notify('error'); setBusy(false); }
   }
 
@@ -70,6 +122,12 @@ export function Checkout({ lines, total, settings, close, onDone }) {
         <label className="field"><span>Tort ustidagi yozuv (ixtiyoriy)</span><input className="input" maxLength={120} value={f.inscription} onChange={set('inscription')} placeholder="Masalan: Xadicha, 5 yosh" /></label>
         <label className="field"><span>Izoh (ixtiyoriy)</span><textarea className="input" value={f.comment} onChange={set('comment')} placeholder="Tortdagi yozuv, ism va hokazo" /></label>
         <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={set('website')} />
+        <div className="lbl">To'lov usuli</div>
+        <div className="seg">
+          <button className={f.payment === 'cash' ? 'on' : ''} onClick={() => setF({ ...f, payment: 'cash' })}><Icon n="cash" size={18} /> Naqd pul</button>
+          <button className={f.payment === 'card' ? 'on' : ''} onClick={() => setF({ ...f, payment: 'card' })}><Icon n="card" size={18} /> Karta orqali</button>
+        </div>
+        {f.payment === 'card' && card && <PayBlock card={card} amount={pay} receipt={f.receipt} up={up} pick={pickReceipt} clear={() => setF({ ...f, receipt: '' })} />}
         <div className="promo">
           {promo ? (
             <div className="promo-ok"><Icon n="check" size={16} sw={3} /> <b>{promo.code}</b> {promo.label}<button onClick={() => { setPromo(null); setPromoCode(''); }}>Olib tashlash</button></div>
@@ -87,15 +145,16 @@ export function Checkout({ lines, total, settings, close, onDone }) {
           <div className="rowb tot"><span>Jami</span><b>{money(total - discount + fee)}</b></div>
         </div>
         {err && <p className="err">{err}</p>}
-        <button className="btn block" disabled={busy} onClick={submit}>{busy ? 'Yuborilmoqda…' : 'Buyurtmani yuborish'}</button>
+        <button className="btn block" disabled={busy} onClick={submit}>{busy ? 'Yuborilmoqda…' : f.payment === 'card' ? 'Yuborish va to\'lovni tasdiqlatish' : 'Buyurtmani yuborish'}</button>
         </div>
       </div>
     </div>
   );
 }
 
-const ST = { new: 'Yangi', confirmed: 'Tasdiqlangan', ready: 'Tayyor', delivered: 'Topshirildi', cancelled: 'Bekor qilingan' };
+const ST = { new: 'Yangi', awaiting: "To'lov kutilmoqda", confirmed: 'Tasdiqlangan', ready: 'Tayyor', delivered: 'Topshirildi', cancelled: 'Bekor qilingan' };
 const STEPS = ['new', 'confirmed', 'ready', 'delivered'];
+const STEPS_CARD = ['awaiting', 'confirmed', 'ready', 'delivered'];
 const fmtWhen = (d) => { const t = new Date(d); return isNaN(t) ? d : t.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }); };
 
 export function Orders({ products, onRepeat }) {
@@ -114,22 +173,24 @@ export function Orders({ products, onRepeat }) {
     <>
       <h2 className="title">Buyurtmalarim</h2>
       {list.map((o) => {
-        const step = STEPS.indexOf(o.status);
+        const steps = o.payment === 'card' ? STEPS_CARD : STEPS;
+        const step = steps.indexOf(o.status);
         const canRepeat = o.items.some((i) => products.some((p) => p.id === i.id));
         return (
           <div key={o.id} className="card order">
             <div className="row between"><b className="serif">Buyurtma #{o.id}</b><span className={'st ' + o.status}>{ST[o.status]}</span></div>
             {o.status !== 'cancelled' && (
-              <div className="steps">{STEPS.map((k, i) => <i key={k} className={i <= step ? 'on' : ''} title={ST[k]} />)}</div>
+              <div className="steps">{steps.map((k, i) => <i key={k} className={i <= step ? 'on' : ''} title={ST[k]} />)}</div>
             )}
             {o.items.map((i) => <div key={i.id + (i.option || '')} className="oi"><span>{i.name}{i.option ? ' (' + i.option + ')' : ''} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}
+            {o.payment === 'card' && <div className="meta muted"><Icon n="card" size={15} />{o.paid ? "Karta — to'langan" : "Karta — to'lov tekshirilmoqda"}</div>}
             {o.date && <div className="meta muted"><Icon n="clock" size={15} />{fmtWhen(o.date)}</div>}
             {o.inscription && <div className="meta muted">✍️ «{o.inscription}»</div>}
             {o.discount > 0 && <div className="meta muted">Promokod {o.promo}: −{money(o.discount)}</div>}
             <div className="row between"><span className="muted small">{fmtWhen(o.createdAt)}</span><b className="price">{money(o.total)}</b></div>
             <div className="row">
               {canRepeat && <button className="btn sm ghost grow" onClick={() => onRepeat(o.items.filter((i) => products.some((p) => p.id === i.id)))}><Icon n="repeat" size={15} />Qayta buyurtma</button>}
-              {o.status === 'new' && <button className="btn sm danger" onClick={() => cancel(o)}>Bekor qilish</button>}
+              {(o.status === 'new' || o.status === 'awaiting') && <button className="btn sm danger" onClick={() => cancel(o)}>Bekor qilish</button>}
             </div>
           </div>
         );

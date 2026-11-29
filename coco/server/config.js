@@ -6,10 +6,13 @@ export const SHOP = {
   telegram: 'https://t.me/coco_sweethome',
   instagram: 'https://www.instagram.com/coco_sweeth0me?gwpx=MWNvMGJtdmY1MmFucQ==',
   location: 'https://maps.app.goo.gl/3AH8ZKKaBcBUC15e9',
+  // Karta orqali to'lov uchun
+  card: { number: '9860160149065098', holder: 'Iulduz S.' },
 };
 
 export const STATUSES = {
   new: 'Yangi',
+  awaiting: "To'lov kutilmoqda",
   confirmed: 'Tasdiqlangan',
   ready: 'Tayyor',
   delivered: 'Topshirildi',
