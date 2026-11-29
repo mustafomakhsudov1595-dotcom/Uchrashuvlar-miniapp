@@ -739,8 +739,12 @@ async function report(env, sql, kind) {
 
 export default {
   async scheduled(event, env) {
-    const kind = event.cron === '0 3 * * *' ? 'morning' : event.cron === '0 4 1 * *' ? 'monthly' : 'evening';
-    await env.STORE.get(env.STORE.idFromName('main')).fetch('https://do/cron/' + kind, { method: 'POST' });
+    const kind = event.cron === '0 3 * * *' ? 'morning' : 'evening';
+    const stub = env.STORE.get(env.STORE.idFromName('main'));
+    await stub.fetch('https://do/cron/' + kind, { method: 'POST' });
+    // Har oyning 1-kuni kechqurun o'tgan oy hisoboti ham yuboriladi (Toshkent vaqti)
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', day: '2-digit' }).format(new Date());
+    if (kind === 'evening' && day === '01') await stub.fetch('https://do/cron/monthly', { method: 'POST' });
   },
   async fetch(req, env) {
     const url = new URL(req.url);
