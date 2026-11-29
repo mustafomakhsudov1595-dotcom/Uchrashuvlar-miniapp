@@ -2,6 +2,10 @@ name = "coco-shop"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
 
+[triggers]
+# 03:00 UTC = 08:00 Toshkent (ertalabki hisobot), 15:00 UTC = 20:00 Toshkent (kun yakuni)
+crons = ["0 3 * * *", "0 15 * * *"]
+
 [vars]
 WEBAPP_URL = "https://coco-shop.uchrashuvlar-mini-app.workers.dev"
 

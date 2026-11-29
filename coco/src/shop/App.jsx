@@ -113,12 +113,12 @@ export default function App() {
             {!shown.length && <div className="empty"><div className="big"><Icon n="box" size={36} /></div><p>{term ? 'Hech narsa topilmadi' : "Bu kategoriyada hozircha mahsulot yo'q"}</p></div>}
             <div className="grid">
               {shown.map((p, i) => (
-                <article key={p.id} className="card prod" style={{ animationDelay: i * 60 + 'ms' }} onClick={() => setOpen(p)}>
+                <article key={p.id} className={'card prod' + (p.badge === 'Tugagan' ? ' soldout' : '')} style={{ animationDelay: i * 60 + 'ms' }} onClick={() => setOpen(p)}>
                   <div className="ph">
                     <img src={p.images[0]} alt={p.name} loading="lazy" />
                     {p.badge && <span className={'badge b-' + p.badge}>{p.badge}</span>}
                     <button className={'heart' + (favs.includes(p.id) ? ' on' : '')} aria-label="Saralangan" onClick={(e) => { e.stopPropagation(); toggleFav(p); }}><Icon n="heart" size={18} sw={2.2} /></button>
-                    {!p.options?.length && cart[key(p)] ? (
+                    {p.badge === 'Tugagan' ? null : !p.options?.length && cart[key(p)] ? (
                       <div className="qty float" onClick={(e) => e.stopPropagation()}>
                         <button onClick={() => add(p, -1)}><Icon n="minus" size={16} sw={2.6} /></button><b>{cart[key(p)]}</b><button onClick={() => add(p, 1)}><Icon n="plus" size={16} sw={2.6} /></button>
                       </div>
@@ -266,7 +266,9 @@ function Product({ p, cart, add, close, category, fav, toggleFav }) {
           {p.description && <p className="muted pdesc">{p.description}</p>}
         </div>
         <div className="buybar">
-          {qty ? (
+          {p.badge === 'Tugagan' ? (
+            <button className="btn block" disabled>Hozircha tugagan</button>
+          ) : qty ? (
             <>
               <div className="qty lg"><button onClick={() => add(p, -1, opt)}><Icon n="minus" size={18} sw={2.6} /></button><b>{qty}</b><button onClick={() => add(p, 1, opt)}><Icon n="plus" size={18} sw={2.6} /></button></div>
               <button className="btn grow" onClick={close}>Tayyor · {money(price * qty)}</button>
@@ -295,12 +297,20 @@ function Checkout({ lines, total, settings, close, onDone }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem('coco-contact')) || {}; } catch { return {}; } })();
   const [f, setF] = useState({
     name: saved.name || tg?.initDataUnsafe?.user?.first_name || '', phone: saved.phone || '+998',
-    delivery: 'pickup', address: '', date: '', inscription: '', comment: '',
+    delivery: saved.address ? 'delivery' : 'pickup', address: saved.address || '', date: '', inscription: '', comment: '',
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [promo, setPromo] = useState(null); // {code, discount, label}
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const fee = f.delivery === 'delivery' ? settings.deliveryFee || 0 : 0;
+  const discount = promo?.discount || 0;
+  async function applyPromo() {
+    setErr('');
+    try { setPromo(await api('/promo', { method: 'POST', body: { code: promoCode, items: lines.map((l) => ({ id: l.p.id, opt: l.opt, qty: l.qty })) } })); notify(); }
+    catch (e) { setPromo(null); setErr(e.message); notify('error'); }
+  }
 
   async function submit() {
     if (!f.name.trim()) return setErr('Ismingizni kiriting');
@@ -309,8 +319,8 @@ function Checkout({ lines, total, settings, close, onDone }) {
     if (!f.date) return setErr('Qachonga kerakligini tanlang');
     setBusy(true); setErr('');
     try {
-      const r = await api('/orders', { method: 'POST', body: { ...f, items: lines.map((l) => ({ id: l.p.id, opt: l.opt, qty: l.qty })) } });
-      try { localStorage.setItem('coco-contact', JSON.stringify({ name: f.name, phone: f.phone })); } catch {}
+      const r = await api('/orders', { method: 'POST', body: { ...f, date: new Date(f.date).toISOString(), promo: promo?.code || '', items: lines.map((l) => ({ id: l.p.id, opt: l.opt, qty: l.qty })) } });
+      try { localStorage.setItem('coco-contact', JSON.stringify({ name: f.name, phone: f.phone, address: f.delivery === 'delivery' ? f.address : saved.address || '' })); } catch {}
       onDone(r.id);
     } catch (e) { setErr(e.message); notify('error'); setBusy(false); }
   }
@@ -338,10 +348,21 @@ function Checkout({ lines, total, settings, close, onDone }) {
         </div>
         <label className="field"><span>Tort ustidagi yozuv (ixtiyoriy)</span><input className="input" maxLength={120} value={f.inscription} onChange={set('inscription')} placeholder="Masalan: Xadicha, 5 yosh" /></label>
         <label className="field"><span>Izoh (ixtiyoriy)</span><textarea className="input" value={f.comment} onChange={set('comment')} placeholder="Tortdagi yozuv, ism va hokazo" /></label>
+        <div className="promo">
+          {promo ? (
+            <div className="promo-ok"><Icon n="check" size={16} sw={3} /> <b>{promo.code}</b> {promo.label}<button onClick={() => { setPromo(null); setPromoCode(''); }}>Olib tashlash</button></div>
+          ) : (
+            <>
+              <input className="input" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Promokod" />
+              <button className="btn dark sm" disabled={!promoCode.trim()} onClick={applyPromo}>Qo'llash</button>
+            </>
+          )}
+        </div>
         <div className="card sum two">
           <div className="rowb"><span>Mahsulotlar</span><span>{money(total)}</span></div>
+          {discount > 0 && <div className="rowb ok"><span>Chegirma</span><span>−{money(discount)}</span></div>}
           {fee > 0 && <div className="rowb"><span>Yetkazish</span><span>{money(fee)}</span></div>}
-          <div className="rowb tot"><span>Jami</span><b>{money(total + fee)}</b></div>
+          <div className="rowb tot"><span>Jami</span><b>{money(total - discount + fee)}</b></div>
         </div>
         {err && <p className="err">{err}</p>}
         <button className="btn block" disabled={busy} onClick={submit}>{busy ? 'Yuborilmoqda…' : 'Buyurtmani yuborish'}</button>
@@ -374,7 +395,8 @@ function Info({ shop, hours }) {
           </button>
         ))}
       </div>
-      <a className="btn block" style={{ marginTop: 16 }} href={'tel:' + shop.phone}><Icon n="phone" size={19} />Qo'ng'iroq qilish</a>
+      <button className="btn block dark" style={{ marginTop: 16 }} onClick={() => openExternal('https://t.me/share/url?url=' + encodeURIComponent('https://t.me/cocosweets_bot') + '&text=' + encodeURIComponent('COCO — mazali tortlar buyurtmasi 🎂'))}><Icon n="send" size={18} />Do'stlarga yuborish</button>
+      <a className="btn block" style={{ marginTop: 12 }} href={'tel:' + shop.phone}><Icon n="phone" size={19} />Qo'ng'iroq qilish</a>
     </>
   );
 }
@@ -387,7 +409,7 @@ function Orders({ products, onRepeat }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
   const load = useCallback(() => api('/my-orders').then(setList).catch((e) => setErr(e.message)), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
   async function cancel(o) {
     if (!(await confirmDialog('Buyurtma bekor qilinsinmi?'))) return;
     try { await api(`/orders/${o.id}/cancel`, { method: 'POST' }); notify(); load(); } catch (e) { alert(e.message); }
@@ -410,6 +432,7 @@ function Orders({ products, onRepeat }) {
             {o.items.map((i) => <div key={i.id + (i.option || '')} className="oi"><span>{i.name}{i.option ? ' (' + i.option + ')' : ''} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}
             {o.date && <div className="meta muted"><Icon n="clock" size={15} />{fmtWhen(o.date)}</div>}
             {o.inscription && <div className="meta muted">✍️ «{o.inscription}»</div>}
+            {o.discount > 0 && <div className="meta muted">Promokod {o.promo}: −{money(o.discount)}</div>}
             <div className="row between"><span className="muted small">{fmtWhen(o.createdAt)}</span><b className="price">{money(o.total)}</b></div>
             <div className="row">
               {canRepeat && <button className="btn sm ghost grow" onClick={() => onRepeat(o.items.filter((i) => products.some((p) => p.id === i.id)))}><Icon n="repeat" size={15} />Qayta buyurtma</button>}

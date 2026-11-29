@@ -3,6 +3,7 @@ import '../shared/base.css';
 import './shop.css';
 import { initTelegram } from '../shared/tg.js';
 import App from './App.jsx';
+import Boundary from '../shared/Boundary.jsx';
 
 initTelegram();
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<Boundary><App /></Boundary>);

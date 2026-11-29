@@ -138,9 +138,14 @@ const when = (x) => { const t = new Date(x); return isNaN(t) ? x : t.toLocaleStr
 function Orders({ d, reload, say }) {
   const [f, setF] = useState('all');
   const [q, setQ] = useState('');
+  const [due, setDue] = useState('');
   const term = q.trim().toLowerCase();
+  const dayKey = (x) => { const t = new Date(x); return isNaN(t) ? '' : `${t.getFullYear()}-${t.getMonth()}-${t.getDate()}`; };
+  const keyOf = (plus) => dayKey(Date.now() + plus * DAY);
   const counts = Object.fromEntries(Object.keys(d.statuses).map((k) => [k, d.orders.filter((o) => o.status === k).length]));
-  const list = d.orders.filter((o) => (f === 'all' || o.status === f) && (!term || `${o.id} ${o.name} ${o.phone} ${o.username}`.toLowerCase().includes(term)));
+  let list = d.orders.filter((o) => (f === 'all' || o.status === f) && (!term || `${o.id} ${o.name} ${o.phone} ${o.username}`.toLowerCase().includes(term))
+    && (!due || (o.status !== 'cancelled' && dayKey(o.date) === keyOf(due === 'today' ? 0 : 1))));
+  if (due) list = [...list].sort((x, y) => new Date(x.date) - new Date(y.date));
   async function setStatus(o, status) {
     if (status === 'cancelled' && !(await confirmDialog(`#${o.id} buyurtma bekor qilinsinmi?`))) return;
     try { await api('/admin/orders/' + o.id, { method: 'PUT', body: { status } }); say(d.statuses[status]); reload(); } catch (e) { say(e.message); }
@@ -153,6 +158,9 @@ function Orders({ d, reload, say }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Raqam, ism yoki telefon…" />
         {q && <button onClick={() => setQ('')}><Icon n="x" size={16} sw={2.6} /></button>}
       </div>
+      <div className="seg2 three">
+        {[['', 'Hammasi'], ['today', 'Bugun kerak'], ['tomorrow', 'Ertaga kerak']].map(([v, l]) => <button key={v} className={due === v ? 'on' : ''} onClick={() => setDue(v)}>{l}</button>)}
+      </div>
       <div className="chips nosticky">
         <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>Hammasi · {d.orders.length}</button>
         {Object.entries(d.statuses).map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} · {counts[k]}</button>)}
@@ -164,6 +172,7 @@ function Orders({ d, reload, say }) {
           <div className="muted small">Buyurtma: {when(o.createdAt)}</div>
           {o.date && <div className="when"><Icon n="clock" size={16} /> Kerak: <b>{when(o.date)}</b></div>}
           <div className="items">{o.items.map((i) => <div key={i.id + (i.option || '')} className="rowb"><span>{i.name}{i.option ? ` (${i.option})` : ''} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
+          {o.discount > 0 && <div className="meta muted">Promokod {o.promo}: −{money(o.discount)}</div>}
           {o.fee > 0 && <div className="meta muted"><Icon n="truck" size={15} />Yetkazish: {money(o.fee)}</div>}
           {o.inscription && <div className="meta">✍️ Yozuv: <b>«{o.inscription}»</b></div>}
           <div className="rowb"><b className="acc">{money(o.total)}</b><span className="muted">{o.delivery === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</span></div>
@@ -306,7 +315,7 @@ function ProductForm({ p, d, close, done }) {
         </div>
         <label className="field"><span>Belgi</span>
           <select className="input" value={f.badge || ''} onChange={set('badge')}>
-            <option value="">Belgisiz</option><option>Yangi</option><option>Mashhur</option><option>Aksiya</option>
+            <option value="">Belgisiz</option><option>Yangi</option><option>Mashhur</option><option>Aksiya</option><option>Tugagan</option>
           </select></label>
         <label className="field"><span>Kategoriya</span>
           <select className="input" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: +e.target.value })}>
@@ -381,7 +390,7 @@ function Settings({ say }) {
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
   async function save() {
     setBusy(true);
-    try { await api('/admin/settings', { method: 'PUT', body: { open: s.open, banner: s.banner, hours: s.hours, deliveryFee: Number(s.deliveryFee) || 0, minLeadHours: Number(s.minLeadHours) || 0 } }); say('Saqlandi'); }
+    try { await api('/admin/settings', { method: 'PUT', body: { open: s.open, banner: s.banner, hours: s.hours, deliveryFee: Number(s.deliveryFee) || 0, minLeadHours: Number(s.minLeadHours) || 0, dailyLimit: Number(s.dailyLimit) || 0 } }); say('Saqlandi'); }
     catch (e) { say(e.message); }
     setBusy(false);
   }
@@ -412,8 +421,11 @@ function Settings({ say }) {
           <label className="field"><span>Yetkazish narxi (so'm)</span><input className="input" inputMode="numeric" value={s.deliveryFee} onChange={set('deliveryFee')} /></label>
           <label className="field"><span>Oldindan necha soat</span><input className="input" inputMode="numeric" value={s.minLeadHours} onChange={set('minLeadHours')} /></label>
         </div>
+        <label className="field"><span>Kunlik buyurtma limiti (0 = cheklovsiz)</span><input className="input" inputMode="numeric" value={s.dailyLimit} onChange={set('dailyLimit')} /></label>
         <button className="btn block" disabled={busy} onClick={save}>Saqlash</button>
       </div>
+
+      <Promos say={say} />
 
       <div className="card box">
         <h3><Icon n="megaphone" size={18} /> Mijozlarga xabar</h3>
@@ -423,5 +435,41 @@ function Settings({ say }) {
         <button className="btn block dark" style={{ marginTop: 10 }} disabled={busy || !msg.trim() || !s.users} onClick={broadcast}><Icon n="send" size={17} />Yuborish</button>
       </div>
     </>
+  );
+}
+
+function Promos({ say }) {
+  const [list, setList] = useState([]);
+  const [f, setF] = useState({ code: '', type: 'percent', value: '', maxUses: '', expires: '' });
+  const load = () => api('/admin/promos').then(setList).catch(() => {});
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  async function add() {
+    try { await api('/admin/promos', { method: 'POST', body: f }); setF({ code: '', type: 'percent', value: '', maxUses: '', expires: '' }); say("Promokod qo'shildi"); load(); }
+    catch (e) { say(e.message); }
+  }
+  return (
+    <div className="card box">
+      <h3><Icon n="box" size={18} /> Promokodlar</h3>
+      {list.map((p) => (
+        <div key={p.code} className="rowb promo-row">
+          <div><b>{p.code}</b> <span className="muted small">{p.type === 'percent' ? `-${p.value}%` : `-${money(p.value)}`} · {p.uses}{p.max_uses ? '/' + p.max_uses : ''} marta{p.expires ? ' · ' + p.expires + ' gacha' : ''}</span></div>
+          <div className="row">
+            <label className="switch"><input type="checkbox" checked={!!p.active} onChange={async (e) => { await api('/admin/promos/' + p.code, { method: 'PUT', body: { active: e.target.checked } }); load(); }} /><i /></label>
+            <button className="btn sm danger" onClick={async () => { if (await confirmDialog(p.code + " o'chirilsinmi?")) { await api('/admin/promos/' + p.code, { method: 'DELETE' }); load(); } }}><Icon n="trash" size={14} /></button>
+          </div>
+        </div>
+      ))}
+      {!list.length && <p className="muted small" style={{ marginTop: -6 }}>Hozircha promokod yo'q.</p>}
+      <div className="optrow3">
+        <input className="input" placeholder="KOD" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} />
+        <select className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="percent">%</option><option value="fixed">so'm</option></select>
+        <input className="input" inputMode="numeric" placeholder="Qiymat" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value.replace(/\D/g, '') })} />
+      </div>
+      <div className="optrow3 b">
+        <input className="input" inputMode="numeric" placeholder="Limit (0=∞)" value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value.replace(/\D/g, '') })} />
+        <input className="input" type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} />
+      </div>
+      <button className="btn block dark" style={{ marginTop: 10 }} disabled={!f.code || !f.value} onClick={add}><Icon n="plus" size={17} sw={2.6} />Promokod qo'shish</button>
+    </div>
   );
 }

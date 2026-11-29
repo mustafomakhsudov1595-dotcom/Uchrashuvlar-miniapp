@@ -58,3 +58,8 @@ a.btn { text-decoration: none; }
 .st.bdg { margin-left: 6px; color: #fff; } .st.b-Yangi { background: var(--ok); } .st.b-Mashhur { background: #c28b3b; } .st.b-Aksiya { background: var(--accent); }
 .box h3 svg { vertical-align: -3px; margin-right: 4px; }
 .two { align-items: end; }
+
+.seg2.three { grid-template-columns: repeat(3, 1fr); }
+.st.b-Tugagan { background: #6b5a54; }
+.optrow3 { display: grid; grid-template-columns: 1.3fr .8fr 1fr; gap: 8px; margin-top: 8px; } .optrow3.b { grid-template-columns: 1fr 1fr; }
+.promo-row { align-items: center; }
