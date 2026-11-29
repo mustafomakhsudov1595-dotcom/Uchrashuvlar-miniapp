@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { api, money } from '../shared/api.js';
 import { confirmDialog, notify, haptic } from '../shared/tg.js';
+import { Icon } from '../shared/Icons.jsx';
 
 const DAY = 86400000;
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
@@ -20,8 +21,8 @@ export default function App() {
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 1800); return () => clearTimeout(t); } }, [toast]);
 
   if (login) return <Login onOk={load} />;
-  if (err) return <div className="empty"><div className="big">🔒</div><p>{err}</p></div>;
-  if (!d) return <div className="empty"><div className="big">⚙️</div><p>Yuklanmoqda…</p></div>;
+  if (err) return <div className="empty"><div className="big"><Icon n="info" size={36} /></div><p>{err}</p></div>;
+  if (!d) return <div className="page"><div className="hero sk" style={{ height: 110, borderRadius: '0 0 34px 34px' }} /><div className="sk" style={{ height: 120, marginBottom: 12 }} /><div className="sk" style={{ height: 120 }} /></div>;
 
   const say = (m) => { notify(); setToast(m); };
   const props = { d, reload: load, say };
@@ -30,6 +31,12 @@ export default function App() {
   return (
     <>
       <div className="page">
+        <header className="hero slim">
+          <div className="brand">
+            <img className="logo sm" src="/img/logo.jpg" alt="COCO" />
+            <div><h1>COCO</h1><p className="tag">Admin panel</p></div>
+          </div>
+        </header>
         {tab === 'stats' && <Stats {...props} />}
         {tab === 'orders' && <Orders {...props} />}
         {tab === 'products' && <Products {...props} />}
@@ -37,9 +44,9 @@ export default function App() {
       </div>
       {toast && <div className="toast">{toast}</div>}
       <nav className="tabbar">
-        {[['stats', '📊', 'Statistika'], ['orders', '📋', 'Buyurtmalar', newCount], ['products', '🍰', 'Mahsulotlar'], ['cats', '🗂', 'Kategoriya']].map(([id, ico, label, badge]) => (
+        {[['stats', 'chart', 'Statistika'], ['orders', 'list', 'Buyurtma', newCount], ['products', 'box', 'Mahsulot'], ['cats', 'folder', 'Kategoriya']].map(([id, ico, label, badge]) => (
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => { haptic(); setTab(id); }}>
-            <span className="ico">{ico}{badge > 0 && <i>{badge}</i>}</span><small>{label}</small>
+            <span className="ico"><Icon n={ico} size={21} />{badge > 0 && <i>{badge}</i>}</span><small>{label}</small>
           </button>
         ))}
       </nav>
@@ -78,8 +85,8 @@ function Stats({ d }) {
       <div className="kpis">
         <div className="card kpi hi"><small>Tushum</small><b>{money(s.revenue)}</b></div>
         <div className="card kpi"><small>Buyurtmalar</small><b>{s.count}</b></div>
-        <div className="card kpi"><small>O'rtacha chek</small><b>{money(s.avg)}</b></div>
         <div className="card kpi"><small>Mijozlar</small><b>{s.customers}</b></div>
+        <div className="card kpi"><small>O'rtacha chek</small><b>{money(s.avg)}</b></div>
       </div>
 
       <div className="card box">
@@ -124,19 +131,19 @@ function Orders({ d, reload, say }) {
         <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>Hammasi</button>
         {Object.entries(d.statuses).map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}
       </div>
-      {!list.length && <div className="empty"><div className="big">📭</div><p>Buyurtmalar yo'q</p></div>}
+      {!list.length && <div className="empty"><div className="big"><Icon n="list" size={36} /></div><p>Buyurtmalar yo'q</p></div>}
       {list.map((o) => (
         <div key={o.id} className="card order">
           <div className="rowb"><b>#{o.id} · {o.name}</b><span className={'st ' + o.status}>{d.statuses[o.status]}</span></div>
           <div className="muted small">{new Date(o.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</div>
           {o.items.map((i) => <div key={i.id}>{i.name} × {i.qty}</div>)}
-          <div><b>{money(o.total)}</b> · {o.delivery === 'delivery' ? '🚚 Yetkazish' : '🏪 Olib ketish'}</div>
-          {o.address && <div>📍 {o.address}</div>}
-          {o.date && <div>🗓 {o.date}</div>}
-          {o.comment && <div>💬 {o.comment}</div>}
+          <div><b>{money(o.total)}</b> · {o.delivery === 'delivery' ? 'Yetkazish' : 'Olib ketish'}</div>
+          {o.address && <div className="meta"><Icon n="pin" size={15} />{o.address}</div>}
+          {o.date && <div className="meta"><Icon n="list" size={15} />{o.date}</div>}
+          {o.comment && <div className="meta muted">“{o.comment}”</div>}
           <div className="row">
-            <a className="btn sm ghost" href={'tel:' + o.phone}>📞 {o.phone}</a>
-            {o.username && <a className="btn sm ghost" href={'https://t.me/' + o.username}>✈️ @{o.username}</a>}
+            <a className="btn sm ghost" href={'tel:' + o.phone}><Icon n="phone" size={15} /> {o.phone}</a>
+            {o.username && <a className="btn sm ghost" href={'https://t.me/' + o.username}><Icon n="send" size={15} /> @{o.username}</a>}
           </div>
           <select className="input" value={o.status} onChange={(e) => setStatus(o, e.target.value)}>
             {Object.entries(d.statuses).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -153,7 +160,7 @@ function Products({ d, reload, say }) {
   const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], active: true };
   return (
     <>
-      <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}>+ Qo'shish</button></div>
+      <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}><Icon n="plus" size={16} sw={2.6} />Qo'shish</button></div>
       {!d.categories.length && <p className="muted">Avval kategoriya yarating.</p>}
       {d.products.map((p) => (
         <button key={p.id} className={'card prow' + (p.active ? '' : ' off')} onClick={() => setEdit(p)}>
@@ -215,13 +222,14 @@ function ProductForm({ p, d, close, done }) {
   }
   return (
     <div className="sheet-bg" onClick={close}>
-      <div className="sheet pad" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="grab" /><div className="pad">
         <h2 className="title">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
         <div className="thumbs">
           {f.images.map((u, i) => (
-            <div key={u} className="thumb"><img src={u} alt="" /><button onClick={() => setF({ ...f, images: f.images.filter((_, k) => k !== i) })}>✕</button></div>
+            <div key={u} className="thumb"><img src={u} alt="" /><button onClick={() => setF({ ...f, images: f.images.filter((_, k) => k !== i) })}><Icon n="x" size={12} sw={3} /></button></div>
           ))}
-          {f.images.length < 6 && <label className="thumb add">＋<input type="file" accept="image/*" multiple hidden onChange={upload} /></label>}
+          {f.images.length < 6 && <label className="thumb add"><Icon n="plus" size={26} sw={2.2} /><input type="file" accept="image/*" multiple hidden onChange={upload} /></label>}
         </div>
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
         <label className="field"><span>Narxi (so'm)</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
@@ -234,6 +242,7 @@ function ProductForm({ p, d, close, done }) {
         {err && <p className="err">{err}</p>}
         <button className="btn block" disabled={busy} onClick={save}>{busy ? 'Kuting…' : 'Saqlash'}</button>
         {!isNew && <button className="btn block danger" style={{ marginTop: 10 }} onClick={del}>O'chirish</button>}
+        </div>
       </div>
     </div>
   );
@@ -249,13 +258,13 @@ function Categories({ d, reload, say }) {
       <h2 className="title">Kategoriyalar</h2>
       <div className="row" style={{ marginBottom: 14 }}>
         <input className="input" placeholder="Yangi kategoriya nomi" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn" disabled={!name.trim()} onClick={() => run(async () => { await api('/admin/categories', { method: 'POST', body: { name } }); setName(''); }, "Qo'shildi")}>＋</button>
+        <button className="btn" disabled={!name.trim()} onClick={() => run(async () => { await api('/admin/categories', { method: 'POST', body: { name } }); setName(''); }, "Qo'shildi")}><Icon n="plus" size={20} sw={2.6} /></button>
       </div>
       {[...d.categories].sort((a, b) => a.sort - b.sort).map((c) => (
         <div key={c.id} className="card crow">
           <div className="grow"><b>{c.name}</b><div className="muted small">{count(c.id)} ta mahsulot</div></div>
-          <button className="btn sm ghost" onClick={() => { const n = prompt('Yangi nom', c.name); if (n?.trim()) run(() => api('/admin/categories/' + c.id, { method: 'PUT', body: { name: n } }), "O'zgartirildi"); }}>✏️</button>
-          <button className="btn sm danger" onClick={async () => { if (await confirmDialog(`«${c.name}» o'chirilsinmi?`)) run(() => api('/admin/categories/' + c.id, { method: 'DELETE' }), "O'chirildi"); }}>🗑</button>
+          <button className="btn sm ghost" onClick={() => { const n = prompt('Yangi nom', c.name); if (n?.trim()) run(() => api('/admin/categories/' + c.id, { method: 'PUT', body: { name: n } }), "O'zgartirildi"); }}><Icon n="edit" size={16} /></button>
+          <button className="btn sm danger" onClick={async () => { if (await confirmDialog(`«${c.name}» o'chirilsinmi?`)) run(() => api('/admin/categories/' + c.id, { method: 'DELETE' }), "O'chirildi"); }}><Icon n="trash" size={16} /></button>
         </div>
       ))}
     </>
@@ -276,7 +285,7 @@ function Login({ onOk }) {
   return (
     <form className="login" onSubmit={go}>
       <img src="/img/logo.jpg" alt="COCO" />
-      <h2>Admin panel</h2>
+      <h2 className="serif">Admin panel</h2>
       <p className="muted">Parolni bir marta kiriting — keyingi safar so'ralmaydi.</p>
       <input className="input" type="password" autoFocus placeholder="Parol" value={pw} onChange={(e) => setPw(e.target.value)} />
       {err && <p className="err">{err}</p>}
