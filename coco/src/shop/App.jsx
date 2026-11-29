@@ -28,7 +28,7 @@ function useReveal(dep) {
   }, [dep]);
 }
 
-export default function App() {
+export default function App({ introOpen }) {
   const [data, setData] = useState(loadCache);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('menu');
@@ -42,6 +42,10 @@ export default function App() {
   const [favs, setFavs] = useState(loadFavs);
   const [toast, setToast] = useState('');
   const menuRef = useRef(null);
+  const heroRef = useRef(null);
+  const progRef = useRef(null);
+  const [bar, setBar] = useState(false);
+  const [origin, setOrigin] = useState({ x: 200, y: 400 });
 
   useEffect(() => {
     api('/shop').then((d) => { setData(d); try { localStorage.setItem('coco-shop-cache', JSON.stringify(d)); } catch {} })
@@ -56,6 +60,24 @@ export default function App() {
   }, [open, checkout, done, tab]);
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
   useReveal((data?.products?.length || 0) + tab + cat + q);
+  useEffect(() => {
+    if (tab !== 'menu') { setBar(false); return; }
+    let raf = 0, on = false;
+    const tick = () => {
+      raf = 0;
+      const y = window.scrollY;
+      const h = heroRef.current?.offsetHeight || 600;
+      heroRef.current?.style.setProperty('--py', Math.min(y, h));
+      const should = y > h - 140;
+      if (should !== on) { on = should; setBar(should); }
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (progRef.current) progRef.current.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    tick();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+  }, [tab, !!data]); // eslint-disable-line
 
   const products = data?.products || [];
   const lines = useMemo(
@@ -89,13 +111,15 @@ export default function App() {
   const term = q.trim().toLowerCase();
   const shown = products.filter((p) => (cat === -1 ? favs.includes(p.id) : !cat || p.categoryId === cat) && (!term || (p.name + ' ' + p.description).toLowerCase().includes(term)));
   const catName = (p) => data.categories.find((c) => c.id === p.categoryId)?.name;
+  const openProduct = (p, e) => { if (e) { const r = e.currentTarget.getBoundingClientRect?.(); setOrigin(e.clientX ? { x: e.clientX, y: e.clientY } : { x: r.left + r.width / 2, y: r.top + r.height / 2 }); } setOpen(p); };
   const goMenu = () => menuRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
     <>
       {tab === 'menu' && (
         <>
-          <Hero shop={shop} products={products} st={st} goMenu={goMenu} />
+          <TopBar show={bar} progRef={progRef} count={count} shop={shop} goCart={() => setTab('cart')} />
+          <Hero heroRef={heroRef} go={!introOpen} shop={shop} products={products} st={st} goMenu={goMenu} />
           <Marquee />
           <main className="shell" ref={menuRef}>
             {!st.open && <div className="notice closed rv"><Icon n="clock" size={18} /><span>Hozir buyurtmalar qabul qilinmayapti.{st.hours ? ' Ish vaqti: ' + st.hours : ''}</span></div>}
@@ -124,13 +148,13 @@ export default function App() {
             {!shown.length && <div className="empty"><div className="big"><Icon n="box" size={36} /></div><p>{term ? 'Hech narsa topilmadi' : "Bu bo'limda hozircha mahsulot yo'q"}</p></div>}
             <div className="shelf">
               {shown.map((p) => (
-                <article key={p.id} className={'pcard rv' + (p.badge === 'Tugagan' ? ' soldout' : '')} onClick={() => setOpen(p)}>
+                <article key={p.id} className={'pcard rv' + (p.badge === 'Tugagan' ? ' soldout' : '')} onClick={(e) => openProduct(p, e)}>
                   <div className="arch">
                     <img src={p.images[0]} alt={p.name} loading="lazy" />
                     {p.badge && <span className={'ribbon b-' + p.badge}>{p.badge}</span>}
                     <button className={'heart' + (favs.includes(p.id) ? ' on' : '')} aria-label="Saralangan" onClick={(e) => { e.stopPropagation(); toggleFav(p); }}><Icon n="heart" size={17} sw={2.2} /></button>
                     {p.badge !== 'Tugagan' && (
-                      <button className="plus" aria-label="Savatga" onClick={(e) => { e.stopPropagation(); if (p.options?.length) return setOpen(p); add(p); setToast("Savatga qo'shildi"); }}>
+                      <button className="plus" aria-label="Savatga" onClick={(e) => { e.stopPropagation(); if (p.options?.length) return openProduct(p, e); add(p); setToast("Savatga qo'shildi"); }}>
                         <Icon n="plus" size={20} sw={2.6} />{inCart(p) > 0 && <i>{inCart(p)}</i>}
                       </button>
                     )}
@@ -143,6 +167,16 @@ export default function App() {
                 </article>
               ))}
             </div>
+
+            <section className="bespoke rv">
+              <div className="bespoke-txt">
+                <span className="kicker">Maxsus buyurtma</span>
+                <h2>Orzuingizdagi tort — <em>sizning g'oyangiz</em></h2>
+                <p>Rasm yoki g'oyangizni Telegram'da yuboring — tafsilotlarni birgalikda muhokama qilamiz.</p>
+                <button className="btn dark" onClick={() => openExternal(shop.telegram)}><Icon n="send" size={17} />Telegram'da yozish</button>
+              </div>
+              <div className="bespoke-img"><img src="/img/oq-2.jpg" alt="" loading="lazy" /></div>
+            </section>
 
             <section className="story rv">
               <img src="/img/logo.jpg" alt="" className="story-logo" />
@@ -217,7 +251,7 @@ export default function App() {
         <NavBtn id="info" tab={tab} set={setTab} icon="pin" label="Aloqa" />
       </nav>
 
-      {open && <Pdp p={open} cart={cart} add={add} fav={favs.includes(open.id)} toggleFav={() => toggleFav(open)} category={catName(open)} st={st} close={() => setOpen(null)} />}
+      {open && <Pdp origin={origin} p={open} cart={cart} add={add} fav={favs.includes(open.id)} toggleFav={() => toggleFav(open)} category={catName(open)} st={st} close={() => setOpen(null)} />}
       {checkout && <Checkout lines={lines} total={total} settings={st} close={() => setCheckout(false)} onDone={(id) => { notify(); setCart({}); setCheckout(false); setTab('menu'); setDone(id); }} />}
       {done && (
         <div className="sheet-bg" onClick={() => setDone(null)}>
@@ -243,7 +277,7 @@ function NavBtn({ id, tab, set, icon, label, badge }) {
 }
 
 /* ---------- Hero ---------- */
-function Hero({ shop, products, st, goMenu }) {
+function Hero({ shop, products, st, goMenu, heroRef, go }) {
   const slides = useMemo(() => {
     const all = products.flatMap((p) => p.images).filter(Boolean);
     return [...new Set(all)].slice(0, 5).length ? [...new Set(all)].slice(0, 5) : ['/img/sofia-1.jpg'];
@@ -256,7 +290,7 @@ function Hero({ shop, products, st, goMenu }) {
   }, [slides.length]);
 
   return (
-    <header className="hero2">
+    <header className={'hero2' + (go ? ' go' : '')} ref={heroRef}>
       <div className="hero-media">
         {slides.map((s, k) => <img key={s} src={s} alt="" className={k === i ? 'on' : ''} fetchPriority={k === 0 ? 'high' : 'low'} />)}
       </div>
@@ -273,7 +307,7 @@ function Hero({ shop, products, st, goMenu }) {
       </svg>
       <div className="hero-body">
         <span className="kicker light">COCO · Patisserie</span>
-        <h1>Sevgi bilan <em>pishirilgan</em> tortlar</h1>
+        <h1><span className="ln"><span>Sevgi bilan</span></span><span className="ln"><span><em>pishirilgan</em></span></span><span className="ln"><span>tortlar</span></span></h1>
         <p>Tug'ilgan kun va bayramlar uchun. Onlayn buyurtma qiling, ismingizni tort ustiga yozib beramiz.</p>
         <div className="hero-cta">
           <button className="btn" onClick={goMenu}>Menyuni ko'rish <Icon n="right" size={18} sw={2.6} /></button>
@@ -288,6 +322,21 @@ function Hero({ shop, products, st, goMenu }) {
   );
 }
 
+function TopBar({ show, progRef, count, shop, goCart }) {
+  return (
+    <div className={'topbar' + (show ? ' on' : '')}>
+      <div className="tb-prog"><i ref={progRef} /></div>
+      <div className="tb-in">
+        <button className="tb-mark" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><img src="/img/logo.jpg" alt="" /><span>COCO</span></button>
+        <div className="tb-act">
+          <a href={'tel:' + shop.phone} aria-label="Qo'ng'iroq"><Icon n="phone" size={18} /></a>
+          <button onClick={goCart} aria-label="Savat"><Icon n="bag" size={18} />{count > 0 && <i>{count}</i>}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Marquee() {
   const words = ["Tug'ilgan kun tortlari", 'Oq tortlar', 'Ismingiz yoziladi', 'Yetkazib berish', 'Made with love'];
   const row = words.map((w) => <span key={w}>{w}<b>✦</b></span>);
@@ -295,7 +344,10 @@ function Marquee() {
 }
 
 /* ---------- Mahsulot sahifasi ---------- */
-function Pdp({ p, cart, add, close, category, fav, toggleFav, st }) {
+function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, origin }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true))); return () => cancelAnimationFrame(r); }, []);
+  const close = () => { setShown(false); setTimeout(closeNow, 560); };
   const [i, setI] = useState(0);
   const [opt, setOpt] = useState(0);
   const [x0, setX0] = useState(null);
@@ -309,7 +361,7 @@ function Pdp({ p, cart, add, close, category, fav, toggleFav, st }) {
   const price = unit(p, opt);
   const sold = p.badge === 'Tugagan';
   return (
-    <div className="pdp">
+    <div className={'pdp' + (shown ? ' in' : '')} style={{ clipPath: `circle(${shown ? '150%' : '0px'} at ${origin.x}px ${origin.y}px)` }}>
       <div className="pdp-img" onTouchStart={(e) => setX0(e.touches[0].clientX)} onTouchEnd={swipe}>
         {p.images.map((u, k) => <img key={u} src={u} alt={p.name} className={k === i ? 'on' : ''} />)}
         <div className="pdp-bar">

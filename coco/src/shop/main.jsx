@@ -19,7 +19,7 @@ function Root() {
   if (LOOP) return <Intro loop onDone={() => {}} />;
   return (
     <>
-      <App />
+      <App introOpen={intro} />
       {intro && <Intro onDone={() => { try { sessionStorage.setItem('coco-intro', '1'); } catch {} setIntro(false); }} />}
     </>
   );
