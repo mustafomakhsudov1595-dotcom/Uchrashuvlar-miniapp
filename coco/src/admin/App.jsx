@@ -4,6 +4,7 @@ import { confirmDialog, notify, haptic } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
 
 const DAY = 86400000;
+const revenue0 = (list) => list.filter((o) => o.status !== 'cancelled').reduce((t, o) => t + o.total, 0);
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
 
 export default function App() {
@@ -60,6 +61,11 @@ function Stats({ d }) {
   const s = useMemo(() => {
     const from = range === 0 ? 0 : startOfDay(Date.now()) - (range - 1) * DAY;
     const inRange = d.orders.filter((o) => new Date(o.createdAt).getTime() >= from);
+    const span = range === 0 ? 0 : range * DAY;
+    const prev = range === 0 ? [] : d.orders.filter((o) => { const t = new Date(o.createdAt).getTime(); return t >= from - span && t < from && o.status !== 'cancelled'; });
+    const prevRevenue = prev.reduce((t, o) => t + o.total, 0);
+    const delta = range === 0 ? null : prevRevenue ? Math.round(((revenue0(inRange) - prevRevenue) / prevRevenue) * 100) : revenue0(inRange) ? 100 : null;
+    const delivery = inRange.filter((o) => o.status !== 'cancelled' && o.delivery === 'delivery').length;
     const valid = inRange.filter((o) => o.status !== 'cancelled');
     const revenue = valid.reduce((t, o) => t + o.total, 0);
     const top = {};
@@ -72,7 +78,7 @@ function Stats({ d }) {
     }
     const byStatus = {};
     inRange.forEach((o) => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
-    return { count: inRange.length, revenue, avg: valid.length ? Math.round(revenue / valid.length) : 0, top: Object.values(top).sort((a, b) => b.qty - a.qty).slice(0, 5), days, byStatus, customers: new Set(valid.map((o) => o.userId)).size };
+    return { delta, delivery, pickup: valid.length - delivery, count: inRange.length, revenue, avg: valid.length ? Math.round(revenue / valid.length) : 0, top: Object.values(top).sort((a, b) => b.qty - a.qty).slice(0, 5), days, byStatus, customers: new Set(valid.map((o) => o.userId)).size };
   }, [d.orders, range]);
   const max = Math.max(1, ...s.days.map((x) => x.sum));
 
@@ -83,7 +89,7 @@ function Stats({ d }) {
         {[[1, 'Bugun'], [7, '7 kun'], [30, '30 kun'], [0, 'Hammasi']].map(([v, l]) => <button key={v} className={range === v ? 'on' : ''} onClick={() => setRange(v)}>{l}</button>)}
       </div>
       <div className="kpis">
-        <div className="card kpi hi"><small>Tushum</small><b>{money(s.revenue)}</b></div>
+        <div className="card kpi hi"><small>Tushum</small><b>{money(s.revenue)}</b>{s.delta !== null && <span className={'delta ' + (s.delta >= 0 ? 'up' : 'down')}>{s.delta >= 0 ? '▲' : '▼'} {Math.abs(s.delta)}% oldingi davrga nisbatan</span>}</div>
         <div className="card kpi"><small>Buyurtmalar</small><b>{s.count}</b></div>
         <div className="card kpi"><small>Mijozlar</small><b>{s.customers}</b></div>
         <div className="card kpi"><small>O'rtacha chek</small><b>{money(s.avg)}</b></div>
@@ -109,6 +115,13 @@ function Stats({ d }) {
       </div>
 
       <div className="card box">
+        <h3>Yetkazish turi</h3>
+        <div className="split"><i style={{ width: (s.delivery + s.pickup ? (s.pickup / (s.delivery + s.pickup)) * 100 : 50) + '%' }} /></div>
+        <div className="rowb"><span><Icon n="store" size={15} /> Olib ketish</span><b>{s.pickup}</b></div>
+        <div className="rowb"><span><Icon n="truck" size={15} /> Yetkazib berish</span><b>{s.delivery}</b></div>
+      </div>
+
+      <div className="card box">
         <h3>Holatlar bo'yicha</h3>
         {Object.entries(d.statuses).map(([k, l]) => <div key={k} className="rowb"><span><i className={'dot ' + k} /> {l}</span><b>{s.byStatus[k] || 0}</b></div>)}
       </div>
@@ -118,36 +131,54 @@ function Stats({ d }) {
 }
 
 /* ---------------- Buyurtmalar ---------------- */
+const NEXT = { new: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
+const BTNL = { confirmed: 'Tasdiqlash', ready: 'Tayyor', delivered: 'Topshirildi', cancelled: 'Bekor qilish' };
+const when = (x) => { const t = new Date(x); return isNaN(t) ? x : t.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }); };
+
 function Orders({ d, reload, say }) {
   const [f, setF] = useState('all');
-  const list = d.orders.filter((o) => f === 'all' || o.status === f);
+  const [q, setQ] = useState('');
+  const term = q.trim().toLowerCase();
+  const counts = Object.fromEntries(Object.keys(d.statuses).map((k) => [k, d.orders.filter((o) => o.status === k).length]));
+  const list = d.orders.filter((o) => (f === 'all' || o.status === f) && (!term || `${o.id} ${o.name} ${o.phone} ${o.username}`.toLowerCase().includes(term)));
   async function setStatus(o, status) {
-    try { await api('/admin/orders/' + o.id, { method: 'PUT', body: { status } }); say('Holat o\'zgardi'); reload(); } catch (e) { say(e.message); }
+    if (status === 'cancelled' && !(await confirmDialog(`#${o.id} buyurtma bekor qilinsinmi?`))) return;
+    try { await api('/admin/orders/' + o.id, { method: 'PUT', body: { status } }); say(d.statuses[status]); reload(); } catch (e) { say(e.message); }
   }
   return (
     <>
       <h2 className="title">Buyurtmalar</h2>
-      <div className="chips">
-        <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>Hammasi</button>
-        {Object.entries(d.statuses).map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}
+      <div className="searchbar">
+        <Icon n="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Raqam, ism yoki telefon…" />
+        {q && <button onClick={() => setQ('')}><Icon n="x" size={16} sw={2.6} /></button>}
+      </div>
+      <div className="chips nosticky">
+        <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>Hammasi · {d.orders.length}</button>
+        {Object.entries(d.statuses).map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} · {counts[k]}</button>)}
       </div>
       {!list.length && <div className="empty"><div className="big"><Icon n="list" size={36} /></div><p>Buyurtmalar yo'q</p></div>}
       {list.map((o) => (
-        <div key={o.id} className="card order">
-          <div className="rowb"><b>#{o.id} · {o.name}</b><span className={'st ' + o.status}>{d.statuses[o.status]}</span></div>
-          <div className="muted small">{new Date(o.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</div>
-          {o.items.map((i) => <div key={i.id}>{i.name} × {i.qty}</div>)}
-          <div><b>{money(o.total)}</b> · {o.delivery === 'delivery' ? 'Yetkazish' : 'Olib ketish'}</div>
+        <div key={o.id} className={'card order s-' + o.status}>
+          <div className="rowb"><b className="serif">#{o.id} · {o.name}</b><span className={'st ' + o.status}>{d.statuses[o.status]}</span></div>
+          <div className="muted small">Buyurtma: {when(o.createdAt)}</div>
+          {o.date && <div className="when"><Icon n="clock" size={16} /> Kerak: <b>{when(o.date)}</b></div>}
+          <div className="items">{o.items.map((i) => <div key={i.id} className="rowb"><span>{i.name} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
+          {o.inscription && <div className="meta">✍️ Yozuv: <b>«{o.inscription}»</b></div>}
+          <div className="rowb"><b className="acc">{money(o.total)}</b><span className="muted">{o.delivery === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</span></div>
           {o.address && <div className="meta"><Icon n="pin" size={15} />{o.address}</div>}
-          {o.date && <div className="meta"><Icon n="list" size={15} />{o.date}</div>}
           {o.comment && <div className="meta muted">“{o.comment}”</div>}
-          <div className="row">
+          <div className="row wrap">
             <a className="btn sm ghost" href={'tel:' + o.phone}><Icon n="phone" size={15} /> {o.phone}</a>
             {o.username && <a className="btn sm ghost" href={'https://t.me/' + o.username}><Icon n="send" size={15} /> @{o.username}</a>}
           </div>
-          <select className="input" value={o.status} onChange={(e) => setStatus(o, e.target.value)}>
-            {Object.entries(d.statuses).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
+          {NEXT[o.status].length > 0 && (
+            <div className="row actions">
+              {NEXT[o.status].map((st) => (
+                <button key={st} className={'btn sm grow ' + (st === 'cancelled' ? 'danger' : '')} onClick={() => setStatus(o, st)}>{BTNL[st]}</button>
+              ))}
+            </div>
+          )}
         </div>
       ))}
     </>
@@ -163,11 +194,16 @@ function Products({ d, reload, say }) {
       <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}><Icon n="plus" size={16} sw={2.6} />Qo'shish</button></div>
       {!d.categories.length && <p className="muted">Avval kategoriya yarating.</p>}
       {d.products.map((p) => (
-        <button key={p.id} className={'card prow' + (p.active ? '' : ' off')} onClick={() => setEdit(p)}>
-          <img src={p.images[0]} alt="" />
-          <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{money(p.price)}</b></div>
-          {!p.active && <span className="st cancelled">Yashirin</span>}
-        </button>
+        <div key={p.id} className={'card prow' + (p.active ? '' : ' off')}>
+          <button className="prow-main" onClick={() => setEdit(p)}>
+            <img src={p.images[0]} alt="" />
+            <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{money(p.price)}</b></div>
+          </button>
+          <label className="switch" title={p.active ? "Ko'rinadi" : 'Yashirin'}>
+            <input type="checkbox" checked={p.active} onChange={async (e) => { try { await api('/admin/products/' + p.id, { method: 'PUT', body: { active: e.target.checked } }); say(e.target.checked ? "Ko'rinadi" : 'Yashirildi'); reload(); } catch (er) { say(er.message); } }} />
+            <i />
+          </label>
+        </div>
       ))}
       {edit && <ProductForm p={edit} d={d} close={() => setEdit(null)} done={(m) => { setEdit(null); say(m); reload(); }} />}
     </>
@@ -215,6 +251,14 @@ function ProductForm({ p, d, close, done }) {
       done('Saqlandi');
     } catch (e) { setErr(e.message); setBusy(false); }
   }
+  async function dup() {
+    setBusy(true); setErr('');
+    try {
+      const body = { ...f, name: f.name + ' (nusxa)', price: Number(String(f.price).replace(/\D/g, '')), active: false };
+      await api('/admin/products', { method: 'POST', body });
+      done('Nusxa yaratildi (yashirin)');
+    } catch (e) { setErr(e.message); setBusy(false); }
+  }
   async function del() {
     if (!(await confirmDialog("Mahsulot o'chirilsinmi?"))) return;
     await api('/admin/products/' + p.id, { method: 'DELETE' });
@@ -227,7 +271,7 @@ function ProductForm({ p, d, close, done }) {
         <h2 className="title">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
         <div className="thumbs">
           {f.images.map((u, i) => (
-            <div key={u} className="thumb"><img src={u} alt="" /><button onClick={() => setF({ ...f, images: f.images.filter((_, k) => k !== i) })}><Icon n="x" size={12} sw={3} /></button></div>
+            <div key={u} className={'thumb' + (i === 0 ? ' main' : '')} onClick={() => i && setF({ ...f, images: [u, ...f.images.filter((x) => x !== u)] })}><img src={u} alt="" /><button onClick={(e) => { e.stopPropagation(); setF({ ...f, images: f.images.filter((_, k) => k !== i) }); }}><Icon n="x" size={12} sw={3} /></button></div>
           ))}
           {f.images.length < 6 && <label className="thumb add"><Icon n="plus" size={26} sw={2.2} /><input type="file" accept="image/*" multiple hidden onChange={upload} /></label>}
         </div>
@@ -241,6 +285,7 @@ function ProductForm({ p, d, close, done }) {
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Mijozlarga ko'rsatilsin</label>
         {err && <p className="err">{err}</p>}
         <button className="btn block" disabled={busy} onClick={save}>{busy ? 'Kuting…' : 'Saqlash'}</button>
+        {!isNew && <button className="btn block ghost" style={{ marginTop: 10 }} onClick={dup}><Icon n="copy" size={17} />Nusxa yaratish</button>}
         {!isNew && <button className="btn block danger" style={{ marginTop: 10 }} onClick={del}>O'chirish</button>}
         </div>
       </div>

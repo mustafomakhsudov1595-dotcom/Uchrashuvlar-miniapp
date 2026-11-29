@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { api, money } from '../shared/api.js';
-import { openExternal, haptic, notify, onBack, tg } from '../shared/tg.js';
+import { openExternal, haptic, notify, onBack, tg, confirmDialog } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
 
+const loadCache = () => { try { return JSON.parse(localStorage.getItem('coco-shop-cache')); } catch { return null; } };
 const loadCart = () => { try { return JSON.parse(localStorage.getItem('coco-cart')) || {}; } catch { return {}; } };
 
 export default function App() {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(loadCache);
+  const [q, setQ] = useState('');
   const [error, setError] = useState('');
   const [tab, setTab] = useState('menu');
   const [cat, setCat] = useState(0);
@@ -16,7 +18,10 @@ export default function App() {
   const [cart, setCart] = useState(loadCart); // {productId: qty}
   const [toast, setToast] = useState('');
 
-  useEffect(() => { api('/shop').then(setData).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    api('/shop').then((d) => { setData(d); try { localStorage.setItem('coco-shop-cache', JSON.stringify(d)); } catch {} })
+      .catch((e) => { if (!loadCache()) setError(e.message); });
+  }, []);
   useEffect(() => { try { localStorage.setItem('coco-cart', JSON.stringify(cart)); } catch {} }, [cart]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 1800); return () => clearTimeout(t); } }, [toast]);
 
@@ -53,7 +58,8 @@ export default function App() {
   );
 
   const shop = data.shop;
-  const shown = cat ? products.filter((p) => p.categoryId === cat) : products;
+  const term = q.trim().toLowerCase();
+  const shown = products.filter((p) => (!cat || p.categoryId === cat) && (!term || (p.name + ' ' + p.description).toLowerCase().includes(term)));
 
   return (
     <>
@@ -71,13 +77,18 @@ export default function App() {
                 <button onClick={() => openExternal(shop.instagram)}><Icon n="insta" size={16} />Instagram</button>
               </div>
             </header>
+            <div className="searchbar">
+              <Icon n="search" size={18} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tort qidirish…" enterKeyHint="search" />
+              {q && <button onClick={() => setQ('')} aria-label="Tozalash"><Icon n="x" size={16} sw={2.6} /></button>}
+            </div>
             <div className="chips">
               <button className={!cat ? 'on' : ''} onClick={() => setCat(0)}>Hammasi</button>
               {data.categories.map((c) => (
                 <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>
               ))}
             </div>
-            {!shown.length && <div className="empty"><div className="big"><Icon n="box" size={36} /></div><p>Bu kategoriyada hozircha mahsulot yo'q</p></div>}
+            {!shown.length && <div className="empty"><div className="big"><Icon n="box" size={36} /></div><p>{term ? 'Hech narsa topilmadi' : "Bu kategoriyada hozircha mahsulot yo'q"}</p></div>}
             <div className="grid">
               {shown.map((p, i) => (
                 <article key={p.id} className="card prod" style={{ animationDelay: i * 60 + 'ms' }} onClick={() => setOpen(p)}>
@@ -128,7 +139,7 @@ export default function App() {
         )}
 
         {tab === 'info' && <Info shop={shop} />}
-        {tab === 'orders' && <Orders />}
+        {tab === 'orders' && <Orders products={products} onRepeat={(items) => { items.forEach((i) => setCart((c) => ({ ...c, [i.id]: Math.min(50, (c[i.id] || 0) + i.qty) }))); setTab('cart'); setToast('Savatga qo\'shildi'); }} />}
       </div>
 
       {toast && <div className="toast"><Icon n="check" size={16} sw={3} />{toast}</div>}
@@ -180,10 +191,17 @@ function Tab({ id, tab, set, icon, label, badge }) {
 
 function Product({ p, qty, add, close, category }) {
   const [i, setI] = useState(0);
+  const [x0, setX0] = useState(null);
+  const swipe = (e) => {
+    if (x0 === null || p.images.length < 2) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 40) setI((k) => (dx < 0 ? Math.min(k + 1, p.images.length - 1) : Math.max(k - 1, 0)));
+    setX0(null);
+  };
   return (
     <div className="sheet-bg" onClick={close}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="gallery">
+        <div className="gallery" onTouchStart={(e) => setX0(e.touches[0].clientX)} onTouchEnd={swipe}>
           <img src={p.images[i]} alt={p.name} />
           {p.images.length > 1 && (
             <div className="dots">{p.images.map((_, k) => <button key={k} className={k === i ? 'on' : ''} onClick={() => setI(k)} />)}</div>
@@ -216,17 +234,32 @@ function Product({ p, qty, add, close, category }) {
   );
 }
 
+const pad2 = (n) => String(n).padStart(2, '0');
+const toLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const minDate = () => toLocal(new Date(Date.now() + 3 * 3600e3)); // kamida 3 soat keyin
+const dayAt = (plus, cur) => {
+  const d = new Date(); d.setDate(d.getDate() + plus);
+  const t = cur ? new Date(cur) : null;
+  d.setHours(t && !isNaN(t) ? t.getHours() : 18, t && !isNaN(t) ? t.getMinutes() : 0, 0, 0);
+  const min = new Date(Date.now() + 3 * 3600e3);
+  return toLocal(d < min ? min : d);
+};
+
 function Checkout({ lines, total, close, onDone }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem('coco-contact')) || {}; } catch { return {}; } })();
   const [f, setF] = useState({
     name: saved.name || tg?.initDataUnsafe?.user?.first_name || '', phone: saved.phone || '+998',
-    delivery: 'pickup', address: '', date: '', comment: '',
+    delivery: 'pickup', address: '', date: '', inscription: '', comment: '',
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function submit() {
+    if (!f.name.trim()) return setErr('Ismingizni kiriting');
+    if (f.phone.replace(/\D/g, '').length < 9) return setErr("Telefon raqamini to'liq kiriting");
+    if (f.delivery === 'delivery' && !f.address.trim()) return setErr('Manzilni kiriting');
+    if (!f.date) return setErr('Qachonga kerakligini tanlang');
     setBusy(true); setErr('');
     try {
       const r = await api('/orders', { method: 'POST', body: { ...f, items: lines.map((l) => ({ id: l.p.id, qty: l.qty })) } });
@@ -248,7 +281,15 @@ function Checkout({ lines, total, close, onDone }) {
           <button className={f.delivery === 'delivery' ? 'on' : ''} onClick={() => setF({ ...f, delivery: 'delivery' })}><Icon n="truck" size={18} /> Yetkazib bering</button>
         </div>
         {f.delivery === 'delivery' && <label className="field"><span>Manzil</span><textarea className="input" value={f.address} onChange={set('address')} placeholder="Ko'cha, uy, mo'ljal" /></label>}
-        <label className="field"><span>Qachonga kerak? (sana va vaqt)</span><input className="input" value={f.date} onChange={set('date')} placeholder="Masalan: ertaga 18:00" /></label>
+        <label className="field"><span>Qachonga kerak?</span>
+          <input className="input" type="datetime-local" min={minDate()} value={f.date} onChange={set('date')} />
+        </label>
+        <div className="quickdates">
+          {[['Bugun', 0], ['Ertaga', 1], ['Indinga', 2]].map(([l, d]) => (
+            <button key={l} type="button" onClick={() => setF({ ...f, date: dayAt(d, f.date) })}>{l}</button>
+          ))}
+        </div>
+        <label className="field"><span>Tort ustidagi yozuv (ixtiyoriy)</span><input className="input" maxLength={120} value={f.inscription} onChange={set('inscription')} placeholder="Masalan: Xadicha, 5 yosh" /></label>
         <label className="field"><span>Izoh (ixtiyoriy)</span><textarea className="input" value={f.comment} onChange={set('comment')} placeholder="Tortdagi yozuv, ism va hokazo" /></label>
         <div className="card sum"><span>Jami</span><b>{money(total)}</b></div>
         {err && <p className="err">{err}</p>}
@@ -287,24 +328,44 @@ function Info({ shop }) {
 }
 
 const ST = { new: 'Yangi', confirmed: 'Tasdiqlangan', ready: 'Tayyor', delivered: 'Topshirildi', cancelled: 'Bekor qilingan' };
-function Orders() {
+const STEPS = ['new', 'confirmed', 'ready', 'delivered'];
+const fmtWhen = (d) => { const t = new Date(d); return isNaN(t) ? d : t.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }); };
+
+function Orders({ products, onRepeat }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
-  useEffect(() => { api('/my-orders').then(setList).catch((e) => setErr(e.message)); }, []);
+  const load = useCallback(() => api('/my-orders').then(setList).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  async function cancel(o) {
+    if (!(await confirmDialog('Buyurtma bekor qilinsinmi?'))) return;
+    try { await api(`/orders/${o.id}/cancel`, { method: 'POST' }); notify(); load(); } catch (e) { alert(e.message); }
+  }
   if (err) return <div className="empty"><p>{err}</p></div>;
   if (!list) return <div className="sk" style={{ height: 120, marginTop: 20 }} />;
   if (!list.length) return <div className="empty"><div className="big"><Icon n="list" size={36} /></div><p>Hali buyurtmalar yo'q</p></div>;
   return (
     <>
       <h2 className="title">Buyurtmalarim</h2>
-      {list.map((o) => (
-        <div key={o.id} className="card order">
-          <div className="row between"><b className="serif">Buyurtma #{o.id}</b><span className={'st ' + o.status}>{ST[o.status]}</span></div>
-          <div className="muted">{new Date(o.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</div>
-          {o.items.map((i) => <div key={i.id}>{i.name} × {i.qty}</div>)}
-          <b className="price">{money(o.total)}</b>
-        </div>
-      ))}
+      {list.map((o) => {
+        const step = STEPS.indexOf(o.status);
+        const canRepeat = o.items.some((i) => products.some((p) => p.id === i.id));
+        return (
+          <div key={o.id} className="card order">
+            <div className="row between"><b className="serif">Buyurtma #{o.id}</b><span className={'st ' + o.status}>{ST[o.status]}</span></div>
+            {o.status !== 'cancelled' && (
+              <div className="steps">{STEPS.map((k, i) => <i key={k} className={i <= step ? 'on' : ''} title={ST[k]} />)}</div>
+            )}
+            {o.items.map((i) => <div key={i.id} className="oi"><span>{i.name} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}
+            {o.date && <div className="meta muted"><Icon n="clock" size={15} />{fmtWhen(o.date)}</div>}
+            {o.inscription && <div className="meta muted">✍️ «{o.inscription}»</div>}
+            <div className="row between"><span className="muted small">{fmtWhen(o.createdAt)}</span><b className="price">{money(o.total)}</b></div>
+            <div className="row">
+              {canRepeat && <button className="btn sm ghost grow" onClick={() => onRepeat(o.items.filter((i) => products.some((p) => p.id === i.id)))}><Icon n="repeat" size={15} />Qayta buyurtma</button>}
+              {o.status === 'new' && <button className="btn sm danger" onClick={() => cancel(o)}>Bekor qilish</button>}
+            </div>
+          </div>
+        );
+      })}
     </>
   );
 }

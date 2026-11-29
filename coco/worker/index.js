@@ -81,15 +81,64 @@ async function onMessage(env, m, sql) {
   });
 }
 
-async function notifyAdmins(env, o, ids) {
+const fmtDate = (d) => {
+  if (!d) return '';
+  const t = new Date(d);
+  if (isNaN(t)) return d;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(t.getDate())}.${p(t.getMonth() + 1)}.${t.getFullYear()} ${p(t.getHours())}:${p(t.getMinutes())}`;
+};
+const NEXT = { new: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
+const BTN = { confirmed: '✅ Tasdiqlash', ready: '🎂 Tayyor', delivered: '📦 Topshirildi', cancelled: '❌ Bekor qilish' };
+const CUSTOMER_MSG = {
+  confirmed: 'Buyurtmangiz <b>tasdiqlandi</b> ✅ Tayyorlashni boshlaymiz!',
+  ready: 'Buyurtmangiz <b>tayyor</b> 🎂 Olib ketishingiz yoki yetkazilishini kutishingiz mumkin.',
+  delivered: 'Buyurtmangiz <b>topshirildi</b> 📦 Yoqimli ishtaha! COCO ni tanlaganingiz uchun rahmat 💛',
+  cancelled: 'Buyurtmangiz <b>bekor qilindi</b>. Savollar bo\'lsa: ' + SHOP.phone,
+};
+function adminMarkup(env, id, status) {
+  const rows = [];
+  const next = NEXT[status] || [];
+  if (next.length) rows.push(next.map((st) => ({ text: BTN[st], callback_data: `o:${id}:${st}` })));
+  rows.push([{ text: '⚙️ Admin panel', web_app: { url: base(env) + '/admin.html' } }]);
+  return { inline_keyboard: rows };
+}
+function orderText(o, head) {
   const items = o.items.map((i) => `• ${esc(i.name)} × ${i.qty} = ${fmt(i.price * i.qty)}`).join('\n');
-  const text =
-    `🆕 <b>Yangi buyurtma #${o.id}</b>\n\n${items}\n\n💰 Jami: <b>${fmt(o.total)}</b>\n` +
-    `🚚 ${o.delivery === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}\n` +
-    (o.address ? `📍 ${esc(o.address)}\n` : '') + (o.date ? `🗓 ${esc(o.date)}\n` : '') +
-    `👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n` + (o.comment ? `💬 ${esc(o.comment)}\n` : '') + (o.username ? `✈️ @${esc(o.username)}` : '');
-  const markup = { inline_keyboard: [[{ text: '⚙️ Admin panel', web_app: { url: base(env) + '/admin.html' } }]] };
-  await Promise.all(ids.map((id) => say(env, id, text, { reply_markup: markup })));
+  return (
+    `${head} <b>#${o.id}</b> · ${esc(STATUSES[o.status] || '')}\n\n${items}\n\n💰 Jami: <b>${fmt(o.total)}</b>\n` +
+    `${o.delivery === 'delivery' ? '🚚 Yetkazib berish' : '🏪 Olib ketish'}\n` +
+    (o.address ? `📍 ${esc(o.address)}\n` : '') + (o.date ? `🗓 ${fmtDate(o.date)}\n` : '') +
+    (o.inscription ? `✍️ Yozuv: «${esc(o.inscription)}»\n` : '') +
+    `👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n` + (o.comment ? `💬 ${esc(o.comment)}\n` : '') + (o.username ? `✈️ @${esc(o.username)}` : '')
+  );
+}
+async function notifyAdmins(env, o, ids) {
+  await Promise.all(ids.map((id) => say(env, id, orderText(o, '🆕 Yangi buyurtma'), { reply_markup: adminMarkup(env, o.id, o.status) })));
+}
+async function notifyCancelled(env, o, ids) {
+  await Promise.all(ids.map((id) => say(env, id, `⚠️ Mijoz buyurtmani bekor qildi: <b>#${o.id}</b> (${esc(o.name)}, ${esc(o.phone)})`)));
+}
+
+// Admin Telegram'dagi tugmani bosganda
+async function onCallback(env, q, sql) {
+  const m = /^o:(\d+):(\w+)$/.exec(q.data || '');
+  const answer = (text) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: false });
+  if (!m || !isAdminId(env, sql, q.from.id)) return answer('Ruxsat yo\'q');
+  const id = +m[1], status = m[2];
+  const row = sql.exec('SELECT * FROM orders WHERE id = ?', id).toArray()[0];
+  if (!row || !STATUSES[status]) return answer('Topilmadi');
+  if (!(NEXT[row.status] || []).includes(status)) return answer('Holat allaqachon o\'zgargan');
+  sql.exec('UPDATE orders SET status = ? WHERE id = ?', status, id);
+  const o = ord({ ...row, status });
+  await Promise.all([
+    answer(STATUSES[status]),
+    q.message && tg(env, 'editMessageText', {
+      chat_id: q.message.chat.id, message_id: q.message.message_id, text: orderText(o, '📋 Buyurtma'),
+      parse_mode: 'HTML', reply_markup: adminMarkup(env, id, status),
+    }),
+    say(env, row.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[status] || ''}`),
+  ]);
 }
 
 /* ---------- DB helpers ---------- */
@@ -121,6 +170,8 @@ async function api(req, env, ctx, url, sql) {
 
   if (p === '/api/orders' && m === 'POST') {
     const b = await body();
+    const recent = first('SELECT COUNT(*) c FROM orders WHERE user_id = ? AND created_at > ?', u.id, new Date(Date.now() - 3600e3).toISOString());
+    if (recent.c >= 5) return json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring" }, 429);
     const items = [];
     for (const it of Array.isArray(b.items) ? b.items.slice(0, 50) : []) {
       const r = await first('SELECT * FROM products WHERE id = ? AND active = 1', num(it.id));
@@ -132,12 +183,25 @@ async function api(req, env, ctx, url, sql) {
     const delivery = b.delivery === 'delivery' ? 'delivery' : 'pickup';
     const address = clean(b.address, 300);
     if (delivery === 'delivery' && !address) return json({ error: 'Manzilni kiriting' }, 400);
-    const data = { username: u.username || '', items, total: items.reduce((s, i) => s + i.price * i.qty, 0), name, phone, delivery, address, date: clean(b.date, 60), comment: clean(b.comment, 500) };
+    const when = new Date(clean(b.date, 40));
+    if (isNaN(when)) return json({ error: 'Qachonga kerakligini tanlang' }, 400);
+    if (when.getTime() < Date.now() - 10 * 60000) return json({ error: "Tanlangan vaqt o'tib ketgan" }, 400);
+    const data = { inscription: clean(b.inscription, 120), username: u.username || '', items, total: items.reduce((s, i) => s + i.price * i.qty, 0), name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
     const createdAt = new Date().toISOString();
     const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, 'new', createdAt, JSON.stringify(data));
     const order = { ...data, id: r, userId: u.id, status: 'new', createdAt };
     ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
     return json({ id: order.id });
+  }
+
+  let cm;
+  if ((cm = p.match(/^\/api\/orders\/(\d+)\/cancel$/)) && m === 'POST') {
+    const row = first('SELECT * FROM orders WHERE id = ? AND user_id = ?', +cm[1], u.id);
+    if (!row) return json({ error: 'topilmadi' }, 404);
+    if (row.status !== 'new') return json({ error: "Buyurtma allaqachon qabul qilingan. Telefon orqali bog'laning: " + SHOP.phone }, 400);
+    run('UPDATE orders SET status = ? WHERE id = ?', 'cancelled', row.id);
+    ctx.waitUntil(notifyCancelled(env, ord(row), allAdmins(env, sql)));
+    return json({ ok: true });
   }
 
   if (p === '/api/my-orders' && m === 'GET') {
@@ -240,7 +304,7 @@ async function api(req, env, ctx, url, sql) {
     const o = await first('SELECT * FROM orders WHERE id = ?', id);
     if (!o || !STATUSES[b.status]) return json({ error: "noto'g'ri" }, 400);
     await run('UPDATE orders SET status = ? WHERE id = ?', b.status, id);
-    if (o.status !== b.status) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b> holati: <b>${STATUSES[b.status]}</b>`));
+    if (o.status !== b.status) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b>\n${CUSTOMER_MSG[b.status] || ''}`));
     return json({ ok: true });
   }
   return json({ error: 'not found' }, 404);
@@ -270,6 +334,7 @@ export class Store extends DurableObject {
       if (url.pathname.startsWith('/webhook/')) {
         const upd = await req.json();
         if (upd.message) ctx.waitUntil(onMessage(this.env, upd.message, this.sql));
+        if (upd.callback_query) ctx.waitUntil(onCallback(this.env, upd.callback_query, this.sql));
         res = new Response('ok');
       } else if (url.pathname.startsWith('/uploads/')) {
         const r = this.sql.exec('SELECT type, data FROM uploads WHERE id = ?', url.pathname.slice(9)).toArray()[0];
