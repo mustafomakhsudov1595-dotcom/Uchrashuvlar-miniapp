@@ -79,3 +79,7 @@ a.btn { text-decoration: none; }
 .st.role-seller { background: #e3eefc; color: #2a62b8; } .st.role-courier { background: #e6f6ec; color: var(--ok); } .st.role-boss { background: #f3e6d0; color: #8a5a00; }
 .invite { margin-top: 14px; padding: 14px; border-radius: 18px; background: var(--bg); } .invite p { margin: 0 0 10px; font-size: 13px; }
 .maplink { color: var(--accent); font-weight: 700; text-decoration: none; }
+
+.easy { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: e; display: grid; gap: 10px; } .easy li { counter-increment: e; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; } .easy li::before { content: counter(e); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; margin-top: 1px; }
+.kicker-sm { font-size: 11px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); margin: 16px 0 4px; }
+.staffrow { align-items: center; } select.input.mini { min-height: 40px; padding: 6px 30px 6px 12px; width: auto; border-radius: 14px; font-size: 13px; }

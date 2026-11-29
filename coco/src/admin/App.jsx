@@ -504,44 +504,41 @@ function Promos({ say }) {
 /* ---------------- Xodimlar (rollar) ---------------- */
 const ROLES = { boss: 'Boshliq', seller: 'Sotuvchi', courier: 'Dastavchik' };
 function Staff({ say }) {
-  const [d, setD] = useState({ staff: [] });
-  const [inv, setInv] = useState(null);
+  const [d, setD] = useState({ staff: [], joinLink: '' });
   const load = () => api('/admin/staff').then(setD).catch(() => {});
   useEffect(() => { load(); }, []); // eslint-disable-line
-  async function invite(role) {
-    try { setInv(await api('/admin/staff/invite', { method: 'POST', body: { role } })); } catch (e) { say(e.message); }
-  }
-  async function copy(t) { try { await navigator.clipboard.writeText(t); say('Nusxalandi'); } catch { say('Havolani qo\'lda nusxalang'); } }
+  async function copy(t) { try { await navigator.clipboard.writeText(t); say('Nusxalandi'); } catch { say("Havolani qo'lda nusxalang"); } }
+  const msg = "COCO botiga xodim sifatida qo'shiling. Havolani ochib Start bosing:";
   return (
     <div className="card box">
-      <h3><Icon n="send" size={18} /> Xodimlar va rollar</h3>
-      <div className="rolecards">
-        <div><b>Boshliq</b><span>Hammasini ko'radi: buyurtma, to'lov, statistika, oylik savdo</span></div>
-        <div><b>Sotuvchi</b><span>Faqat nima tayyorlash kerak + mijoz raqami</span></div>
-        <div><b>Dastavchik</b><span>Faqat manzil/lokatsiya + mijoz raqami</span></div>
+      <h3><Icon n="send" size={18} /> Xodimlar (sotuvchi va dastavchik)</h3>
+      <ol className="easy">
+        <li>Xodimga shu havolani yuboring</li>
+        <li>U havolani ochib <b>Start</b> bosadi</li>
+        <li>Sizga botda xabar keladi — <b>«🧾 Sotuvchi»</b> yoki <b>«🚚 Dastavchik»</b> tugmasini bosasiz. Tamom!</li>
+      </ol>
+      <input className="input" readOnly value={d.joinLink} onFocus={(e) => e.target.select()} />
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn sm grow" disabled={!d.joinLink} onClick={() => copy(d.joinLink)}><Icon n="copy" size={15} />Nusxalash</button>
+        <a className="btn sm ghost grow" href={'https://t.me/share/url?url=' + encodeURIComponent(d.joinLink) + '&text=' + encodeURIComponent(msg)}><Icon n="send" size={15} />Yuborish</a>
       </div>
+      <p className="muted small" style={{ margin: '12px 0 4px' }}>Yoki xodim botga <b>/xodim</b> deb yozsa ham bo'ladi.</p>
+
+      <div className="kicker-sm">Hozirgi xodimlar</div>
       {d.staff.map((x) => (
-        <div key={x.user_id} className="rowb">
-          <div><b>{x.name || 'Nomsiz'}</b> {x.username && <span className="muted small">@{x.username}</span>}<div><span className={'st role-' + x.role}>{ROLES[x.role]}</span></div></div>
+        <div key={x.user_id} className="rowb staffrow">
+          <div className="grow"><b>{x.name || 'Nomsiz'}</b> {x.username && <span className="muted small">@{x.username}</span>}</div>
+          <select className="input mini" value={x.role} onChange={async (e) => { await api('/admin/staff/' + x.user_id, { method: 'PUT', body: { role: e.target.value } }); say("Rol o'zgardi"); load(); }}>
+            <option value="seller">Sotuvchi</option><option value="courier">Dastavchik</option>
+          </select>
           <button className="btn sm danger" onClick={async () => { if (await confirmDialog((x.name || 'Xodim') + ' olib tashlansinmi?')) { await api('/admin/staff/' + x.user_id, { method: 'DELETE' }); load(); } }}><Icon n="trash" size={14} /></button>
         </div>
       ))}
-      {!d.staff.length && <p className="muted small">Hozircha sotuvchi yoki dastavchik yo'q.</p>}
-      <div className="row wrap" style={{ marginTop: 10 }}>
-        <button className="btn sm dark" onClick={() => invite('seller')}><Icon n="plus" size={15} sw={2.6} />Sotuvchi</button>
-        <button className="btn sm dark" onClick={() => invite('courier')}><Icon n="plus" size={15} sw={2.6} />Dastavchik</button>
-        <button className="btn sm ghost" onClick={() => invite('boss')}><Icon n="plus" size={15} sw={2.6} />Boshliq</button>
+      {!d.staff.length && <p className="muted small">Hozircha xodim yo'q.</p>}
+      <div className="rolecards">
+        <div><b>Sotuvchi</b><span>Nima tayyorlash kerak + mijoz raqami</span></div>
+        <div><b>Dastavchik</b><span>Manzil/lokatsiya + mijoz raqami</span></div>
       </div>
-      {inv && (
-        <div className="invite">
-          <p><b>{ROLES[inv.role]}</b> uchun bir martalik havola (3 kun amal qiladi). Xodim shu havolani o'z Telegram akkauntida ochsin:</p>
-          <input className="input" readOnly value={inv.link} onFocus={(e) => e.target.select()} />
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn sm grow" onClick={() => copy(inv.link)}><Icon n="copy" size={15} />Nusxalash</button>
-            <a className="btn sm ghost grow" href={'https://t.me/share/url?url=' + encodeURIComponent(inv.link) + '&text=' + encodeURIComponent('COCO botiga qo\'shiling:')}><Icon n="send" size={15} />Yuborish</a>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

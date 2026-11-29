@@ -101,6 +101,50 @@ function statsText(sql, ym, title) {
     (s.top.length ? `\n\n🏆 <b>Eng ko'p sotilgan</b>\n` + s.top.map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.qty} ta (${fmt(t.sum)})`).join('\n') : '');
 }
 
+// Xodim bo'lmoqchi: boshliqqa "Sotuvchi / Dastavchik" tugmalari bilan so'rov boradi
+const JOIN_RL = new Map();
+async function joinRequest(env, sql, m) {
+  const u = m.from;
+  const cur = roleOf(env, sql, u.id);
+  if (cur) return say(env, m.chat.id, `Sizda allaqachon rol bor: <b>${ROLE_NAME[cur]}</b> ✅`);
+  const last = JOIN_RL.get(u.id) || 0;
+  if (Date.now() - last < 10 * 60000) return say(env, m.chat.id, "So'rovingiz boshliqqa yuborilgan. Tasdiqlashini kuting 🙏");
+  JOIN_RL.set(u.id, Date.now());
+  const bosses = allAdmins(env, sql);
+  if (!bosses.length) return say(env, m.chat.id, "Hozircha boshliq ulanmagan. Boshliqqa murojaat qiling.");
+  const who = `${esc(u.first_name || '')}${u.username ? ' @' + esc(u.username) : ''}`;
+  await Promise.allSettled(bosses.map((id) => say(env, id, `👷 <b>${who}</b> xodim bo'lmoqchi.\nUning rolini tanlang:`, {
+    reply_markup: { inline_keyboard: [
+      [{ text: '🧾 Sotuvchi', callback_data: `j:${u.id}:seller` }, { text: '🚚 Dastavchik', callback_data: `j:${u.id}:courier` }],
+      [{ text: '❌ Rad etish', callback_data: `j:${u.id}:no` }],
+    ] },
+  })));
+  return say(env, m.chat.id, "✅ So'rovingiz boshliqqa yuborildi. Rol berilgach sizga xabar keladi.");
+}
+async function onJoinCallback(env, q, sql) {
+  const m = /^j:(\d+):(seller|courier|no)$/.exec(q.data || '');
+  const answer = (text, alert = false) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: alert });
+  if (!m || roleOf(env, sql, q.from.id) !== 'boss') return answer("Ruxsat yo'q", true);
+  const uid = +m[1], role = m[2];
+  const edit = (text) => q.message && tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text, parse_mode: 'HTML' });
+  const already = roleOf(env, sql, uid);
+  if (already) { await answer('Allaqachon rol berilgan'); return edit(`ℹ️ Bu odam allaqachon <b>${ROLE_NAME[already]}</b>.`); }
+  if (role === 'no') {
+    await Promise.allSettled([answer('Rad etildi'), edit('❌ So\'rov rad etildi.'), say(env, uid, "So'rovingiz rad etildi.")]);
+    return;
+  }
+  const info = sql.exec('SELECT name, username FROM users WHERE id = ?', uid).toArray()[0] || {};
+  sql.exec('INSERT INTO staff (user_id, role, name, username, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET role = excluded.role', uid, role, info.name || '', info.username || '', new Date().toISOString());
+  const guide = role === 'seller'
+    ? "Yangi buyurtmalar shu yerga keladi: <b>nima tayyorlash kerakligi</b>, yozuv, vaqt va mijoz raqami. Tayyor bo'lganda «🎂 Tayyor» tugmasini bosing."
+    : "Yetkazish kerak bo'lgan buyurtmalar shu yerga keladi: <b>manzil/lokatsiya</b> va mijoz raqami. Topshirgach «✅ Yetkazildi» tugmasini bosing.";
+  await Promise.allSettled([
+    answer(ROLE_NAME[role]),
+    edit(`✅ <b>${esc(info.name || 'Xodim')}</b>${info.username ? ' @' + esc(info.username) : ''} — <b>${ROLE_NAME[role]}</b> qilib tayinlandi.`),
+    say(env, uid, `🎉 Siz <b>${ROLE_NAME[role]}</b> qilib tayinlandingiz!\n\n${guide}`),
+  ]);
+}
+
 async function acceptInvite(env, sql, m, code) {
   const row = sql.exec('SELECT * FROM invites WHERE code = ? AND used_by IS NULL AND created_at > ?', code, new Date(Date.now() - 3 * 86400e3).toISOString()).toArray()[0];
   if (!row) return say(env, m.chat.id, "Taklif havolasi yaroqsiz yoki muddati tugagan. Boshliqdan yangisini so'rang.");
@@ -123,6 +167,7 @@ async function onMessage(env, m, sql) {
   if (m.chat?.type === 'private') saveUser(sql, m.from);
   const isAdmin = isAdminId(env, sql, id);
   if (text.startsWith('/id')) return say(env, m.chat.id, `Sizning Telegram ID: <code>${id}</code>`);
+  if (/^\/xodim\b/.test(text) || /^\/start\s+xodim/.test(text)) return joinRequest(env, sql, m);
   const inv = /^\/start\s+inv_(\w+)/.exec(text);
   if (inv) return acceptInvite(env, sql, m, inv[1]);
   const myRole = roleOf(env, sql, id);
@@ -309,6 +354,7 @@ async function afterStatusChange(env, sql, before, status, byRole, byName) {
 
 // Telegram'dagi tugmalar (boshliq, sotuvchi, dastavchik)
 async function onCallback(env, q, sql) {
+  if ((q.data || '').startsWith('j:')) return onJoinCallback(env, q, sql);
   const m = /^o:(\d+):(\w+)$/.exec(q.data || '');
   const answer = (text, alert = false) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: alert });
   const role = roleOf(env, sql, q.from.id);
@@ -526,7 +572,7 @@ async function api(req, env, ctx, url, sql) {
 
   let mm;
   if (p === '/api/admin/staff' && m === 'GET') {
-    return json({ staff: all('SELECT user_id, role, name, username, created_at FROM staff ORDER BY role, created_at'), bosses: allAdmins(env, sql).length });
+    return json({ staff: all('SELECT user_id, role, name, username, created_at FROM staff ORDER BY role, created_at'), bosses: allAdmins(env, sql).length, joinLink: `https://t.me/${await botUsername(env)}?start=xodim` });
   }
   if (p === '/api/admin/staff/invite' && m === 'POST') {
     const b = await body();
@@ -535,7 +581,10 @@ async function api(req, env, ctx, url, sql) {
     run('INSERT INTO invites (code, role, created_at) VALUES (?, ?, ?)', code, role, new Date().toISOString());
     return json({ code, role, link: `https://t.me/${await botUsername(env)}?start=inv_${code}` });
   }
-  if ((mm = p.match(/^\/api\/admin\/staff\/(\d+)$/)) && m === 'DELETE') { run('DELETE FROM staff WHERE user_id = ?', +mm[1]); return json({ ok: true }); }
+  if ((mm = p.match(/^\/api\/admin\/staff\/(\d+)$/))) {
+    if (m === 'DELETE') { run('DELETE FROM staff WHERE user_id = ?', +mm[1]); return json({ ok: true }); }
+    if (m === 'PUT') { const b = await body(); if (['seller', 'courier'].includes(b.role)) run('UPDATE staff SET role = ? WHERE user_id = ?', b.role, +mm[1]); return json({ ok: true }); }
+  }
   if (p === '/api/admin/settings') {
     if (m === 'GET') return json({ ...getSettings(sql), users: first('SELECT COUNT(*) c FROM users').c });
     if (m === 'PUT') {
