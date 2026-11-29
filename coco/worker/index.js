@@ -77,6 +77,21 @@ async function onMessage(env, m, sql) {
   if (text.startsWith('/admin')) {
     return say(env, m.chat.id, isAdmin ? '⚙️ Admin panel' : '⚙️ Admin panel (parol kerak bo\'ladi)', { reply_markup: { inline_keyboard: [[{ text: 'Ochish', web_app: { url: base(env) + '/admin.html' } }]] } });
   }
+  if (text.startsWith('/start')) {
+    // Animatsiyali kirish: videoni bir marta yuklab, keyin file_id bilan yuboramiz (tez va arzon)
+    const KEY = 'intro_fid_v1';
+    const saved = sql.exec('SELECT value FROM settings WHERE key = ?', KEY).toArray()[0]?.value;
+    const r = await tg(env, 'sendAnimation', {
+      chat_id: m.chat.id, animation: saved || base(env) + '/img/intro-v1.mp4', width: 720, height: 720, duration: 5,
+      caption: welcome(m.from?.first_name), parse_mode: 'HTML', reply_markup: keyboard(env, isAdmin),
+    });
+    if (r.ok) {
+      const fid = r.result?.animation?.file_id || r.result?.document?.file_id;
+      if (fid && fid !== saved) sql.exec('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', KEY, fid);
+      return;
+    }
+    if (saved) sql.exec('DELETE FROM settings WHERE key = ?', KEY); // eskirgan file_id bo'lsa qayta yuklash
+  }
   const caption = text.startsWith('/start') ? welcome(m.from?.first_name) : 'Buyurtma berish uchun pastdagi tugmani bosing 👇';
   return tg(env, 'sendPhoto', {
     chat_id: m.chat.id, photo: base(env) + '/img/logo.jpg', caption, parse_mode: 'HTML', reply_markup: keyboard(env, isAdmin),

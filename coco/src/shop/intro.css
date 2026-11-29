@@ -1,0 +1,45 @@
+.intro { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; background: radial-gradient(circle at 50% 40%, #fffaf3 0, #f5ede3 55%, #ead9c3 100%); }
+.intro.out { animation: introOut .75s cubic-bezier(.7, 0, .2, 1) forwards; }
+@keyframes introOut { to { transform: translateY(-104%); border-radius: 0 0 50% 50% / 0 0 90px 90px; } }
+.in-glow { position: absolute; width: 520px; height: 520px; border-radius: 50%; top: 50%; left: 50%; margin: -300px 0 0 -260px; background: radial-gradient(circle, rgba(239, 74, 92, .16), rgba(220, 192, 143, .14) 45%, transparent 70%); animation: glow 3s ease-in-out infinite alternate; }
+@keyframes glow { to { transform: scale(1.18); opacity: .7; } }
+
+.in-stage { position: relative; width: min(80vw, 340px); height: min(80vw, 340px); display: grid; place-items: center; perspective: 900px; margin-bottom: 4px; }
+.ring-dash { position: absolute; inset: 6%; border-radius: 50%; border: 1.5px dashed rgba(184, 147, 90, .75); opacity: 0; animation: ringIn .9s .2s ease forwards, spinR 26s linear infinite reverse; }
+@keyframes ringIn { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
+@keyframes spinR { to { rotate: 360deg; } }
+
+.ring-orbit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; animation: orbitIn .8s 1.35s ease forwards, orbit 9s 1.35s linear infinite; }
+.ring-orbit i { position: absolute; left: -4px; top: -11px; width: 8px; height: 22px; border-radius: 6px; transform-origin: 50% 11px; box-shadow: 0 2px 4px rgba(42, 20, 16, .18); }
+@keyframes orbitIn { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+@keyframes orbit { to { rotate: 360deg; } }
+
+.cake-float { position: relative; width: 74%; animation: floaty 2.6s 1.7s ease-in-out infinite alternate; }
+@keyframes floaty { from { transform: translateY(0); } to { transform: translateY(-9px); } }
+.cake-img { width: 100%; display: block; transform-style: preserve-3d; filter: drop-shadow(0 18px 18px rgba(42, 20, 16, .22)); animation: drop 1.7s cubic-bezier(.3, .6, .3, 1) both; }
+@keyframes drop {
+  0% { transform: translateY(-90vh) rotateY(0) scale(.7); opacity: 0; }
+  10% { opacity: 1; }
+  55% { transform: translateY(0) rotateY(540deg) scale(1); }
+  68% { transform: translateY(-34px) rotateY(690deg) scale(.97, 1.04); }
+  80% { transform: translateY(0) rotateY(720deg) scale(1.07, .93); }
+  90% { transform: translateY(-8px) rotateY(720deg) scale(.99, 1.01); }
+  100% { transform: translateY(0) rotateY(720deg) scale(1); opacity: 1; }
+}
+.cake-shadow { position: absolute; left: 12%; right: 12%; bottom: -12px; height: 18px; border-radius: 50%; background: rgba(42, 20, 16, .28); filter: blur(7px); animation: shadow 1.7s cubic-bezier(.3, .6, .3, 1) both; }
+@keyframes shadow { 0% { opacity: 0; transform: scale(.2); } 55% { opacity: .9; transform: scale(1); } 68% { opacity: .4; transform: scale(.7); } 80% { opacity: 1; transform: scale(1.1); } 100% { opacity: .85; transform: scale(1); } }
+
+.in-word { width: min(46vw, 190px); margin-top: 18px; clip-path: inset(0 50% 0 50%); animation: reveal .8s 1.65s cubic-bezier(.2, .8, .2, 1) forwards; }
+@keyframes reveal { from { clip-path: inset(0 50% 0 50%); opacity: 0; transform: translateY(10px); } to { clip-path: inset(0 0 0 0); opacity: 1; transform: none; } }
+.in-love { width: min(62vw, 250px); margin-top: 10px; opacity: 0; animation: loveIn .8s 2.15s cubic-bezier(.2, .8, .2, 1) forwards; }
+@keyframes loveIn { from { opacity: 0; transform: translateY(12px); letter-spacing: 0; } to { opacity: 1; transform: none; } }
+
+.star { position: absolute; width: 18px; height: 18px; fill: #dcc08f; opacity: 0; animation: twinkle 2.4s ease-in-out infinite; }
+.star:nth-of-type(even) { fill: #ef4a5c; width: 13px; height: 13px; }
+@keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
+
+.in-bar { position: absolute; left: 50%; bottom: calc(46px + env(safe-area-inset-bottom)); width: 120px; height: 3px; margin-left: -60px; border-radius: 3px; background: rgba(42, 20, 16, .1); overflow: hidden; }
+.in-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ef4a5c, #b8935a); transform-origin: left; animation: fill 3.6s linear forwards; }
+@keyframes fill { from { transform: scaleX(0); } }
+.in-skip { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: rgba(42, 20, 16, .4); font-weight: 700; opacity: 0; animation: loveIn .6s 2.4s forwards; }
+@media (prefers-reduced-motion: reduce) { .intro { display: none; } }
