@@ -91,7 +91,7 @@ export class Store {
     if (cat?.discountPct > 0) return { ...p, price: Math.round((p.price * (100 - cat.discountPct)) / 10000) * 100, oldPrice: p.price };
     return { ...p, oldPrice: null };
   }
-  async makeToken() { const exp = Date.now() + 12 * 3600e3; return exp + '.' + hex(await hmac('sess|' + this.token + this.adminPw, String(exp))); }
+  async makeToken() { const exp = Date.now() + 180 * 86400e3; return exp + '.' + hex(await hmac('sess|' + this.token + this.adminPw, String(exp))); }
   async validToken(t) {
     const [exp, sig] = (t || '').split('.');
     return !!(exp && sig && Number(exp) > Date.now() && sig === hex(await hmac('sess|' + this.token + this.adminPw, exp)));

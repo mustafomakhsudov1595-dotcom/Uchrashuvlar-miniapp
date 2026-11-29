@@ -9,7 +9,7 @@ function Login({ onLogin }) {
   const [err, setErr] = useState('');
   const go = async (e) => {
     e.preventDefault(); setErr('');
-    try { const r = await adminApi().login(pw); sessionStorage.setItem('dolcina-admin', r.token); onLogin(r.token); }
+    try { const r = await adminApi().login(pw); try { localStorage.setItem('dolcina-admin', r.token); } catch {} onLogin(r.token); }
     catch (x) { setErr(x.message); }
   };
   return (
@@ -244,11 +244,11 @@ function Settings({ data, api, reload }) {
 }
 
 export default function Admin() {
-  const [token, setToken] = useState(() => sessionStorage.getItem('dolcina-admin') || '');
+  const [token, setToken] = useState(() => { try { return localStorage.getItem('dolcina-admin') || ''; } catch { return ''; } });
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('stats');
   const api = useMemo(() => adminApi(token), [token]);
-  const logout = () => { sessionStorage.removeItem('dolcina-admin'); setToken(''); setData(null); };
+  const logout = () => { try { localStorage.removeItem('dolcina-admin'); } catch {} setToken(''); setData(null); };
   const reload = useCallback(() => api.data().then(setData).catch((e) => { if (e.status === 401) logout(); }), [api]);
   useEffect(() => { if (token) reload(); }, [token]);
   useEffect(() => { if (!token) return; const t = setInterval(reload, 20000); return () => clearInterval(t); }, [token, reload]);
