@@ -58,6 +58,6 @@ Kod: `worker/index.js`, sozlama: `wrangler.toml`. Ma'lumotlar Durable Object (SQ
 
 ```bash
 npm run build && npx wrangler deploy         # yangilash
-npx wrangler secret put ADMIN_IDS            # adminlar: 123456,789012
+npx wrangler secret put ADMIN_PASSWORD      # admin paneli paroli (bir marta kiritiladi, Telegram ID eslab qolinadi)
 ```
 Sirlar (`BOT_TOKEN`, `WEBHOOK_SECRET`, `ADMIN_IDS`) faqat Cloudflare'da saqlanadi. Webhook: `setWebhook` → `https://<domen>/webhook/<WEBHOOK_SECRET>`.

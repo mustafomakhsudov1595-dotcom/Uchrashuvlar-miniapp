@@ -11,11 +11,16 @@ export default function App() {
   const [tab, setTab] = useState('stats');
   const [toast, setToast] = useState('');
 
-  const load = useCallback(() => api('/admin/data').then(setD).catch((e) => setErr(e.message)), []);
+  const [login, setLogin] = useState(false);
+  const load = useCallback(
+    () => api('/admin/data').then((x) => { setLogin(false); setD(x); }).catch((e) => (/admin/i.test(e.message) ? setLogin(true) : setErr(e.message))),
+    [],
+  );
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 1800); return () => clearTimeout(t); } }, [toast]);
 
-  if (err) return <div className="empty"><div className="big">🔒</div><p>{err}</p><p className="muted">Admin bo'lish uchun Telegram ID'ngiz <code>ADMIN_IDS</code> ga qo'shilgan bo'lishi kerak. Botga <b>/id</b> yuboring.</p></div>;
+  if (login) return <Login onOk={load} />;
+  if (err) return <div className="empty"><div className="big">🔒</div><p>{err}</p></div>;
   if (!d) return <div className="empty"><div className="big">⚙️</div><p>Yuklanmoqda…</p></div>;
 
   const say = (m) => { notify(); setToast(m); };
@@ -254,5 +259,28 @@ function Categories({ d, reload, say }) {
         </div>
       ))}
     </>
+  );
+}
+
+/* ---------------- Kirish (parol bir marta so'raladi) ---------------- */
+function Login({ onOk }) {
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function go(e) {
+    e.preventDefault();
+    setBusy(true); setErr('');
+    try { await api('/admin/login', { method: 'POST', body: { password: pw } }); notify(); onOk(); }
+    catch (er) { setErr(er.message); notify('error'); setBusy(false); }
+  }
+  return (
+    <form className="login" onSubmit={go}>
+      <img src="/img/logo.jpg" alt="COCO" />
+      <h2>Admin panel</h2>
+      <p className="muted">Parolni bir marta kiriting — keyingi safar so'ralmaydi.</p>
+      <input className="input" type="password" autoFocus placeholder="Parol" value={pw} onChange={(e) => setPw(e.target.value)} />
+      {err && <p className="err">{err}</p>}
+      <button className="btn block" disabled={busy || !pw}>{busy ? 'Tekshirilmoqda…' : 'Kirish'}</button>
+    </form>
   );
 }

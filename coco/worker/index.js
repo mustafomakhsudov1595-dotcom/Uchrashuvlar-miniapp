@@ -7,6 +7,16 @@ const clean = (s, n = 500) => String(s ?? '').trim().slice(0, n);
 const fmt = (n) => new Intl.NumberFormat('ru-RU').format(n) + " so'm";
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const adminIds = (env) => String(env.ADMIN_IDS || '').split(',').map((s) => Number(s.trim())).filter(Boolean);
+const isAdminId = (env, sql, id) =>
+  adminIds(env).includes(id) || sql.exec('SELECT 1 FROM admins WHERE user_id = ?', id).toArray().length > 0;
+const allAdmins = (env, sql) => [...new Set([...adminIds(env), ...sql.exec('SELECT user_id FROM admins').toArray().map((r) => r.user_id)])];
+async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
+async function passwordOk(env, given) {
+  if (!env.ADMIN_PASSWORD) return false;
+  const [a, b] = await Promise.all([sha(String(given)), sha(env.ADMIN_PASSWORD)]);
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  return d === 0;
+}
 const base = (env) => String(env.WEBAPP_URL || '').replace(/\/$/, '');
 
 /* ---------- Telegram ---------- */
@@ -57,14 +67,13 @@ const welcome = (name) =>
   `Assalomu alaykum${name ? ', <b>' + esc(name) + '</b>' : ''}! 🎂\n\n<b>COCO</b> — <i>made with love</i>.\n` +
   `Mazali va chiroyli tortlarni shu yerning o'zida buyurtma qiling: pastdagi <b>«Buyurtma berish»</b> tugmasini bosing.\n\n📞 Telefon: ${SHOP.phone}`;
 
-async function onMessage(env, m) {
+async function onMessage(env, m, sql) {
   const text = (m.text || '').trim();
   const id = m.from?.id;
-  const isAdmin = adminIds(env).includes(id);
+  const isAdmin = isAdminId(env, sql, id);
   if (text.startsWith('/id')) return say(env, m.chat.id, `Sizning Telegram ID: <code>${id}</code>`);
   if (text.startsWith('/admin')) {
-    if (!isAdmin) return say(env, m.chat.id, 'Bu buyruq faqat adminlar uchun.');
-    return say(env, m.chat.id, '⚙️ Admin panel', { reply_markup: { inline_keyboard: [[{ text: 'Ochish', web_app: { url: base(env) + '/admin.html' } }]] } });
+    return say(env, m.chat.id, isAdmin ? '⚙️ Admin panel' : '⚙️ Admin panel (parol kerak bo\'ladi)', { reply_markup: { inline_keyboard: [[{ text: 'Ochish', web_app: { url: base(env) + '/admin.html' } }]] } });
   }
   const caption = text.startsWith('/start') ? welcome(m.from?.first_name) : 'Buyurtma berish uchun pastdagi tugmani bosing 👇';
   return tg(env, 'sendPhoto', {
@@ -72,7 +81,7 @@ async function onMessage(env, m) {
   });
 }
 
-async function notifyAdmins(env, o) {
+async function notifyAdmins(env, o, ids) {
   const items = o.items.map((i) => `• ${esc(i.name)} × ${i.qty} = ${fmt(i.price * i.qty)}`).join('\n');
   const text =
     `🆕 <b>Yangi buyurtma #${o.id}</b>\n\n${items}\n\n💰 Jami: <b>${fmt(o.total)}</b>\n` +
@@ -80,7 +89,7 @@ async function notifyAdmins(env, o) {
     (o.address ? `📍 ${esc(o.address)}\n` : '') + (o.date ? `🗓 ${esc(o.date)}\n` : '') +
     `👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n` + (o.comment ? `💬 ${esc(o.comment)}\n` : '') + (o.username ? `✈️ @${esc(o.username)}` : '');
   const markup = { inline_keyboard: [[{ text: '⚙️ Admin panel', web_app: { url: base(env) + '/admin.html' } }]] };
-  await Promise.all(adminIds(env).map((id) => say(env, id, text, { reply_markup: markup })));
+  await Promise.all(ids.map((id) => say(env, id, text, { reply_markup: markup })));
 }
 
 /* ---------- DB helpers ---------- */
@@ -106,7 +115,7 @@ async function api(req, env, ctx, url, sql) {
 
   const u = await verifyInitData(env, req.headers.get('x-init-data'));
   if (!u) return json({ error: 'Telegram orqali oching' }, 401);
-  const isAdmin = adminIds(env).includes(u.id);
+  const isAdmin = isAdminId(env, sql, u.id);
 
   if (p === '/api/me') return json({ id: u.id, isAdmin });
 
@@ -127,13 +136,28 @@ async function api(req, env, ctx, url, sql) {
     const createdAt = new Date().toISOString();
     const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, 'new', createdAt, JSON.stringify(data));
     const order = { ...data, id: r, userId: u.id, status: 'new', createdAt };
-    ctx.waitUntil(notifyAdmins(env, order));
+    ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
     return json({ id: order.id });
   }
 
   if (p === '/api/my-orders' && m === 'GET') {
     const r = await all('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 30', u.id);
     return json(r.map(ord));
+  }
+
+  if (p === '/api/admin/login' && m === 'POST') {
+    if (isAdmin) return json({ ok: true });
+    const now = Date.now();
+    const att = first('SELECT * FROM attempts WHERE user_id = ?', u.id);
+    if (att && att.until > now) return json({ error: "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring" }, 429);
+    if (await passwordOk(env, (await body()).password)) {
+      run('INSERT OR IGNORE INTO admins (user_id, created_at) VALUES (?, ?)', u.id, new Date().toISOString());
+      run('DELETE FROM attempts WHERE user_id = ?', u.id);
+      return json({ ok: true });
+    }
+    const count = (att?.count || 0) + 1;
+    run('INSERT OR REPLACE INTO attempts (user_id, count, until) VALUES (?, ?, ?)', u.id, count >= 5 ? 0 : count, count >= 5 ? now + 15 * 60000 : 0);
+    return json({ error: "Parol noto'g'ri" }, 401);
   }
 
   if (!p.startsWith('/api/admin/')) return json({ error: 'not found' }, 404);
@@ -233,6 +257,8 @@ export class Store extends DurableObject {
     state.blockConcurrencyWhile(async () => {
       const has = this.sql.exec("SELECT name FROM sqlite_master WHERE name = 'categories'").toArray().length;
       if (!has) this.sql.exec(SCHEMA);
+      this.sql.exec('CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY, created_at TEXT)');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS attempts (user_id INTEGER PRIMARY KEY, count INTEGER, until INTEGER)');
     });
   }
   async fetch(req) {
@@ -243,7 +269,7 @@ export class Store extends DurableObject {
     try {
       if (url.pathname.startsWith('/webhook/')) {
         const upd = await req.json();
-        if (upd.message) ctx.waitUntil(onMessage(this.env, upd.message));
+        if (upd.message) ctx.waitUntil(onMessage(this.env, upd.message, this.sql));
         res = new Response('ok');
       } else if (url.pathname.startsWith('/uploads/')) {
         const r = this.sql.exec('SELECT type, data FROM uploads WHERE id = ?', url.pathname.slice(9)).toArray()[0];

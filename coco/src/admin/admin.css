@@ -40,3 +40,6 @@ a.btn { text-decoration: none; }
 .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; color: var(--muted); }
 .tabbar button.on { color: var(--accent); font-weight: 700; } .tabbar .ico { font-size: 22px; position: relative; } .tabbar small { font-size: 11px; }
 .tabbar i { position: absolute; top: -4px; right: -10px; background: var(--accent); color: #fff; font-style: normal; font-size: 11px; min-width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; padding: 0 4px; font-weight: 700; }
+
+.login { max-width: 360px; margin: 0 auto; padding: 60px 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+.login img { width: 96px; height: 96px; border-radius: 28px; margin: 0 auto; box-shadow: var(--shadow); }
