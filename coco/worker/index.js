@@ -67,9 +67,11 @@ const welcome = (name) =>
   `Assalomu alaykum${name ? ', <b>' + esc(name) + '</b>' : ''}! 🎂\n\n<b>COCO</b> — <i>made with love</i>.\n` +
   `Mazali va chiroyli tortlarni shu yerning o'zida buyurtma qiling: pastdagi <b>«Buyurtma berish»</b> tugmasini bosing.\n\n📞 Telefon: ${SHOP.phone}`;
 
+const saveUser = (sql, u) => u && sql.exec('INSERT INTO users (id, name, username, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username', u.id, u.first_name || '', u.username || '', new Date().toISOString());
 async function onMessage(env, m, sql) {
   const text = (m.text || '').trim();
   const id = m.from?.id;
+  if (m.chat?.type === 'private') saveUser(sql, m.from);
   const isAdmin = isAdminId(env, sql, id);
   if (text.startsWith('/id')) return say(env, m.chat.id, `Sizning Telegram ID: <code>${id}</code>`);
   if (text.startsWith('/admin')) {
@@ -104,7 +106,7 @@ function adminMarkup(env, id, status) {
   return { inline_keyboard: rows };
 }
 function orderText(o, head) {
-  const items = o.items.map((i) => `• ${esc(i.name)} × ${i.qty} = ${fmt(i.price * i.qty)}`).join('\n');
+  const items = o.items.map((i) => `• ${esc(i.name)}${i.option ? ' (' + esc(i.option) + ')' : ''} × ${i.qty} = ${fmt(i.price * i.qty)}`).join('\n') + (o.fee ? `\n• Yetkazish: ${fmt(o.fee)}` : '');
   return (
     `${head} <b>#${o.id}</b> · ${esc(STATUSES[o.status] || '')}\n\n${items}\n\n💰 Jami: <b>${fmt(o.total)}</b>\n` +
     `${o.delivery === 'delivery' ? '🚚 Yetkazib berish' : '🏪 Olib ketish'}\n` +
@@ -143,8 +145,16 @@ async function onCallback(env, q, sql) {
 
 /* ---------- DB helpers ---------- */
 const cat = (r) => ({ id: r.id, name: r.name, sort: r.sort });
-const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]') });
+const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
 const ord = (r) => ({ ...JSON.parse(r.data), id: r.id, userId: r.user_id, status: r.status, createdAt: r.created_at });
+const DEFAULTS = { open: true, banner: '', deliveryFee: 0, minLeadHours: 3, hours: '09:00 – 21:00' };
+const getSettings = (sql) => {
+  const r = sql.exec("SELECT value FROM settings WHERE key = 'main'").toArray()[0];
+  try { return { ...DEFAULTS, ...(r ? JSON.parse(r.value) : {}) }; } catch { return { ...DEFAULTS }; }
+};
+const parseOptions = (raw) => { try { return JSON.parse(raw || '[]'); } catch { return []; } };
+const cleanOptions = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 8)
+  .map((o) => ({ label: clean(o.label, 30), price: Math.max(0, Math.round(num(o.price))) })).filter((o) => o.label && o.price > 0);
 const IMG_OK = /^\/(img|uploads)\/[\w.-]+$/;
 
 async function api(req, env, ctx, url, sql) {
@@ -159,7 +169,7 @@ async function api(req, env, ctx, url, sql) {
       all('SELECT * FROM categories ORDER BY sort, id'),
       all('SELECT * FROM products WHERE active = 1 ORDER BY id'),
     ]);
-    return json({ shop: SHOP, categories: c.map(cat), products: pr.map(prod) });
+    return json({ shop: SHOP, settings: getSettings(sql), categories: c.map(cat), products: pr.map(prod) });
   }
 
   const u = await verifyInitData(env, req.headers.get('x-init-data'));
@@ -172,10 +182,15 @@ async function api(req, env, ctx, url, sql) {
     const b = await body();
     const recent = first('SELECT COUNT(*) c FROM orders WHERE user_id = ? AND created_at > ?', u.id, new Date(Date.now() - 3600e3).toISOString());
     if (recent.c >= 5) return json({ error: "Juda ko'p buyurtma. Birozdan keyin urinib ko'ring" }, 429);
+    const settings = getSettings(sql);
+    if (!settings.open) return json({ error: "Hozir buyurtmalar qabul qilinmayapti. Keyinroq urinib ko'ring" }, 400);
     const items = [];
     for (const it of Array.isArray(b.items) ? b.items.slice(0, 50) : []) {
-      const r = await first('SELECT * FROM products WHERE id = ? AND active = 1', num(it.id));
-      if (r) items.push({ id: r.id, name: r.name, price: r.price, qty: Math.min(50, Math.max(1, Math.floor(num(it.qty, 1)))) });
+      const r = first('SELECT * FROM products WHERE id = ? AND active = 1', num(it.id));
+      if (!r) continue;
+      const opts = parseOptions(r.options);
+      const opt = opts.length ? opts[Math.floor(num(it.opt, 0))] || opts[0] : null;
+      items.push({ id: r.id, name: r.name, option: opt?.label || '', price: opt ? opt.price : r.price, qty: Math.min(50, Math.max(1, Math.floor(num(it.qty, 1)))) });
     }
     if (!items.length) return json({ error: "Savat bo'sh" }, 400);
     const name = clean(b.name, 80), phone = clean(b.phone, 30);
@@ -185,10 +200,11 @@ async function api(req, env, ctx, url, sql) {
     if (delivery === 'delivery' && !address) return json({ error: 'Manzilni kiriting' }, 400);
     const when = new Date(clean(b.date, 40));
     if (isNaN(when)) return json({ error: 'Qachonga kerakligini tanlang' }, 400);
-    if (when.getTime() < Date.now() - 10 * 60000) return json({ error: "Tanlangan vaqt o'tib ketgan" }, 400);
-    const data = { inscription: clean(b.inscription, 120), username: u.username || '', items, total: items.reduce((s, i) => s + i.price * i.qty, 0), name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
+    if (when.getTime() < Date.now() + settings.minLeadHours * 3600e3 - 15 * 60000) return json({ error: `Buyurtma kamida ${settings.minLeadHours} soat oldin berilishi kerak` }, 400);
+    const data = { inscription: clean(b.inscription, 120), username: u.username || '', items, fee: delivery === 'delivery' ? settings.deliveryFee : 0, total: items.reduce((s, i) => s + i.price * i.qty, 0) + (delivery === 'delivery' ? settings.deliveryFee : 0), name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
     const createdAt = new Date().toISOString();
     const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, 'new', createdAt, JSON.stringify(data));
+    saveUser(sql, u);
     const order = { ...data, id: r, userId: u.id, status: 'new', createdAt };
     ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
     return json({ id: order.id });
@@ -247,6 +263,34 @@ async function api(req, env, ctx, url, sql) {
     return json({ url: '/uploads/' + id });
   }
 
+  if (p === '/api/admin/settings') {
+    if (m === 'GET') return json({ ...getSettings(sql), users: first('SELECT COUNT(*) c FROM users').c });
+    if (m === 'PUT') {
+      const b = await body();
+      const cur = getSettings(sql);
+      const next = {
+        open: b.open !== undefined ? !!b.open : cur.open,
+        banner: b.banner !== undefined ? clean(b.banner, 200) : cur.banner,
+        deliveryFee: b.deliveryFee !== undefined ? Math.max(0, Math.round(num(b.deliveryFee))) : cur.deliveryFee,
+        minLeadHours: b.minLeadHours !== undefined ? Math.min(168, Math.max(0, Math.round(num(b.minLeadHours)))) : cur.minLeadHours,
+        hours: b.hours !== undefined ? clean(b.hours, 40) : cur.hours,
+      };
+      run("INSERT INTO settings (key, value) VALUES ('main', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(next));
+      return json(next);
+    }
+  }
+  // Ommaviy xabar: bir so'rovda 40 tadan (Cloudflare chegarasi), mijoz tomoni takrorlaydi
+  if (p === '/api/admin/broadcast' && m === 'POST') {
+    const b = await body();
+    const text = clean(b.text, 1500);
+    if (!text) return json({ error: 'Xabar matnini kiriting' }, 400);
+    const offset = Math.max(0, Math.floor(num(b.offset)));
+    const total = first('SELECT COUNT(*) c FROM users').c;
+    const batch = all('SELECT id FROM users ORDER BY id LIMIT 40 OFFSET ?', offset);
+    const res = await Promise.all(batch.map((r) => tg(env, 'sendMessage', { chat_id: r.id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }).then((x) => !!x.ok).catch(() => false)));
+    return json({ sent: res.filter(Boolean).length, failed: res.filter((x) => !x).length, next: offset + batch.length, total, done: offset + batch.length >= total });
+  }
+
   let mm;
   if (p === '/api/admin/categories' && m === 'POST') {
     const name = clean((await body()).name, 60);
@@ -276,15 +320,17 @@ async function api(req, env, ctx, url, sql) {
       category_id: okCat ? cid : old.category_id ?? null,
       name: clean(b.name, 100) || old.name,
       description: b.description !== undefined ? clean(b.description, 1000) : old.description || '',
-      price: Math.max(0, Math.round(num(b.price, old.price || 0))),
+      price: Math.max(0, Math.round(num(b.price, old.price || 0))) || (cleanOptions(b.options)[0]?.price ?? 0),
       active: b.active !== undefined ? (b.active ? 1 : 0) : old.active ?? 1,
+      options: JSON.stringify(b.options !== undefined ? cleanOptions(b.options) : parseOptions(old.options)),
+      badge: b.badge !== undefined ? (['Yangi', 'Mashhur', 'Aksiya'].includes(b.badge) ? b.badge : '') : old.badge || '',
       images: JSON.stringify(Array.isArray(b.images) ? b.images.filter((x) => typeof x === 'string' && IMG_OK.test(x)).slice(0, 6) : JSON.parse(old.images || '[]')),
     };
   };
   if (p === '/api/admin/products' && m === 'POST') {
     const f = await fields(await body());
     if (!f.name) return json({ error: 'Nom kerak' }, 400);
-    const r = await run('INSERT INTO products (category_id, name, description, price, active, images) VALUES (?,?,?,?,?,?)', f.category_id, f.name, f.description, f.price, f.active, f.images);
+    const r = await run('INSERT INTO products (category_id, name, description, price, active, images, options, badge) VALUES (?,?,?,?,?,?,?,?)', f.category_id, f.name, f.description, f.price, f.active, f.images, f.options, f.badge);
     return json({ id: r });
   }
   if ((mm = p.match(/^\/api\/admin\/products\/(\d+)$/))) {
@@ -293,7 +339,7 @@ async function api(req, env, ctx, url, sql) {
     if (!old) return json({ error: 'topilmadi' }, 404);
     if (m === 'PUT') {
       const f = await fields(await body(), old);
-      await run('UPDATE products SET category_id=?, name=?, description=?, price=?, active=?, images=? WHERE id=?', f.category_id, f.name, f.description, f.price, f.active, f.images, id);
+      await run('UPDATE products SET category_id=?, name=?, description=?, price=?, active=?, images=?, options=?, badge=? WHERE id=?', f.category_id, f.name, f.description, f.price, f.active, f.images, f.options, f.badge, id);
       return json({ ok: true });
     }
     if (m === 'DELETE') { await run('DELETE FROM products WHERE id = ?', id); return json({ ok: true }); }
@@ -321,6 +367,11 @@ export class Store extends DurableObject {
     state.blockConcurrencyWhile(async () => {
       const has = this.sql.exec("SELECT name FROM sqlite_master WHERE name = 'categories'").toArray().length;
       if (!has) this.sql.exec(SCHEMA);
+      const cols = this.sql.exec('PRAGMA table_info(products)').toArray().map((c) => c.name);
+      if (!cols.includes('options')) this.sql.exec("ALTER TABLE products ADD COLUMN options TEXT NOT NULL DEFAULT '[]'");
+      if (!cols.includes('badge')) this.sql.exec("ALTER TABLE products ADD COLUMN badge TEXT NOT NULL DEFAULT ''");
+      this.sql.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT, username TEXT, created_at TEXT)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY, created_at TEXT)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS attempts (user_id INTEGER PRIMARY KEY, count INTEGER, until INTEGER)');
     });

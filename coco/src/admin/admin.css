@@ -48,3 +48,13 @@ a.btn { text-decoration: none; }
 .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); transition: transform .25s; }
 .switch input:checked + i { background: var(--ok); } .switch input:checked + i::after { transform: translateX(18px); }
 .thumb.main { outline: 2.5px solid var(--accent); outline-offset: 1px; }
+
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; background: #fff; border-radius: 18px; box-shadow: var(--shadow); margin: 6px 0 14px; }
+.seg2 button { padding: 11px 0; border-radius: 14px; font-weight: 800; font-size: 13.5px; color: var(--muted); transition: all .2s; }
+.seg2 .on { background: linear-gradient(135deg, var(--brand2), var(--brand)); color: #fff; box-shadow: 0 6px 14px rgba(59, 23, 16, .3); }
+.optrow { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; margin-bottom: 8px; } .optrow .btn { height: 50px; padding: 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.check.big { font-size: 15.5px; margin: 0 0 4px; }
+.st.bdg { margin-left: 6px; color: #fff; } .st.b-Yangi { background: var(--ok); } .st.b-Mashhur { background: #c28b3b; } .st.b-Aksiya { background: var(--accent); }
+.box h3 svg { vertical-align: -3px; margin-right: 4px; }
+.two { align-items: end; }

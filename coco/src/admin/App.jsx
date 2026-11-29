@@ -40,12 +40,12 @@ export default function App() {
         </header>
         {tab === 'stats' && <Stats {...props} />}
         {tab === 'orders' && <Orders {...props} />}
-        {tab === 'products' && <Products {...props} />}
-        {tab === 'cats' && <Categories {...props} />}
+        {tab === 'catalog' && <Catalog {...props} />}
+        {tab === 'settings' && <Settings {...props} />}
       </div>
       {toast && <div className="toast">{toast}</div>}
       <nav className="tabbar">
-        {[['stats', 'chart', 'Statistika'], ['orders', 'list', 'Buyurtma', newCount], ['products', 'box', 'Mahsulot'], ['cats', 'folder', 'Kategoriya']].map(([id, ico, label, badge]) => (
+        {[['stats', 'chart', 'Statistika'], ['orders', 'list', 'Buyurtma', newCount], ['catalog', 'box', 'Katalog'], ['settings', 'settings', 'Sozlama']].map(([id, ico, label, badge]) => (
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => { haptic(); setTab(id); }}>
             <span className="ico"><Icon n={ico} size={21} />{badge > 0 && <i>{badge}</i>}</span><small>{label}</small>
           </button>
@@ -163,7 +163,8 @@ function Orders({ d, reload, say }) {
           <div className="rowb"><b className="serif">#{o.id} · {o.name}</b><span className={'st ' + o.status}>{d.statuses[o.status]}</span></div>
           <div className="muted small">Buyurtma: {when(o.createdAt)}</div>
           {o.date && <div className="when"><Icon n="clock" size={16} /> Kerak: <b>{when(o.date)}</b></div>}
-          <div className="items">{o.items.map((i) => <div key={i.id} className="rowb"><span>{i.name} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
+          <div className="items">{o.items.map((i) => <div key={i.id + (i.option || '')} className="rowb"><span>{i.name}{i.option ? ` (${i.option})` : ''} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
+          {o.fee > 0 && <div className="meta muted"><Icon n="truck" size={15} />Yetkazish: {money(o.fee)}</div>}
           {o.inscription && <div className="meta">✍️ Yozuv: <b>«{o.inscription}»</b></div>}
           <div className="rowb"><b className="acc">{money(o.total)}</b><span className="muted">{o.delivery === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</span></div>
           {o.address && <div className="meta"><Icon n="pin" size={15} />{o.address}</div>}
@@ -185,10 +186,24 @@ function Orders({ d, reload, say }) {
   );
 }
 
+/* ---------------- Katalog (mahsulotlar + kategoriyalar) ---------------- */
+function Catalog(props) {
+  const [sub, setSub] = useState('products');
+  return (
+    <>
+      <div className="seg2">
+        <button className={sub === 'products' ? 'on' : ''} onClick={() => setSub('products')}>Mahsulotlar</button>
+        <button className={sub === 'cats' ? 'on' : ''} onClick={() => setSub('cats')}>Kategoriyalar</button>
+      </div>
+      {sub === 'products' ? <Products {...props} /> : <Categories {...props} />}
+    </>
+  );
+}
+
 /* ---------------- Mahsulotlar ---------------- */
 function Products({ d, reload, say }) {
   const [edit, setEdit] = useState(null);
-  const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], active: true };
+  const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], active: true, options: [], badge: '' };
   return (
     <>
       <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}><Icon n="plus" size={16} sw={2.6} />Qo'shish</button></div>
@@ -197,7 +212,7 @@ function Products({ d, reload, say }) {
         <div key={p.id} className={'card prow' + (p.active ? '' : ' off')}>
           <button className="prow-main" onClick={() => setEdit(p)}>
             <img src={p.images[0]} alt="" />
-            <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{money(p.price)}</b></div>
+            <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{p.options?.length ? 'dan ' : ''}{money(p.options?.length ? Math.min(...p.options.map((o) => o.price)) : p.price)}</b>{p.badge && <span className={'st bdg b-' + p.badge}>{p.badge}</span>}</div>
           </button>
           <label className="switch" title={p.active ? "Ko'rinadi" : 'Yashirin'}>
             <input type="checkbox" checked={p.active} onChange={async (e) => { try { await api('/admin/products/' + p.id, { method: 'PUT', body: { active: e.target.checked } }); say(e.target.checked ? "Ko'rinadi" : 'Yashirildi'); reload(); } catch (er) { say(er.message); } }} />
@@ -226,6 +241,7 @@ function ProductForm({ p, d, close, done }) {
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const isNew = !p.id;
+  const setOpt = (k, patch) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === k ? { ...o, ...patch } : o)) }));
 
   async function upload(e) {
     const files = [...e.target.files]; e.target.value = '';
@@ -246,7 +262,7 @@ function ProductForm({ p, d, close, done }) {
     if (!f.images.length) return setErr('Kamida bitta rasm qo\'ying');
     setBusy(true); setErr('');
     try {
-      const body = { ...f, price: Number(String(f.price).replace(/\D/g, '')) };
+      const body = { ...f, price: Number(String(f.price).replace(/\D/g, '')), options: (f.options || []).map((o) => ({ label: o.label, price: Number(String(o.price).replace(/\D/g, '')) })) };
       await api(isNew ? '/admin/products' : '/admin/products/' + p.id, { method: isNew ? 'POST' : 'PUT', body });
       done('Saqlandi');
     } catch (e) { setErr(e.message); setBusy(false); }
@@ -276,7 +292,22 @@ function ProductForm({ p, d, close, done }) {
           {f.images.length < 6 && <label className="thumb add"><Icon n="plus" size={26} sw={2.2} /><input type="file" accept="image/*" multiple hidden onChange={upload} /></label>}
         </div>
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
-        <label className="field"><span>Narxi (so'm)</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
+        <label className="field"><span>{(f.options || []).length ? 'Asosiy narx (variant bo\'lsa shart emas)' : "Narxi (so'm)"}</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
+        <div className="field">
+          <span>O'lcham / og'irlik variantlari (ixtiyoriy)</span>
+          {(f.options || []).map((o, k) => (
+            <div key={k} className="optrow">
+              <input className="input" placeholder="1 kg" value={o.label} onChange={(e) => setOpt(k, { label: e.target.value })} />
+              <input className="input" inputMode="numeric" placeholder="Narxi" value={o.price} onChange={(e) => setOpt(k, { price: e.target.value.replace(/\D/g, '') })} />
+              <button type="button" className="btn sm danger" onClick={() => setF({ ...f, options: f.options.filter((_, j) => j !== k) })}><Icon n="x" size={14} sw={2.6} /></button>
+            </div>
+          ))}
+          {(f.options || []).length < 8 && <button type="button" className="btn sm ghost" onClick={() => setF({ ...f, options: [...(f.options || []), { label: '', price: '' }] })}><Icon n="plus" size={15} sw={2.6} />Variant qo'shish</button>}
+        </div>
+        <label className="field"><span>Belgi</span>
+          <select className="input" value={f.badge || ''} onChange={set('badge')}>
+            <option value="">Belgisiz</option><option>Yangi</option><option>Mashhur</option><option>Aksiya</option>
+          </select></label>
         <label className="field"><span>Kategoriya</span>
           <select className="input" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: +e.target.value })}>
             {d.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -336,5 +367,61 @@ function Login({ onOk }) {
       {err && <p className="err">{err}</p>}
       <button className="btn block" disabled={busy || !pw}>{busy ? 'Tekshirilmoqda…' : 'Kirish'}</button>
     </form>
+  );
+}
+
+/* ---------------- Sozlamalar ---------------- */
+function Settings({ say }) {
+  const [s, setS] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [prog, setProg] = useState(null);
+  useEffect(() => { api('/admin/settings').then(setS).catch((e) => say(e.message)); }, []); // eslint-disable-line
+  if (!s) return <div className="sk" style={{ height: 200 }} />;
+  const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
+  async function save() {
+    setBusy(true);
+    try { await api('/admin/settings', { method: 'PUT', body: { open: s.open, banner: s.banner, hours: s.hours, deliveryFee: Number(s.deliveryFee) || 0, minLeadHours: Number(s.minLeadHours) || 0 } }); say('Saqlandi'); }
+    catch (e) { say(e.message); }
+    setBusy(false);
+  }
+  async function broadcast() {
+    if (!msg.trim()) return;
+    if (!(await confirmDialog(`Xabar ${s.users} ta mijozga yuborilsinmi?`))) return;
+    setBusy(true); setProg({ sent: 0, failed: 0 });
+    let offset = 0, sent = 0, failed = 0;
+    try {
+      for (;;) {
+        const r = await api('/admin/broadcast', { method: 'POST', body: { text: msg, offset } });
+        sent += r.sent; failed += r.failed; offset = r.next; setProg({ sent, failed, total: r.total });
+        if (r.done || !r.total) break;
+      }
+      say(`Yuborildi: ${sent}`); setMsg('');
+    } catch (e) { say(e.message); }
+    setBusy(false);
+  }
+  return (
+    <>
+      <h2 className="title">Sozlamalar</h2>
+      <div className="card box">
+        <label className="check big"><input type="checkbox" checked={s.open} onChange={(e) => setS({ ...s, open: e.target.checked })} /> Buyurtmalar qabul qilinmoqda</label>
+        <p className="muted small" style={{ margin: '0 0 14px' }}>O'chirsangiz, mijozlar buyurtma bera olmaydi va "qabul qilinmayapti" yozuvi chiqadi.</p>
+        <label className="field"><span>E'lon (menyu tepasida ko'rinadi)</span><textarea className="input" maxLength={200} value={s.banner} onChange={set('banner')} placeholder="Masalan: 8-mart uchun maxsus tortlar — oldindan buyurtma qiling!" /></label>
+        <label className="field"><span>Ish vaqti</span><input className="input" value={s.hours} onChange={set('hours')} /></label>
+        <div className="two">
+          <label className="field"><span>Yetkazish narxi (so'm)</span><input className="input" inputMode="numeric" value={s.deliveryFee} onChange={set('deliveryFee')} /></label>
+          <label className="field"><span>Oldindan necha soat</span><input className="input" inputMode="numeric" value={s.minLeadHours} onChange={set('minLeadHours')} /></label>
+        </div>
+        <button className="btn block" disabled={busy} onClick={save}>Saqlash</button>
+      </div>
+
+      <div className="card box">
+        <h3><Icon n="megaphone" size={18} /> Mijozlarga xabar</h3>
+        <p className="muted small" style={{ marginTop: -6 }}>Botni ishga tushirgan yoki buyurtma bergan mijozlar: <b>{s.users}</b> ta. HTML: &lt;b&gt;qalin&lt;/b&gt;, &lt;i&gt;qiya&lt;/i&gt;.</p>
+        <textarea className="input" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Masalan: Bugun barcha tortlarga 10% chegirma! 🎂" maxLength={1500} />
+        {prog && <p className="muted small">Yuborildi: {prog.sent}{prog.failed ? `, xato: ${prog.failed}` : ''}{prog.total ? ` / ${prog.total}` : ''}</p>}
+        <button className="btn block dark" style={{ marginTop: 10 }} disabled={busy || !msg.trim() || !s.users} onClick={broadcast}><Icon n="send" size={17} />Yuborish</button>
+      </div>
+    </>
   );
 }
