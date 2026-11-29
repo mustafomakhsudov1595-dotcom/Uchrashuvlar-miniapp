@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useState, useCallback } from 'react';
+import { api, money } from '../shared/api.js';
+import { confirmDialog, notify, haptic } from '../shared/tg.js';
+
+const DAY = 86400000;
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
+
+export default function App() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [tab, setTab] = useState('stats');
+  const [toast, setToast] = useState('');
+
+  const load = useCallback(() => api('/admin/data').then(setD).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 1800); return () => clearTimeout(t); } }, [toast]);
+
+  if (err) return <div className="empty"><div className="big">🔒</div><p>{err}</p><p className="muted">Admin bo'lish uchun Telegram ID'ngiz <code>ADMIN_IDS</code> ga qo'shilgan bo'lishi kerak. Botga <b>/id</b> yuboring.</p></div>;
+  if (!d) return <div className="empty"><div className="big">⚙️</div><p>Yuklanmoqda…</p></div>;
+
+  const say = (m) => { notify(); setToast(m); };
+  const props = { d, reload: load, say };
+  const newCount = d.orders.filter((o) => o.status === 'new').length;
+
+  return (
+    <>
+      <div className="page">
+        {tab === 'stats' && <Stats {...props} />}
+        {tab === 'orders' && <Orders {...props} />}
+        {tab === 'products' && <Products {...props} />}
+        {tab === 'cats' && <Categories {...props} />}
+      </div>
+      {toast && <div className="toast">{toast}</div>}
+      <nav className="tabbar">
+        {[['stats', '📊', 'Statistika'], ['orders', '📋', 'Buyurtmalar', newCount], ['products', '🍰', 'Mahsulotlar'], ['cats', '🗂', 'Kategoriya']].map(([id, ico, label, badge]) => (
+          <button key={id} className={tab === id ? 'on' : ''} onClick={() => { haptic(); setTab(id); }}>
+            <span className="ico">{ico}{badge > 0 && <i>{badge}</i>}</span><small>{label}</small>
+          </button>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+/* ---------------- Statistika ---------------- */
+function Stats({ d }) {
+  const [range, setRange] = useState(7);
+  const s = useMemo(() => {
+    const from = range === 0 ? 0 : startOfDay(Date.now()) - (range - 1) * DAY;
+    const inRange = d.orders.filter((o) => new Date(o.createdAt).getTime() >= from);
+    const valid = inRange.filter((o) => o.status !== 'cancelled');
+    const revenue = valid.reduce((t, o) => t + o.total, 0);
+    const top = {};
+    valid.forEach((o) => o.items.forEach((i) => { top[i.name] = top[i.name] || { name: i.name, qty: 0, sum: 0 }; top[i.name].qty += i.qty; top[i.name].sum += i.qty * i.price; }));
+    const days = [];
+    for (let k = 6; k >= 0; k--) {
+      const t = startOfDay(Date.now()) - k * DAY;
+      const v = d.orders.filter((o) => o.status !== 'cancelled' && startOfDay(o.createdAt) === t);
+      days.push({ label: new Date(t).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }), sum: v.reduce((a, o) => a + o.total, 0), n: v.length });
+    }
+    const byStatus = {};
+    inRange.forEach((o) => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
+    return { count: inRange.length, revenue, avg: valid.length ? Math.round(revenue / valid.length) : 0, top: Object.values(top).sort((a, b) => b.qty - a.qty).slice(0, 5), days, byStatus, customers: new Set(valid.map((o) => o.userId)).size };
+  }, [d.orders, range]);
+  const max = Math.max(1, ...s.days.map((x) => x.sum));
+
+  return (
+    <>
+      <h2 className="title">Statistika</h2>
+      <div className="seg4">
+        {[[1, 'Bugun'], [7, '7 kun'], [30, '30 kun'], [0, 'Hammasi']].map(([v, l]) => <button key={v} className={range === v ? 'on' : ''} onClick={() => setRange(v)}>{l}</button>)}
+      </div>
+      <div className="kpis">
+        <div className="card kpi hi"><small>Tushum</small><b>{money(s.revenue)}</b></div>
+        <div className="card kpi"><small>Buyurtmalar</small><b>{s.count}</b></div>
+        <div className="card kpi"><small>O'rtacha chek</small><b>{money(s.avg)}</b></div>
+        <div className="card kpi"><small>Mijozlar</small><b>{s.customers}</b></div>
+      </div>
+
+      <div className="card box">
+        <h3>Oxirgi 7 kun tushumi</h3>
+        <div className="bars">
+          {s.days.map((x) => (
+            <div key={x.label} className="bar">
+              <span className="v">{x.sum ? Math.round(x.sum / 1000) + 'k' : ''}</span>
+              <div className="col"><i style={{ height: (x.sum / max) * 100 + '%' }} /></div>
+              <small>{x.label}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card box">
+        <h3>Eng ko'p sotilgan</h3>
+        {!s.top.length && <p className="muted">Ma'lumot yo'q</p>}
+        {s.top.map((t, i) => <div key={t.name} className="rowb"><span>{i + 1}. {t.name}</span><span><b>{t.qty} ta</b> · <span className="muted">{money(t.sum)}</span></span></div>)}
+      </div>
+
+      <div className="card box">
+        <h3>Holatlar bo'yicha</h3>
+        {Object.entries(d.statuses).map(([k, l]) => <div key={k} className="rowb"><span><i className={'dot ' + k} /> {l}</span><b>{s.byStatus[k] || 0}</b></div>)}
+      </div>
+      <p className="muted small">Bekor qilingan buyurtmalar tushumga kirmaydi.</p>
+    </>
+  );
+}
+
+/* ---------------- Buyurtmalar ---------------- */
+function Orders({ d, reload, say }) {
+  const [f, setF] = useState('all');
+  const list = d.orders.filter((o) => f === 'all' || o.status === f);
+  async function setStatus(o, status) {
+    try { await api('/admin/orders/' + o.id, { method: 'PUT', body: { status } }); say('Holat o\'zgardi'); reload(); } catch (e) { say(e.message); }
+  }
+  return (
+    <>
+      <h2 className="title">Buyurtmalar</h2>
+      <div className="chips">
+        <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>Hammasi</button>
+        {Object.entries(d.statuses).map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}
+      </div>
+      {!list.length && <div className="empty"><div className="big">📭</div><p>Buyurtmalar yo'q</p></div>}
+      {list.map((o) => (
+        <div key={o.id} className="card order">
+          <div className="rowb"><b>#{o.id} · {o.name}</b><span className={'st ' + o.status}>{d.statuses[o.status]}</span></div>
+          <div className="muted small">{new Date(o.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</div>
+          {o.items.map((i) => <div key={i.id}>{i.name} × {i.qty}</div>)}
+          <div><b>{money(o.total)}</b> · {o.delivery === 'delivery' ? '🚚 Yetkazish' : '🏪 Olib ketish'}</div>
+          {o.address && <div>📍 {o.address}</div>}
+          {o.date && <div>🗓 {o.date}</div>}
+          {o.comment && <div>💬 {o.comment}</div>}
+          <div className="row">
+            <a className="btn sm ghost" href={'tel:' + o.phone}>📞 {o.phone}</a>
+            {o.username && <a className="btn sm ghost" href={'https://t.me/' + o.username}>✈️ @{o.username}</a>}
+          </div>
+          <select className="input" value={o.status} onChange={(e) => setStatus(o, e.target.value)}>
+            {Object.entries(d.statuses).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/* ---------------- Mahsulotlar ---------------- */
+function Products({ d, reload, say }) {
+  const [edit, setEdit] = useState(null);
+  const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], active: true };
+  return (
+    <>
+      <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}>+ Qo'shish</button></div>
+      {!d.categories.length && <p className="muted">Avval kategoriya yarating.</p>}
+      {d.products.map((p) => (
+        <button key={p.id} className={'card prow' + (p.active ? '' : ' off')} onClick={() => setEdit(p)}>
+          <img src={p.images[0]} alt="" />
+          <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{money(p.price)}</b></div>
+          {!p.active && <span className="st cancelled">Yashirin</span>}
+        </button>
+      ))}
+      {edit && <ProductForm p={edit} d={d} close={() => setEdit(null)} done={(m) => { setEdit(null); say(m); reload(); }} />}
+    </>
+  );
+}
+
+// Rasmni brauzerda kichraytirib yuboradi (tezroq yuklanadi)
+async function shrink(file, max = 1100) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+function ProductForm({ p, d, close, done }) {
+  const [f, setF] = useState({ ...p, price: p.price === '' ? '' : String(p.price) });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const isNew = !p.id;
+
+  async function upload(e) {
+    const files = [...e.target.files]; e.target.value = '';
+    setBusy(true); setErr('');
+    try {
+      const urls = [];
+      for (const file of files.slice(0, 6 - f.images.length)) {
+        const blob = await shrink(file);
+        const r = await api('/admin/upload', { method: 'POST', body: blob, raw: true, headers: { 'content-type': 'image/jpeg' } });
+        urls.push(r.url);
+      }
+      setF((x) => ({ ...x, images: [...x.images, ...urls] }));
+    } catch (er) { setErr(er.message); }
+    setBusy(false);
+  }
+  async function save() {
+    if (!f.name.trim()) return setErr('Nom kiriting');
+    if (!f.images.length) return setErr('Kamida bitta rasm qo\'ying');
+    setBusy(true); setErr('');
+    try {
+      const body = { ...f, price: Number(String(f.price).replace(/\D/g, '')) };
+      await api(isNew ? '/admin/products' : '/admin/products/' + p.id, { method: isNew ? 'POST' : 'PUT', body });
+      done('Saqlandi');
+    } catch (e) { setErr(e.message); setBusy(false); }
+  }
+  async function del() {
+    if (!(await confirmDialog("Mahsulot o'chirilsinmi?"))) return;
+    await api('/admin/products/' + p.id, { method: 'DELETE' });
+    done("O'chirildi");
+  }
+  return (
+    <div className="sheet-bg" onClick={close}>
+      <div className="sheet pad" onClick={(e) => e.stopPropagation()}>
+        <h2 className="title">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
+        <div className="thumbs">
+          {f.images.map((u, i) => (
+            <div key={u} className="thumb"><img src={u} alt="" /><button onClick={() => setF({ ...f, images: f.images.filter((_, k) => k !== i) })}>✕</button></div>
+          ))}
+          {f.images.length < 6 && <label className="thumb add">＋<input type="file" accept="image/*" multiple hidden onChange={upload} /></label>}
+        </div>
+        <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
+        <label className="field"><span>Narxi (so'm)</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
+        <label className="field"><span>Kategoriya</span>
+          <select className="input" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: +e.target.value })}>
+            {d.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>
+        <label className="field"><span>Tavsif</span><textarea className="input" value={f.description} onChange={set('description')} /></label>
+        <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Mijozlarga ko'rsatilsin</label>
+        {err && <p className="err">{err}</p>}
+        <button className="btn block" disabled={busy} onClick={save}>{busy ? 'Kuting…' : 'Saqlash'}</button>
+        {!isNew && <button className="btn block danger" style={{ marginTop: 10 }} onClick={del}>O'chirish</button>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Kategoriyalar ---------------- */
+function Categories({ d, reload, say }) {
+  const [name, setName] = useState('');
+  const run = async (fn, msg) => { try { await fn(); say(msg); reload(); } catch (e) { say(e.message); } };
+  const count = (id) => d.products.filter((p) => p.categoryId === id).length;
+  return (
+    <>
+      <h2 className="title">Kategoriyalar</h2>
+      <div className="row" style={{ marginBottom: 14 }}>
+        <input className="input" placeholder="Yangi kategoriya nomi" value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn" disabled={!name.trim()} onClick={() => run(async () => { await api('/admin/categories', { method: 'POST', body: { name } }); setName(''); }, "Qo'shildi")}>＋</button>
+      </div>
+      {[...d.categories].sort((a, b) => a.sort - b.sort).map((c) => (
+        <div key={c.id} className="card crow">
+          <div className="grow"><b>{c.name}</b><div className="muted small">{count(c.id)} ta mahsulot</div></div>
+          <button className="btn sm ghost" onClick={() => { const n = prompt('Yangi nom', c.name); if (n?.trim()) run(() => api('/admin/categories/' + c.id, { method: 'PUT', body: { name: n } }), "O'zgartirildi"); }}>✏️</button>
+          <button className="btn sm danger" onClick={async () => { if (await confirmDialog(`«${c.name}» o'chirilsinmi?`)) run(() => api('/admin/categories/' + c.id, { method: 'DELETE' }), "O'chirildi"); }}>🗑</button>
+        </div>
+      ))}
+    </>
+  );
+}
