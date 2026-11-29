@@ -10,6 +10,15 @@ const adminIds = (env) => String(env.ADMIN_IDS || '').split(',').map((s) => Numb
 const isAdminId = (env, sql, id) =>
   adminIds(env).includes(id) || sql.exec('SELECT 1 FROM admins WHERE user_id = ?', id).toArray().length > 0;
 const allAdmins = (env, sql) => [...new Set([...adminIds(env), ...sql.exec('SELECT user_id FROM admins').toArray().map((r) => r.user_id)])];
+// Rollar: boss (boshliq), seller (sotuvchi), courier (dastavchik)
+const ROLE_NAME = { boss: 'Boshliq', seller: 'Sotuvchi', courier: 'Dastavchik' };
+const staffOf = (sql, role) => sql.exec('SELECT user_id FROM staff WHERE role = ?', role).toArray().map((r) => r.user_id);
+const roleOf = (env, sql, id) => (isAdminId(env, sql, id) ? 'boss' : sql.exec('SELECT role FROM staff WHERE user_id = ?', id).toArray()[0]?.role || null);
+let BOT_USERNAME = '';
+async function botUsername(env) {
+  if (!BOT_USERNAME) BOT_USERNAME = (await tg(env, 'getMe')).result?.username || 'cocosweets_bot';
+  return BOT_USERNAME;
+}
 async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
 async function passwordOk(env, given) {
   if (!env.ADMIN_PASSWORD) return false;
@@ -68,12 +77,64 @@ const welcome = (name) =>
   `Mazali va chiroyli tortlarni shu yerning o'zida buyurtma qiling: pastdagi <b>«Buyurtma berish»</b> tugmasini bosing.\n\n📞 Telefon: ${SHOP.phone}`;
 
 const saveUser = (sql, u) => u && sql.exec('INSERT INTO users (id, name, username, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username', u.id, u.first_name || '', u.username || '', new Date().toISOString());
+// ---------- Statistika (boshliq uchun) ----------
+const COUNTED = (o) => o.status !== 'cancelled' && o.status !== 'awaiting';
+function buildStats(sql, ym) {
+  const rows = sql.exec('SELECT * FROM orders').toArray().map(ord).filter((o) => COUNTED(o) && (tash(o.createdAt)?.date || '').startsWith(ym));
+  const revenue = rows.reduce((t, o) => t + o.total, 0);
+  const top = {};
+  rows.forEach((o) => o.items.forEach((i) => { const k = i.name + (i.option ? ` (${i.option})` : ''); top[k] = top[k] || { name: k, qty: 0, sum: 0 }; top[k].qty += i.qty; top[k].sum += i.qty * i.price; }));
+  return {
+    ym, count: rows.length, revenue, avg: rows.length ? Math.round(revenue / rows.length) : 0,
+    card: rows.filter((o) => o.payment === 'card').length, cash: rows.filter((o) => o.payment !== 'card').length,
+    delivery: rows.filter((o) => o.delivery === 'delivery').length, pickup: rows.filter((o) => o.delivery !== 'delivery').length,
+    top: Object.values(top).sort((a, b) => b.qty - a.qty).slice(0, 5),
+  };
+}
+const prevMonth = (ym) => { let [y, m] = ym.split('-').map(Number); m -= 1; if (!m) { m = 12; y -= 1; } return `${y}-${String(m).padStart(2, '0')}`; };
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const monthLabel = (ym) => `${MONTHS[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
+function statsText(sql, ym, title) {
+  const s = buildStats(sql, ym);
+  return `${title} — <b>${monthLabel(ym)}</b>\n\n💰 Savdo: <b>${fmt(s.revenue)}</b>\n🧾 Buyurtmalar: <b>${s.count}</b> ta\n📈 O'rtacha chek: ${fmt(s.avg)}\n` +
+    `💳 Karta: ${s.card} · 💵 Naqd: ${s.cash}\n🚚 Yetkazish: ${s.delivery} · 🏪 Olib ketish: ${s.pickup}` +
+    (s.top.length ? `\n\n🏆 <b>Eng ko'p sotilgan</b>\n` + s.top.map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.qty} ta (${fmt(t.sum)})`).join('\n') : '');
+}
+
+async function acceptInvite(env, sql, m, code) {
+  const row = sql.exec('SELECT * FROM invites WHERE code = ? AND used_by IS NULL AND created_at > ?', code, new Date(Date.now() - 3 * 86400e3).toISOString()).toArray()[0];
+  if (!row) return say(env, m.chat.id, "Taklif havolasi yaroqsiz yoki muddati tugagan. Boshliqdan yangisini so'rang.");
+  const u = m.from;
+  if (row.role === 'boss') sql.exec('INSERT OR IGNORE INTO admins (user_id, created_at) VALUES (?, ?)', u.id, new Date().toISOString());
+  else sql.exec('INSERT INTO staff (user_id, role, name, username, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET role = excluded.role, name = excluded.name, username = excluded.username', u.id, row.role, u.first_name || '', u.username || '', new Date().toISOString());
+  sql.exec('UPDATE invites SET used_by = ? WHERE code = ?', u.id, code);
+  const info = {
+    seller: "Yangi buyurtmalar shu yerga keladi: <b>nima tayyorlash kerakligi</b>, yozuv, vaqt va mijoz raqami. Tayyor bo'lganda «🎂 Tayyor» tugmasini bosing.",
+    courier: "Yetkazish kerak bo'lgan buyurtmalar shu yerga keladi: <b>manzil/lokatsiya</b> va mijoz raqami. Topshirgach «✅ Yetkazildi» tugmasini bosing.",
+    boss: "Siz endi to'liq boshqaruv va statistikaga egasiz. /hisobot — savdo hisoboti.",
+  }[row.role];
+  await say(env, m.chat.id, `✅ Siz <b>${ROLE_NAME[row.role]}</b> sifatida qo'shildingiz.\n\n${info}`);
+  await Promise.allSettled(allAdmins(env, sql).filter((id) => id !== u.id).map((id) => say(env, id, `👤 ${esc(u.first_name || '')}${u.username ? ' @' + esc(u.username) : ''} — <b>${ROLE_NAME[row.role]}</b> sifatida qo'shildi.`)));
+}
+
 async function onMessage(env, m, sql) {
   const text = (m.text || '').trim();
   const id = m.from?.id;
   if (m.chat?.type === 'private') saveUser(sql, m.from);
   const isAdmin = isAdminId(env, sql, id);
   if (text.startsWith('/id')) return say(env, m.chat.id, `Sizning Telegram ID: <code>${id}</code>`);
+  const inv = /^\/start\s+inv_(\w+)/.exec(text);
+  if (inv) return acceptInvite(env, sql, m, inv[1]);
+  const myRole = roleOf(env, sql, id);
+  if (text.startsWith('/rol')) return say(env, m.chat.id, myRole ? `Sizning rolingiz: <b>${ROLE_NAME[myRole]}</b>` : 'Sizda xodim roli yo\'q — siz oddiy mijozsiz.');
+  if (text.startsWith('/hisobot') || text.startsWith('/stat')) {
+    if (myRole !== 'boss') return say(env, m.chat.id, 'Bu buyruq faqat boshliq uchun.');
+    const today = todayStr(), ym = today.slice(0, 7);
+    const t = buildStats(sql, ym);
+    const day = sql.exec('SELECT * FROM orders').toArray().map(ord).filter((o) => COUNTED(o) && tash(o.createdAt)?.date === today);
+    const head = `📊 <b>Savdo hisoboti</b>\n\n📅 Bugun: <b>${fmt(day.reduce((x, o) => x + o.total, 0))}</b> (${day.length} ta)\n\n`;
+    return say(env, m.chat.id, head + statsText(sql, ym, '🗓 Bu oy') + '\n\n— — —\n\n' + statsText(sql, prevMonth(ym), '⏮ O\'tgan oy').split('\n\n🏆')[0]);
+  }
   if (text.startsWith('/admin')) {
     return say(env, m.chat.id, isAdmin ? '⚙️ Admin panel' : '⚙️ Admin panel (parol kerak bo\'ladi)', { reply_markup: { inline_keyboard: [[{ text: 'Ochish', web_app: { url: base(env) + '/admin.html' } }]] } });
   }
@@ -83,7 +144,7 @@ async function onMessage(env, m, sql) {
     const saved = sql.exec('SELECT value FROM settings WHERE key = ?', KEY).toArray()[0]?.value;
     const r = await tg(env, 'sendAnimation', {
       chat_id: m.chat.id, animation: saved || base(env) + '/img/intro-v1.mp4', width: 720, height: 720, duration: 5,
-      caption: welcome(m.from?.first_name), parse_mode: 'HTML', reply_markup: keyboard(env, isAdmin),
+      caption: welcome(m.from?.first_name) + (myRole ? `\n\n🔑 Rolingiz: <b>${ROLE_NAME[myRole]}</b>` : ''), parse_mode: 'HTML', reply_markup: keyboard(env, isAdmin),
     });
     if (r.ok) {
       const fid = r.result?.animation?.file_id || r.result?.document?.file_id;
@@ -170,26 +231,106 @@ async function notifyCancelled(env, o, ids) {
   await Promise.all(ids.map((id) => say(env, id, `⚠️ Mijoz buyurtmani bekor qildi: <b>#${o.id}</b> (${esc(o.name)}, ${esc(o.phone)})`)));
 }
 
-// Admin Telegram'dagi tugmani bosganda
+// ---------- Rollar bo'yicha xabarlar ----------
+const itemsPlain = (o) => o.items.map((i) => `• ${esc(i.name)}${i.option ? ' (' + esc(i.option) + ')' : ''} × <b>${i.qty}</b>`).join('\n');
+const mapUrl = (o) => (o.geo ? `https://www.google.com/maps?q=${o.geo.lat},${o.geo.lng}` : '');
+// Sotuvchi: nima tayyorlash kerak + mijoz raqami (narx, to'lov, manzil yo'q)
+function sellerText(o, head) {
+  return (
+    `${head} <b>#${o.id}</b> · ${esc(STATUSES[o.status] || '')}\n` + (o.date ? `🗓 Kerak: <b>${fmtDate(o.date)}</b>\n` : '') + `\n${itemsPlain(o)}\n` +
+    (o.inscription ? `\n✍️ Yozuv: «<b>${esc(o.inscription)}</b>»` : '') + (o.comment ? `\n💬 ${esc(o.comment)}` : '') +
+    `\n\n👤 ${esc(o.name)}\n📞 ${esc(o.phone)}\n${o.delivery === 'delivery' ? '🚚 Dastavchik yetkazadi' : '🏪 Mijoz olib ketadi'}`
+  );
+}
+// Dastavchi: faqat manzil/lokatsiya + mijoz raqami (tort tarkibi yo'q)
+function courierText(o, head) {
+  return (
+    `${head} <b>#${o.id}</b> · ${esc(STATUSES[o.status] || '')}\n` + (o.date ? `🗓 Vaqti: <b>${fmtDate(o.date)}</b>\n` : '') +
+    `\n📍 ${esc(o.address || 'Manzil ko\'rsatilmagan')}\n` + (mapUrl(o) ? `🗺 <a href="${mapUrl(o)}">Xaritada ochish</a>\n` : '') +
+    `\n👤 ${esc(o.name)}\n📞 ${esc(o.phone)}` +
+    (o.payment !== 'card' ? `\n\n💵 Naqd to'lov: <b>${fmt(o.total)}</b> — mijozdan olinadi` : '')
+  );
+}
+function roleMarkup(env, role, o) {
+  const rows = [];
+  const cb = (text, st) => ({ text, callback_data: `o:${o.id}:${st}` });
+  if (role === 'seller') {
+    if (o.status === 'confirmed') rows.push([cb('🎂 Tayyor', 'ready')]);
+    if (o.status === 'ready' && o.delivery !== 'delivery') rows.push([cb('📦 Topshirildi', 'delivered')]);
+  } else if (role === 'courier') {
+    if (o.geo) rows.push([{ text: '🗺 Xaritada ochish', url: mapUrl(o) }]);
+    if (o.status === 'ready' && o.delivery === 'delivery') rows.push([cb('✅ Yetkazildi', 'delivered')]);
+  }
+  return rows.length ? { inline_keyboard: rows } : undefined;
+}
+// Kim qaysi holatga o'tkaza oladi
+function canSet(role, o, status) {
+  if (role === 'boss') return (NEXT[o.status] || []).includes(status);
+  if (role === 'seller') return (o.status === 'confirmed' && status === 'ready') || (o.status === 'ready' && o.delivery !== 'delivery' && status === 'delivered');
+  if (role === 'courier') return o.status === 'ready' && o.delivery === 'delivery' && status === 'delivered';
+  return false;
+}
+
+// Buyurtma tasdiqlanganda xodimlarga "chiqib ketadi"
+async function dispatchOrder(env, sql, o) {
+  const jobs = [];
+  for (const id of staffOf(sql, 'seller')) jobs.push(say(env, id, sellerText(o, '🧾 Yangi buyurtma'), { reply_markup: roleMarkup(env, 'seller', o) }));
+  if (o.delivery === 'delivery') {
+    for (const id of staffOf(sql, 'courier')) {
+      jobs.push((async () => {
+        await say(env, id, courierText(o, '🚚 Yetkazish'), { reply_markup: roleMarkup(env, 'courier', o) });
+        if (o.geo) await tg(env, 'sendLocation', { chat_id: id, latitude: o.geo.lat, longitude: o.geo.lng });
+      })());
+    }
+  }
+  await Promise.allSettled(jobs);
+}
+
+// Holat o'zgargandan keyin: mijozga, xodimlarga, boshliqqa xabarlar
+async function afterStatusChange(env, sql, before, status, byRole, byName) {
+  const o = ord({ ...before, status, data: sql.exec('SELECT data FROM orders WHERE id = ?', before.id).toArray()[0].data });
+  const jobs = [];
+  if (before.user_id) jobs.push(say(env, before.user_id, `Buyurtma <b>#${o.id}</b>\n${customerMsg(before.status, status)}`));
+  const bosses = allAdmins(env, sql);
+  if (status === 'confirmed') jobs.push(dispatchOrder(env, sql, o));
+  if (status === 'ready' && o.delivery === 'delivery') {
+    for (const id of staffOf(sql, 'courier')) jobs.push(say(env, id, courierText(o, '🎂 Tayyor — olib boring'), { reply_markup: roleMarkup(env, 'courier', o) }));
+  }
+  if (status === 'cancelled' && before.status === 'confirmed' || (status === 'cancelled' && before.status === 'ready')) {
+    for (const id of [...staffOf(sql, 'seller'), ...(o.delivery === 'delivery' ? staffOf(sql, 'courier') : [])]) jobs.push(say(env, id, `❌ Buyurtma <b>#${o.id}</b> bekor qilindi.`));
+  }
+  if (byRole && byRole !== 'boss') {
+    const who = `${ROLE_NAME[byRole]}${byName ? ' ' + esc(byName) : ''}`;
+    for (const id of bosses) jobs.push(say(env, id, `${status === 'ready' ? '🎂' : '✅'} #${o.id} — <b>${esc(STATUSES[status])}</b> (${who})`));
+  }
+  await Promise.allSettled(jobs);
+  return o;
+}
+
+// Telegram'dagi tugmalar (boshliq, sotuvchi, dastavchik)
 async function onCallback(env, q, sql) {
   const m = /^o:(\d+):(\w+)$/.exec(q.data || '');
-  const answer = (text) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: false });
-  if (!m || !isAdminId(env, sql, q.from.id)) return answer('Ruxsat yo\'q');
+  const answer = (text, alert = false) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: alert });
+  const role = roleOf(env, sql, q.from.id);
+  if (!m || !role) return answer("Ruxsat yo'q", true);
   const id = +m[1], status = m[2];
   const row = sql.exec('SELECT * FROM orders WHERE id = ?', id).toArray()[0];
   if (!row || !STATUSES[status]) return answer('Topilmadi');
-  if (!(NEXT[row.status] || []).includes(status)) return answer('Holat allaqachon o\'zgargan');
+  const cur = ord(row);
+  if (!canSet(role, cur, status)) return answer(role === 'courier' && cur.status === 'confirmed' ? 'Buyurtma hali tayyor emas' : "Holat allaqachon o'zgargan", true);
   const upd = applyStatus(sql, row, status);
   const o = ord(upd);
-  const txt = orderText(o, '📋 Buyurtma');
+  const label = { boss: orderText, seller: sellerText, courier: courierText }[role];
+  const txt = label(o, role === 'boss' ? '📋 Buyurtma' : '📋 Buyurtma').slice(0, 1000);
   const isPhoto = !!q.message?.photo;
-  await Promise.all([
+  await Promise.allSettled([
     answer(STATUSES[status]),
     q.message && tg(env, isPhoto ? 'editMessageCaption' : 'editMessageText', {
-      chat_id: q.message.chat.id, message_id: q.message.message_id, ...(isPhoto ? { caption: txt.slice(0, 1000) } : { text: txt }),
-      parse_mode: 'HTML', reply_markup: adminMarkup(env, id, status),
+      chat_id: q.message.chat.id, message_id: q.message.message_id, ...(isPhoto ? { caption: txt } : { text: txt }),
+      parse_mode: 'HTML', link_preview_options: { is_disabled: true },
+      reply_markup: role === 'boss' ? adminMarkup(env, id, status) : roleMarkup(env, role, o) || { inline_keyboard: [] },
     }),
-    row.user_id && say(env, row.user_id, `Buyurtma <b>#${id}</b>\n${customerMsg(row.status, status)}`),
+    afterStatusChange(env, sql, row, status, role, q.from.first_name),
   ]);
 }
 
@@ -198,7 +339,7 @@ const cat = (r) => ({ id: r.id, name: r.name, sort: r.sort });
 const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
 const ord = (r) => ({ ...JSON.parse(r.data), id: r.id, userId: r.user_id, status: r.status, createdAt: r.created_at });
 const RL = new Map(); // yuklashlarni cheklash (xotirada)
-const DEFAULTS = { open: true, banner: '', deliveryFee: 0, minLeadHours: 3, hours: '09:00 – 21:00', dailyLimit: 0 };
+const DEFAULTS = { open: true, banner: '', deliveryFee: 0, minLeadHours: 3, hours: '09:00 – 21:00', dailyLimit: 0, autoConfirm: false };
 const getSettings = (sql) => {
   const r = sql.exec("SELECT value FROM settings WHERE key = 'main'").toArray()[0];
   try { return { ...DEFAULTS, ...(r ? JSON.parse(r.value) : {}) }; } catch { return { ...DEFAULTS }; }
@@ -271,7 +412,7 @@ async function api(req, env, ctx, url, sql) {
     if (samePhone >= 3) return json({ error: "Bu raqamdan juda ko'p buyurtma berildi. Qo'ng'iroq qiling: " + SHOP.phone }, 429);
     const delivery = b.delivery === 'delivery' ? 'delivery' : 'pickup';
     const address = clean(b.address, 300);
-    if (delivery === 'delivery' && !address) return json({ error: 'Manzilni kiriting' }, 400);
+    if (delivery === 'delivery' && !address && !(b.geo && b.geo.lat)) return json({ error: 'Manzilni kiriting yoki joylashuvni yuboring' }, 400);
     const when = new Date(clean(b.date, 40));
     const dueDay = tash(clean(b.date, 40))?.date;
     if (isNaN(when)) return json({ error: 'Qachonga kerakligini tanlang' }, 400);
@@ -289,19 +430,22 @@ async function api(req, env, ctx, url, sql) {
     }
     const fee = delivery === 'delivery' ? settings.deliveryFee : 0;
     const payment = b.payment === 'card' ? 'card' : 'cash';
+    const gl = b.geo && Number(b.geo.lat) >= -90 && Number(b.geo.lat) <= 90 && Number(b.geo.lng) >= -180 && Number(b.geo.lng) <= 180 ? { lat: +Number(b.geo.lat).toFixed(6), lng: +Number(b.geo.lng).toFixed(6) } : null;
     let receipt = '';
     if (payment === 'card') {
       receipt = clean(b.receipt, 80);
       if (!/^\/uploads\/rc[\w]+\.(jpg|png|webp)$/.test(receipt) || !first('SELECT 1 FROM uploads WHERE id = ?', receipt.slice(9))) return json({ error: "To'lov chekining rasmini yuklang" }, 400);
     }
-    const data = { payment, receipt, paid: false, guest: !!u.guest, promo, discount, inscription: clean(b.inscription, 120), username: u.username || '', items, fee, total: subtotal - discount + fee, name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
+    const data = { geo: delivery === 'delivery' ? gl : null, payment, receipt, paid: false, guest: !!u.guest, promo, discount, inscription: clean(b.inscription, 120), username: u.username || '', items, fee, total: subtotal - discount + fee, name, phone, delivery, address, date: clean(b.date, 40), comment: clean(b.comment, 500) };
     const createdAt = new Date().toISOString();
-    const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, payment === 'card' ? 'awaiting' : 'new', createdAt, JSON.stringify(data));
+    const r = await run('INSERT INTO orders (user_id, status, created_at, data) VALUES (?, ?, ?, ?)', u.id, payment === 'card' ? 'awaiting' : settings.autoConfirm ? 'confirmed' : 'new', createdAt, JSON.stringify(data));
     if (promo) run('UPDATE promos SET uses = uses + 1 WHERE code = ?', promo);
     if (!u.guest) saveUser(sql, u);
-    const order = { ...data, id: r, userId: u.id, status: payment === 'card' ? 'awaiting' : 'new', createdAt };
+    const firstStatus = payment === 'card' ? 'awaiting' : settings.autoConfirm ? 'confirmed' : 'new';
+    const order = { ...data, id: r, userId: u.id, status: firstStatus, createdAt };
     if (payment === 'card' && !u.guest) ctx.waitUntil(say(env, u.id, `Buyurtma <b>#${r}</b> qabul qilindi 🙌\nTo'lovingiz tekshirilmoqda — tasdiqlangach xabar beramiz.`));
     ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
+    if (firstStatus === 'confirmed') ctx.waitUntil(dispatchOrder(env, sql, order));
     return json({ id: order.id });
   }
 
@@ -381,6 +525,17 @@ async function api(req, env, ctx, url, sql) {
   }
 
   let mm;
+  if (p === '/api/admin/staff' && m === 'GET') {
+    return json({ staff: all('SELECT user_id, role, name, username, created_at FROM staff ORDER BY role, created_at'), bosses: allAdmins(env, sql).length });
+  }
+  if (p === '/api/admin/staff/invite' && m === 'POST') {
+    const b = await body();
+    const role = ['seller', 'courier', 'boss'].includes(b.role) ? b.role : 'seller';
+    const code = hex(crypto.getRandomValues(new Uint8Array(6)));
+    run('INSERT INTO invites (code, role, created_at) VALUES (?, ?, ?)', code, role, new Date().toISOString());
+    return json({ code, role, link: `https://t.me/${await botUsername(env)}?start=inv_${code}` });
+  }
+  if ((mm = p.match(/^\/api\/admin\/staff\/(\d+)$/)) && m === 'DELETE') { run('DELETE FROM staff WHERE user_id = ?', +mm[1]); return json({ ok: true }); }
   if (p === '/api/admin/settings') {
     if (m === 'GET') return json({ ...getSettings(sql), users: first('SELECT COUNT(*) c FROM users').c });
     if (m === 'PUT') {
@@ -392,6 +547,7 @@ async function api(req, env, ctx, url, sql) {
         deliveryFee: b.deliveryFee !== undefined ? Math.max(0, Math.round(num(b.deliveryFee))) : cur.deliveryFee,
         minLeadHours: b.minLeadHours !== undefined ? Math.min(168, Math.max(0, Math.round(num(b.minLeadHours)))) : cur.minLeadHours,
         hours: b.hours !== undefined ? clean(b.hours, 40) : cur.hours,
+        autoConfirm: b.autoConfirm !== undefined ? !!b.autoConfirm : cur.autoConfirm,
         dailyLimit: b.dailyLimit !== undefined ? Math.min(200, Math.max(0, Math.round(num(b.dailyLimit)))) : cur.dailyLimit,
       };
       run("INSERT INTO settings (key, value) VALUES ('main', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(next));
@@ -487,7 +643,7 @@ async function api(req, env, ctx, url, sql) {
     const o = await first('SELECT * FROM orders WHERE id = ?', id);
     if (!o || !STATUSES[b.status]) return json({ error: "noto'g'ri" }, 400);
     applyStatus(sql, o, b.status);
-    if (o.status !== b.status && o.user_id) ctx.waitUntil(say(env, o.user_id, `Buyurtma <b>#${id}</b>\n${customerMsg(o.status, b.status)}`));
+    if (o.status !== b.status) ctx.waitUntil(afterStatusChange(env, sql, o, b.status, 'boss', ''));
     return json({ ok: true });
   }
   return json({ error: 'not found' }, 404);
@@ -507,6 +663,8 @@ export class Store extends DurableObject {
       const cols = this.sql.exec('PRAGMA table_info(products)').toArray().map((c) => c.name);
       if (!cols.includes('options')) this.sql.exec("ALTER TABLE products ADD COLUMN options TEXT NOT NULL DEFAULT '[]'");
       if (!cols.includes('badge')) this.sql.exec("ALTER TABLE products ADD COLUMN badge TEXT NOT NULL DEFAULT ''");
+      this.sql.exec('CREATE TABLE IF NOT EXISTS staff (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL, name TEXT, username TEXT, created_at TEXT)');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, role TEXT NOT NULL, created_at TEXT NOT NULL, used_by INTEGER)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, type TEXT NOT NULL, value INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, expires TEXT)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT, username TEXT, created_at TEXT)');
@@ -544,6 +702,19 @@ export class Store extends DurableObject {
 }
 
 async function report(env, sql, kind) {
+  if (kind === 'monthly') {
+    const ym = prevMonth(todayStr().slice(0, 7));
+    await Promise.allSettled(allAdmins(env, sql).map((id) => say(env, id, statsText(sql, ym, '📆 <b>Oylik hisobot</b>'))));
+    return;
+  }
+  if (kind === 'morning') {
+    const today = todayStr();
+    const act = sql.exec("SELECT * FROM orders WHERE status IN ('confirmed','ready')").toArray().map(ord).filter((o) => tash(o.date)?.date === today).sort((a, b) => (tash(a.date).time > tash(b.date).time ? 1 : -1));
+    const sell = act.map((o) => `• <b>${tash(o.date).time}</b> #${o.id} — ${o.items.map((i) => esc(i.name) + (i.option ? ' ' + esc(i.option) : '') + ' ×' + i.qty).join(', ')}${o.inscription ? ' ✍️«' + esc(o.inscription) + '»' : ''} · ${esc(o.phone)}`);
+    if (sell.length) await Promise.allSettled(staffOf(sql, 'seller').map((id) => say(env, id, `☀️ <b>Bugun tayyorlanadi</b> (${sell.length})\n\n${sell.join('\n')}`)));
+    const del = act.filter((o) => o.delivery === 'delivery').map((o) => `• <b>${tash(o.date).time}</b> #${o.id} — ${esc(o.address || '')} · ${esc(o.phone)}`);
+    if (del.length) await Promise.allSettled(staffOf(sql, 'courier').map((id) => say(env, id, `☀️ <b>Bugungi yetkazishlar</b> (${del.length})\n\n${del.join('\n')}`)));
+  }
   const ids = allAdmins(env, sql);
   if (!ids.length) return;
   const rows = sql.exec("SELECT * FROM orders WHERE status != 'cancelled'").toArray().map(ord);
@@ -568,7 +739,7 @@ async function report(env, sql, kind) {
 
 export default {
   async scheduled(event, env) {
-    const kind = event.cron === '0 3 * * *' ? 'morning' : 'evening';
+    const kind = event.cron === '0 3 * * *' ? 'morning' : event.cron === '0 4 1 * *' ? 'monthly' : 'evening';
     await env.STORE.get(env.STORE.idFromName('main')).fetch('https://do/cron/' + kind, { method: 'POST' });
   },
   async fetch(req, env) {

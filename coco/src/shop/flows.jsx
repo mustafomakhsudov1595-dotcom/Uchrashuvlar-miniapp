@@ -58,6 +58,17 @@ export function Checkout({ lines, total, settings, card, close, onDone }) {
     delivery: saved.address ? 'delivery' : 'pickup', address: saved.address || '', date: '', inscription: '', comment: '', website: '', payment: 'cash', receipt: '',
   });
   const [up, setUp] = useState(false);
+  const [geo, setGeo] = useState(null);
+  const [locating, setLocating] = useState(false);
+  function locate() {
+    if (!navigator.geolocation) return setErr("Bu qurilma joylashuvni qo'llamaydi. Manzilni yozing");
+    setLocating(true); setErr('');
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setGeo({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }); setLocating(false); notify(); },
+      () => { setLocating(false); setErr("Joylashuvga ruxsat berilmadi. Manzilni yozib qoldiring"); notify('error'); },
+      { enableHighAccuracy: true, timeout: 12000 },
+    );
+  }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [promoCode, setPromoCode] = useState('');
@@ -87,12 +98,12 @@ export function Checkout({ lines, total, settings, card, close, onDone }) {
   async function submit() {
     if (!f.name.trim()) return setErr('Ismingizni kiriting');
     if (f.phone.replace(/\D/g, '').length < 9) return setErr("Telefon raqamini to'liq kiriting");
-    if (f.delivery === 'delivery' && !f.address.trim()) return setErr('Manzilni kiriting');
+    if (f.delivery === 'delivery' && !f.address.trim() && !geo) return setErr('Manzilni yozing yoki joylashuvni yuboring');
     if (!f.date) return setErr('Qachonga kerakligini tanlang');
     if (f.payment === 'card' && !f.receipt) return setErr("To'lov chekining rasmini yuklang");
     setBusy(true); setErr('');
     try {
-      const r = await api('/orders', { method: 'POST', body: { ...f, date: new Date(f.date).toISOString(), promo: promo?.code || '', items: lines.map((l) => ({ id: l.p.id, opt: l.opt, qty: l.qty })) } });
+      const r = await api('/orders', { method: 'POST', body: { ...f, date: new Date(f.date).toISOString(), geo: f.delivery === 'delivery' ? geo : null, promo: promo?.code || '', items: lines.map((l) => ({ id: l.p.id, opt: l.opt, qty: l.qty })) } });
       try { localStorage.setItem('coco-contact', JSON.stringify({ name: f.name, phone: f.phone, address: f.delivery === 'delivery' ? f.address : saved.address || '' })); } catch {}
       onDone(r.id, f.payment === 'card');
     } catch (e) { setErr(e.message); notify('error'); setBusy(false); }
@@ -110,7 +121,14 @@ export function Checkout({ lines, total, settings, card, close, onDone }) {
           <button className={f.delivery === 'pickup' ? 'on' : ''} onClick={() => setF({ ...f, delivery: 'pickup' })}><Icon n="store" size={18} /> Olib ketaman</button>
           <button className={f.delivery === 'delivery' ? 'on' : ''} onClick={() => setF({ ...f, delivery: 'delivery' })}><Icon n="truck" size={18} /> Yetkazib bering{settings.deliveryFee > 0 && <small> +{money(settings.deliveryFee)}</small>}</button>
         </div>
-        {f.delivery === 'delivery' && <label className="field"><span>Manzil</span><textarea className="input" value={f.address} onChange={set('address')} placeholder="Ko'cha, uy, mo'ljal" /></label>}
+        {f.delivery === 'delivery' && (
+          <>
+            <label className="field"><span>Manzil</span><textarea className="input" value={f.address} onChange={set('address')} placeholder="Ko'cha, uy, mo'ljal" /></label>
+            <button type="button" className={'geo' + (geo ? ' ok' : '')} onClick={locate} disabled={locating}>
+              <Icon n={geo ? 'check' : 'pin'} size={18} sw={geo ? 3 : 2} />{locating ? 'Aniqlanmoqda…' : geo ? 'Joylashuv olindi — dastavchikka yuboriladi' : 'Joylashuvimni yuborish'}
+            </button>
+          </>
+        )}
         <label className="field"><span>Qachonga kerak? <em className="hint">(kamida {settings.minLeadHours} soat oldin)</em></span>
           <input className="input" type="datetime-local" min={minDate(settings.minLeadHours)} value={f.date} onChange={set('date')} />
         </label>

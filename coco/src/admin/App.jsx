@@ -79,7 +79,14 @@ function Stats({ d }) {
     }
     const byStatus = {};
     inRange.forEach((o) => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
-    return { delta, delivery, pickup: valid.length - delivery, count: inRange.length, revenue, avg: valid.length ? Math.round(revenue / valid.length) : 0, top: Object.values(top).sort((a, b) => b.qty - a.qty).slice(0, 5), days, byStatus, customers: new Set(valid.map((o) => o.userId)).size };
+    const months = [];
+    for (let k = 0; k < 6; k++) {
+      const dt = new Date(); dt.setDate(1); dt.setMonth(dt.getMonth() - k);
+      const key = `${dt.getFullYear()}-${dt.getMonth()}`;
+      const v = d.orders.filter((o) => counted(o) && (() => { const t = new Date(o.createdAt); return `${t.getFullYear()}-${t.getMonth()}` === key; })());
+      months.push({ key, label: dt.toLocaleDateString('uz-UZ', { month: 'long', year: 'numeric' }), sum: v.reduce((x, o) => x + o.total, 0), n: v.length });
+    }
+    return { months, delta, delivery, pickup: valid.length - delivery, count: inRange.length, revenue, avg: valid.length ? Math.round(revenue / valid.length) : 0, top: Object.values(top).sort((a, b) => b.qty - a.qty).slice(0, 5), days, byStatus, customers: new Set(valid.map((o) => o.userId)).size };
   }, [d.orders, range]);
   const max = Math.max(1, ...s.days.map((x) => x.sum));
 
@@ -113,6 +120,13 @@ function Stats({ d }) {
         <h3>Eng ko'p sotilgan</h3>
         {!s.top.length && <p className="muted">Ma'lumot yo'q</p>}
         {s.top.map((t, i) => <div key={t.name} className="rowb"><span>{i + 1}. {t.name}</span><span><b>{t.qty} ta</b> · <span className="muted">{money(t.sum)}</span></span></div>)}
+      </div>
+
+      <div className="card box">
+        <h3>Oylar bo'yicha savdo</h3>
+        {s.months.map((m) => (
+          <div key={m.key} className="rowb"><span>{m.label}</span><span><b>{money(m.sum)}</b> · <span className="muted">{m.n} ta</span></span></div>
+        ))}
       </div>
 
       <div className="card box">
@@ -186,6 +200,7 @@ function Orders({ d, reload, say }) {
           {o.inscription && <div className="meta">✍️ Yozuv: <b>«{o.inscription}»</b></div>}
           <div className="rowb"><b className="acc">{money(o.total)}</b><span className="muted">{o.delivery === 'delivery' ? 'Yetkazib berish' : 'Olib ketish'}</span></div>
           {o.address && <div className="meta"><Icon n="pin" size={15} />{o.address}</div>}
+          {o.geo && <a className="meta maplink" href={`https://www.google.com/maps?q=${o.geo.lat},${o.geo.lng}`} target="_blank" rel="noreferrer"><Icon n="pin" size={15} />Xaritada ochish (mijoz yuborgan joylashuv)</a>}
           {o.comment && <div className="meta muted">“{o.comment}”</div>}
           <div className="row wrap">
             <a className="btn sm ghost" href={'tel:' + o.phone}><Icon n="phone" size={15} /> {o.phone}</a>
@@ -399,7 +414,7 @@ function Settings({ say }) {
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
   async function save() {
     setBusy(true);
-    try { await api('/admin/settings', { method: 'PUT', body: { open: s.open, banner: s.banner, hours: s.hours, deliveryFee: Number(s.deliveryFee) || 0, minLeadHours: Number(s.minLeadHours) || 0, dailyLimit: Number(s.dailyLimit) || 0 } }); say('Saqlandi'); }
+    try { await api('/admin/settings', { method: 'PUT', body: { open: s.open, banner: s.banner, hours: s.hours, deliveryFee: Number(s.deliveryFee) || 0, minLeadHours: Number(s.minLeadHours) || 0, dailyLimit: Number(s.dailyLimit) || 0, autoConfirm: s.autoConfirm } }); say('Saqlandi'); }
     catch (e) { say(e.message); }
     setBusy(false);
   }
@@ -423,6 +438,8 @@ function Settings({ say }) {
       <h2 className="title">Sozlamalar</h2>
       <div className="card box">
         <label className="check big"><input type="checkbox" checked={s.open} onChange={(e) => setS({ ...s, open: e.target.checked })} /> Buyurtmalar qabul qilinmoqda</label>
+        <label className="check"><input type="checkbox" checked={!!s.autoConfirm} onChange={(e) => setS({ ...s, autoConfirm: e.target.checked })} /> Naqd buyurtmalarni avtomatik tasdiqlash</label>
+        <p className="muted small" style={{ margin: '-8px 0 14px' }}>Yoqilsa, naqd buyurtma darrov sotuvchi va dastavchikka ketadi. Kartali buyurtmalar baribir to'lov tasdiqlangach ketadi.</p>
         <p className="muted small" style={{ margin: '0 0 14px' }}>O'chirsangiz, mijozlar buyurtma bera olmaydi va "qabul qilinmayapti" yozuvi chiqadi.</p>
         <label className="field"><span>E'lon (menyu tepasida ko'rinadi)</span><textarea className="input" maxLength={200} value={s.banner} onChange={set('banner')} placeholder="Masalan: 8-mart uchun maxsus tortlar — oldindan buyurtma qiling!" /></label>
         <label className="field"><span>Ish vaqti</span><input className="input" value={s.hours} onChange={set('hours')} /></label>
@@ -434,6 +451,7 @@ function Settings({ say }) {
         <button className="btn block" disabled={busy} onClick={save}>Saqlash</button>
       </div>
 
+      <Staff say={say} />
       <Promos say={say} />
 
       <div className="card box">
@@ -479,6 +497,51 @@ function Promos({ say }) {
         <input className="input" type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} />
       </div>
       <button className="btn block dark" style={{ marginTop: 10 }} disabled={!f.code || !f.value} onClick={add}><Icon n="plus" size={17} sw={2.6} />Promokod qo'shish</button>
+    </div>
+  );
+}
+
+/* ---------------- Xodimlar (rollar) ---------------- */
+const ROLES = { boss: 'Boshliq', seller: 'Sotuvchi', courier: 'Dastavchik' };
+function Staff({ say }) {
+  const [d, setD] = useState({ staff: [] });
+  const [inv, setInv] = useState(null);
+  const load = () => api('/admin/staff').then(setD).catch(() => {});
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  async function invite(role) {
+    try { setInv(await api('/admin/staff/invite', { method: 'POST', body: { role } })); } catch (e) { say(e.message); }
+  }
+  async function copy(t) { try { await navigator.clipboard.writeText(t); say('Nusxalandi'); } catch { say('Havolani qo\'lda nusxalang'); } }
+  return (
+    <div className="card box">
+      <h3><Icon n="send" size={18} /> Xodimlar va rollar</h3>
+      <div className="rolecards">
+        <div><b>Boshliq</b><span>Hammasini ko'radi: buyurtma, to'lov, statistika, oylik savdo</span></div>
+        <div><b>Sotuvchi</b><span>Faqat nima tayyorlash kerak + mijoz raqami</span></div>
+        <div><b>Dastavchik</b><span>Faqat manzil/lokatsiya + mijoz raqami</span></div>
+      </div>
+      {d.staff.map((x) => (
+        <div key={x.user_id} className="rowb">
+          <div><b>{x.name || 'Nomsiz'}</b> {x.username && <span className="muted small">@{x.username}</span>}<div><span className={'st role-' + x.role}>{ROLES[x.role]}</span></div></div>
+          <button className="btn sm danger" onClick={async () => { if (await confirmDialog((x.name || 'Xodim') + ' olib tashlansinmi?')) { await api('/admin/staff/' + x.user_id, { method: 'DELETE' }); load(); } }}><Icon n="trash" size={14} /></button>
+        </div>
+      ))}
+      {!d.staff.length && <p className="muted small">Hozircha sotuvchi yoki dastavchik yo'q.</p>}
+      <div className="row wrap" style={{ marginTop: 10 }}>
+        <button className="btn sm dark" onClick={() => invite('seller')}><Icon n="plus" size={15} sw={2.6} />Sotuvchi</button>
+        <button className="btn sm dark" onClick={() => invite('courier')}><Icon n="plus" size={15} sw={2.6} />Dastavchik</button>
+        <button className="btn sm ghost" onClick={() => invite('boss')}><Icon n="plus" size={15} sw={2.6} />Boshliq</button>
+      </div>
+      {inv && (
+        <div className="invite">
+          <p><b>{ROLES[inv.role]}</b> uchun bir martalik havola (3 kun amal qiladi). Xodim shu havolani o'z Telegram akkauntida ochsin:</p>
+          <input className="input" readOnly value={inv.link} onFocus={(e) => e.target.select()} />
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="btn sm grow" onClick={() => copy(inv.link)}><Icon n="copy" size={15} />Nusxalash</button>
+            <a className="btn sm ghost grow" href={'https://t.me/share/url?url=' + encodeURIComponent(inv.link) + '&text=' + encodeURIComponent('COCO botiga qo\'shiling:')}><Icon n="send" size={15} />Yuborish</a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
