@@ -382,7 +382,7 @@ async function onCallback(env, q, sql) {
 
 /* ---------- DB helpers ---------- */
 const cat = (r) => ({ id: r.id, name: r.name, sort: r.sort });
-const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
+const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), labels: JSON.parse(r.labels || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
 const ord = (r) => ({ ...JSON.parse(r.data), id: r.id, userId: r.user_id, status: r.status, createdAt: r.created_at });
 // Brauzer (kompyuter/noutbuk) uchun admin sessiyasi: parol bilan kiriladi, 30 kunlik imzolangan token beriladi
 const webKey = (env) => new TextEncoder().encode(`${env.BOT_TOKEN}:web:${env.ADMIN_PASSWORD || ''}`);
@@ -689,13 +689,19 @@ async function api(req, env, ctx, url, sql) {
       active: b.active !== undefined ? (b.active ? 1 : 0) : old.active ?? 1,
       options: JSON.stringify(b.options !== undefined ? cleanOptions(b.options) : parseOptions(old.options)),
       badge: b.badge !== undefined ? (['Yangi', 'Mashhur', 'Aksiya', 'Tugagan'].includes(b.badge) ? b.badge : '') : old.badge || '',
-      images: JSON.stringify(Array.isArray(b.images) ? b.images.filter((x) => typeof x === 'string' && IMG_OK.test(x)).slice(0, 12) : JSON.parse(old.images || '[]')),
+      ...(() => {
+        // Rasmlar soni deyarli cheksiz (200 ta himoya chegarasi). Har rasmga ixtiyoriy belgi: "Yon", "Tepadan" va h.k.
+        if (!Array.isArray(b.images)) return { images: old.images || '[]', labels: old.labels || '[]' };
+        const imgs = [], labs = [];
+        b.images.forEach((x, i) => { if (typeof x === 'string' && IMG_OK.test(x) && imgs.length < 200) { imgs.push(x); labs.push(clean(Array.isArray(b.labels) ? b.labels[i] : '', 24)); } });
+        return { images: JSON.stringify(imgs), labels: JSON.stringify(labs) };
+      })(),
     };
   };
   if (p === '/api/admin/products' && m === 'POST') {
     const f = await fields(await body());
     if (!f.name) return json({ error: 'Nom kerak' }, 400);
-    const r = await run('INSERT INTO products (category_id, name, description, price, active, images, options, badge) VALUES (?,?,?,?,?,?,?,?)', f.category_id, f.name, f.description, f.price, f.active, f.images, f.options, f.badge);
+    const r = await run('INSERT INTO products (category_id, name, description, price, active, images, labels, options, badge) VALUES (?,?,?,?,?,?,?,?,?)', f.category_id, f.name, f.description, f.price, f.active, f.images, f.labels, f.options, f.badge);
     return json({ id: r });
   }
   if ((mm = p.match(/^\/api\/admin\/products\/(\d+)$/))) {
@@ -704,7 +710,7 @@ async function api(req, env, ctx, url, sql) {
     if (!old) return json({ error: 'topilmadi' }, 404);
     if (m === 'PUT') {
       const f = await fields(await body(), old);
-      await run('UPDATE products SET category_id=?, name=?, description=?, price=?, active=?, images=?, options=?, badge=? WHERE id=?', f.category_id, f.name, f.description, f.price, f.active, f.images, f.options, f.badge, id);
+      await run('UPDATE products SET category_id=?, name=?, description=?, price=?, active=?, images=?, labels=?, options=?, badge=? WHERE id=?', f.category_id, f.name, f.description, f.price, f.active, f.images, f.labels, f.options, f.badge, id);
       return json({ ok: true });
     }
     if (m === 'DELETE') { await run('DELETE FROM products WHERE id = ?', id); return json({ ok: true }); }
@@ -734,6 +740,7 @@ export class Store extends DurableObject {
       if (!has) this.sql.exec(SCHEMA);
       const cols = this.sql.exec('PRAGMA table_info(products)').toArray().map((c) => c.name);
       if (!cols.includes('options')) this.sql.exec("ALTER TABLE products ADD COLUMN options TEXT NOT NULL DEFAULT '[]'");
+      if (!cols.includes('labels')) this.sql.exec("ALTER TABLE products ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'");
       if (!cols.includes('badge')) this.sql.exec("ALTER TABLE products ADD COLUMN badge TEXT NOT NULL DEFAULT ''");
       this.sql.exec('CREATE TABLE IF NOT EXISTS staff (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL, name TEXT, username TEXT, created_at TEXT)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, role TEXT NOT NULL, created_at TEXT NOT NULL, used_by INTEGER)');

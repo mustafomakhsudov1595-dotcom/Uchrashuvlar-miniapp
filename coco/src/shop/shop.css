@@ -305,3 +305,20 @@ input[type=datetime-local].input { appearance: none; -webkit-appearance: none; m
 .receipt-row { display: flex; gap: 10px; } .receipt-row .receipt-up { flex: 1; }
 .receipt-cam { flex: none; width: 66px; display: grid; place-items: center; border-radius: 22px; border: 2px dashed rgba(184, 147, 90, .6); background: rgba(255, 253, 249, .6); color: var(--brand); cursor: pointer; } .receipt-cam:active { background: var(--accent-soft); } .receipt-cam.busy { opacity: .6; }
 .pdp-thumbs { overflow-x: auto; scrollbar-width: none; } .pdp-thumbs button { flex: none; }
+
+/* ===== Ko'p rasmli galereya ===== */
+.pdp-img img { cursor: zoom-in; }
+.pdp-nav { position: absolute; top: 50%; z-index: 3; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .85); backdrop-filter: blur(8px); color: var(--brand); box-shadow: 0 6px 16px rgba(0, 0, 0, .2); transition: opacity .2s, transform .15s; }
+.pdp-nav.l { left: 12px; } .pdp-nav.r { right: 12px; } .pdp-nav:disabled { opacity: 0; pointer-events: none; } .pdp-nav:active { transform: scale(.9); }
+.pdp-count { position: absolute; z-index: 3; right: 16px; bottom: 18px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(24, 8, 5, .6); color: #fff; backdrop-filter: blur(8px); }
+.pdp-label { position: absolute; z-index: 3; left: 16px; bottom: 18px; padding: 6px 14px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; background: rgba(251, 247, 241, .92); color: var(--brand); box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+.pdp-zoom { position: absolute; z-index: 3; right: 16px; top: calc(70px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .85); color: var(--brand); }
+.pdp-dots { display: none; }
+.pdp-thumbs { gap: 10px; scroll-snap-type: x proximity; padding-bottom: 4px; }
+.pdp-thumbs button { position: relative; width: 74px; height: 74px; border-radius: 18px; scroll-snap-align: center; }
+.pdp-thumbs button span { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 2px 3px; font-size: 9px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; text-align: center; color: #fff; background: linear-gradient(transparent, rgba(24, 8, 5, .75)); }
+.lightbox { position: fixed; inset: 0; z-index: 150; background: rgba(14, 5, 3, .96); display: grid; place-items: center; animation: fade .25s; }
+.lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lb-x { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .92); display: grid; place-items: center; color: var(--brand); }
+.pdp-label.big { bottom: 26px; } .lightbox .pdp-count { bottom: 26px; }
+.pdp-img img:not(.on) { pointer-events: none; }

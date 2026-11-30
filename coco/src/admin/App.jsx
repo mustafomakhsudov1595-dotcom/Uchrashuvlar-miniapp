@@ -5,7 +5,8 @@ import { Icon } from '../shared/Icons.jsx';
 import { shrink } from '../shared/img.js';
 
 const DAY = 86400000;
-const MAX_IMG = 12; // bir mahsulotga rasmlar soni
+const MAX_IMG = 200; // amalda cheksiz
+const ANGLES = ['Old', 'Yon', 'Orqa', 'Tepadan', 'Pastdan', 'Kesimi (ichi)', 'Bezak', 'Yaqindan'];
 const counted = (o) => o.status !== 'cancelled' && o.status !== 'awaiting';
 const revenue0 = (list) => list.filter(counted).reduce((t, o) => t + o.total, 0);
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
@@ -238,7 +239,7 @@ function Catalog(props) {
 /* ---------------- Mahsulotlar ---------------- */
 function Products({ d, reload, say }) {
   const [edit, setEdit] = useState(null);
-  const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], active: true, options: [], badge: '' };
+  const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], labels: [], active: true, options: [], badge: '' };
   return (
     <>
       <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}><Icon n="plus" size={16} sw={2.6} />Qo'shish</button></div>
@@ -261,7 +262,7 @@ function Products({ d, reload, say }) {
 }
 
 function ProductForm({ p, d, close, done }) {
-  const [f, setF] = useState({ ...p, price: p.price === '' ? '' : String(p.price) });
+  const [f, setF] = useState({ ...p, price: p.price === '' ? '' : String(p.price), labels: (p.images || []).map((_, i) => (p.labels || [])[i] || '') });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -276,6 +277,11 @@ function ProductForm({ p, d, close, done }) {
     return () => document.removeEventListener('paste', onPaste);
   }, []);
   const [drag, setDrag] = useState(false);
+  const moveImg = (i, d) => setF((x) => {
+    const j = i + d; if (j < 0 || j >= x.images.length) return x;
+    const sw = (arr) => { const c = [...arr]; [c[i], c[j]] = [c[j], c[i]]; return c; };
+    return { ...x, images: sw(x.images), labels: sw(x.labels) };
+  });
   const touch = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   async function upload(e) { const files = [...e.target.files]; e.target.value = ''; return uploadFiles(files); }
   async function uploadFiles(files) {
@@ -299,7 +305,7 @@ function ProductForm({ p, d, close, done }) {
         urls.push(r.url);
       } catch (er) { lastErr = `${list[i].name || 'rasm'}: ${er.message || 'yuklanmadi'}`; failed++; }
     }
-    if (urls.length) setF((x) => ({ ...x, images: [...x.images, ...urls] }));
+    if (urls.length) setF((x) => ({ ...x, images: [...x.images, ...urls], labels: [...x.labels, ...urls.map(() => '')] }));
     const notes = [];
     if (skipped > 0) notes.push(`Bir mahsulotga ${MAX_IMG} tagacha rasm qo'shiladi — ${skipped} ta rasm qo'shilmadi`);
     if (lastErr) notes.push(failed > 1 ? `${failed} ta rasm yuklanmadi. Oxirgisi — ${lastErr}` : lastErr);
@@ -339,7 +345,20 @@ function ProductForm({ p, d, close, done }) {
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); uploadFiles([...e.dataTransfer.files]); }}>
           {f.images.map((u, i) => (
-            <div key={u} className={'thumb' + (i === 0 ? ' main' : '')} onClick={() => i && setF({ ...f, images: [u, ...f.images.filter((x) => x !== u)] })}><img src={u} alt="" /><button onClick={(e) => { e.stopPropagation(); setF({ ...f, images: f.images.filter((_, k) => k !== i) }); }}><Icon n="x" size={12} sw={3} /></button></div>
+            <div key={u} className={'imgcard' + (i === 0 ? ' main' : '')}>
+              <div className="ic-pic"><img src={u} alt="" />{i === 0 && <span className="ic-main">Asosiy</span>}
+                <button className="ic-x" aria-label="O'chirish" onClick={() => setF({ ...f, images: f.images.filter((_, k) => k !== i), labels: f.labels.filter((_, k) => k !== i) })}><Icon n="x" size={12} sw={3} /></button>
+              </div>
+              <select className="ic-sel" value={f.labels[i] || ''} onChange={(e) => setF({ ...f, labels: f.labels.map((l, k) => (k === i ? e.target.value : l)) })}>
+                <option value="">Belgisiz</option>
+                {ANGLES.map((a) => <option key={a}>{a}</option>)}
+                {f.labels[i] && !ANGLES.includes(f.labels[i]) && <option>{f.labels[i]}</option>}
+              </select>
+              <div className="ic-ord">
+                <button disabled={i === 0} onClick={() => moveImg(i, -1)} aria-label="Oldinga"><Icon n="left" size={16} sw={2.6} /></button>
+                <button disabled={i === f.images.length - 1} onClick={() => moveImg(i, 1)} aria-label="Orqaga"><Icon n="right" size={16} sw={2.6} /></button>
+              </div>
+            </div>
           ))}
           {f.images.length < MAX_IMG && (
             <>
@@ -349,6 +368,7 @@ function ProductForm({ p, d, close, done }) {
           )}
         </div>
         {!touch && f.images.length < MAX_IMG && <p className="muted small dzhint">Rasmni shu yerga <b>sudrab tashlang</b> yoki <b>Ctrl+V</b> bilan qo'ying</p>}
+        <p className="muted small dzhint">Rasm soni cheklanmagan. Yon, tepa, past, kesim ko'rinishlarini qo'shib, har biriga belgi bering. Birinchi rasm — asosiy.</p>
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
         <label className="field"><span>{(f.options || []).length ? 'Asosiy narx (variant bo\'lsa shart emas)' : "Narxi (so'm)"}</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
         <div className="field">

@@ -111,7 +111,7 @@ export default function App({ introOpen }) {
   const term = q.trim().toLowerCase();
   const shown = products.filter((p) => (cat === -1 ? favs.includes(p.id) : !cat || p.categoryId === cat) && (!term || (p.name + ' ' + p.description).toLowerCase().includes(term)));
   const catName = (p) => data.categories.find((c) => c.id === p.categoryId)?.name;
-  const openProduct = (p, e) => { if (e) { const r = e.currentTarget.getBoundingClientRect?.(); setOrigin(e.clientX ? { x: e.clientX, y: e.clientY } : { x: r.left + r.width / 2, y: r.top + r.height / 2 }); } setOpen(p); };
+  const openProduct = (p, e) => { if (e) { const r = e.currentTarget.getBoundingClientRect?.(); const x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top + r.height / 2; setOrigin({ x: Math.max(0, Math.min(window.innerWidth, x)), y: Math.max(0, Math.min(window.innerHeight, y)) }); } setOpen(p); };
   const goMenu = () => menuRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
@@ -351,6 +351,14 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
   const [i, setI] = useState(0);
   const [opt, setOpt] = useState(0);
   const [x0, setX0] = useState(null);
+  const [zoom, setZoom] = useState(false);
+  const thumbsRef = useRef(null);
+  const go = (d) => setI((k) => Math.max(0, Math.min(p.images.length - 1, k + d)));
+  useEffect(() => { thumbsRef.current?.querySelector(`[data-k="${i}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [i]);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); if (e.key === 'Escape') setZoom(false); };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, []); // eslint-disable-line
   const swipe = (e) => {
     if (x0 === null || p.images.length < 2) return;
     const dx = e.changedTouches[0].clientX - x0;
@@ -361,17 +369,29 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
   const price = unit(p, opt);
   const sold = p.badge === 'Tugagan';
   return (
-    <div className={'pdp' + (shown ? ' in' : '')} style={{ clipPath: `circle(${shown ? '150%' : '0px'} at ${origin.x}px ${origin.y}px)` }}>
+    <div className={'pdp' + (shown ? ' in' : '')} style={{ clipPath: `circle(${shown ? '200%' : '0px'} at ${origin.x}px ${origin.y}px)` }}>
       <div className="pdp-img" onTouchStart={(e) => setX0(e.touches[0].clientX)} onTouchEnd={swipe}>
-        {p.images.map((u, k) => <img key={u} src={u} alt={p.name} className={k === i ? 'on' : ''} />)}
+        {p.images.map((u, k) => <img key={u} src={u} alt={p.name} className={k === i ? 'on' : ''} loading={k < 2 ? 'eager' : 'lazy'} onClick={() => setZoom(true)} />)}
         <div className="pdp-bar">
           <button onClick={close} aria-label="Orqaga"><Icon n="left" size={22} sw={2.4} /></button>
           <button className={fav ? 'on' : ''} onClick={toggleFav} aria-label="Saralangan"><Icon n="heart" size={19} sw={2.2} /></button>
         </div>
-        {p.images.length > 1 && <div className="pdp-dots">{p.images.map((_, k) => <button key={k} className={k === i ? 'on' : ''} onClick={() => setI(k)} />)}</div>}
+        {p.images.length > 1 && (
+          <>
+            <button className="pdp-nav l" disabled={i === 0} onClick={() => go(-1)} aria-label="Oldingi"><Icon n="left" size={22} sw={2.6} /></button>
+            <button className="pdp-nav r" disabled={i === p.images.length - 1} onClick={() => go(1)} aria-label="Keyingi"><Icon n="right" size={22} sw={2.6} /></button>
+            <div className="pdp-count">{i + 1} / {p.images.length}</div>
+          </>
+        )}
+        {p.labels?.[i] && <div className="pdp-label">{p.labels[i]}</div>}
+        <button className="pdp-zoom" onClick={() => setZoom(true)} aria-label="Kattalashtirish"><Icon n="search" size={18} /></button>
       </div>
       {p.images.length > 1 && (
-        <div className="pdp-thumbs">{p.images.map((u, k) => <button key={u} className={k === i ? 'on' : ''} onClick={() => setI(k)}><img src={u} alt="" /></button>)}</div>
+        <div className="pdp-thumbs" ref={thumbsRef}>
+          {p.images.map((u, k) => (
+            <button key={u} data-k={k} className={k === i ? 'on' : ''} onClick={() => setI(k)}><img src={u} alt="" loading="lazy" />{p.labels?.[k] && <span>{p.labels[k]}</span>}</button>
+          ))}
+        </div>
       )}
       <div className="pdp-body">
         <div className="row wrap" style={{ gap: 8 }}>
@@ -410,6 +430,18 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
           <button className="btn block" onClick={() => add(p, 1, opt)}><Icon n="bag" size={19} />Savatga qo'shish · {money(price)}</button>
         )}
       </div>
+      {zoom && (
+        <div className="lightbox" onClick={() => setZoom(false)} onTouchStart={(e) => setX0(e.touches[0].clientX)} onTouchEnd={swipe}>
+          <img src={p.images[i]} alt={p.name} />
+          {p.labels?.[i] && <div className="pdp-label big">{p.labels[i]}</div>}
+          <button className="lb-x" aria-label="Yopish"><Icon n="x" size={22} sw={2.6} /></button>
+          {p.images.length > 1 && <>
+            <button className="pdp-nav l" disabled={i === 0} onClick={(e) => { e.stopPropagation(); go(-1); }}><Icon n="left" size={24} sw={2.6} /></button>
+            <button className="pdp-nav r" disabled={i === p.images.length - 1} onClick={(e) => { e.stopPropagation(); go(1); }}><Icon n="right" size={24} sw={2.6} /></button>
+            <div className="pdp-count">{i + 1} / {p.images.length}</div>
+          </>}
+        </div>
+      )}
     </div>
   );
 }

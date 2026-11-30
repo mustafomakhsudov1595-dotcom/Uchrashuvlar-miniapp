@@ -99,3 +99,13 @@ a.btn { text-decoration: none; }
   .sheet { max-width: 640px; }
   .tabbar { width: 560px; }
 }
+
+.imgcard { width: 104px; display: flex; flex-direction: column; gap: 5px; }
+.ic-pic { position: relative; width: 104px; height: 104px; border-radius: 18px; overflow: hidden; background: var(--accent-soft); box-shadow: 0 0 0 1px var(--line); }
+.imgcard.main .ic-pic { box-shadow: 0 0 0 2.5px var(--accent); }
+.ic-pic img { width: 100%; height: 100%; object-fit: cover; }
+.ic-main { position: absolute; left: 6px; bottom: 6px; font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; background: var(--accent); color: #fff; padding: 3px 8px; border-radius: 999px; }
+.ic-x { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; background: rgba(0, 0, 0, .62); color: #fff; display: grid; place-items: center; }
+.ic-sel { width: 100%; min-height: 34px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); font-size: 12px; font-weight: 700; padding: 0 6px; color: var(--brand); }
+.ic-ord { display: flex; gap: 5px; } .ic-ord button { flex: 1; height: 30px; border-radius: 10px; background: var(--bg); color: var(--brand); display: grid; place-items: center; } .ic-ord button:disabled { opacity: .3; }
+.thumbs { gap: 12px; } .thumb.add { width: 104px; height: 104px; }
