@@ -43,6 +43,7 @@ export class Bookings extends DurableObject {
     this.ready = state.blockConcurrencyWhile(async () => {
       this.db = (await state.storage.get('db')) || { seq: 0, bookings: [] };
       this.regAdmins = (await state.storage.get('admins')) || [];
+      this.pend = (await state.storage.get('pend')) || {};
     });
   }
   save() { return this.ctx.storage.put('db', this.db); }
@@ -198,6 +199,15 @@ export class Bookings extends DurableObject {
     const origin = url.origin;
     if (u.message) {
       const m = u.message, id = m.from.id, text = m.text || '';
+      // Admin "bekor qilish" bosgan bo'lsa, keyingi oddiy xabar — sabab
+      if (this.pend[id] && text && !text.startsWith('/')) {
+        const bid = this.pend[id]; delete this.pend[id]; await this.ctx.storage.put('pend', this.pend);
+        const note = text.trim() === '-' ? '' : text.trim().slice(0, 300);
+        const r = await this.setStatus(bid, 'cancelled', note);
+        await this.tg('sendMessage', { chat_id: id, text: r && !r.error ? `❌ Bron #${bid} bekor qilindi.${note ? '\nSabab: ' + note : ''}\nMijozga xabar yuborildi.` : 'Bronni topib bo‘lmadi.' });
+        return new Response('ok');
+      }
+      if (this.pend[id] && text.startsWith('/')) { delete this.pend[id]; await this.ctx.storage.put('pend', this.pend); }
       if (text.startsWith('/id')) await this.tg('sendMessage', { chat_id: id, text: `Sizning Telegram ID: ${id}` });
       else if (text.startsWith('/admin')) {
         await this.tg('sendMessage', { chat_id: id, text: this.isAdmin(id) ? 'Admin panel:' : 'Admin panelga kirish (parol bir marta so‘raladi):', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: origin + '/admin' } }]] } });
@@ -211,7 +221,15 @@ export class Bookings extends DurableObject {
       if (!this.isAdmin(q.from.id)) await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: 'Ruxsat yo‘q', show_alert: true });
       else {
         const [act, idStr] = q.data.split(':');
-        const r = await this.setStatus(Number(idStr), act === 'c' ? 'confirmed' : 'cancelled');
+        if (act === 'x') {
+          const bk = this.db.bookings.find((x) => x.id === Number(idStr));
+          if (!bk || bk.status === 'cancelled') return (await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: 'Allaqachon bekor qilingan', show_alert: true }), new Response('ok'));
+          this.pend[q.from.id] = bk.id; await this.ctx.storage.put('pend', this.pend);
+          await this.tg('answerCallbackQuery', { callback_query_id: q.id });
+          await this.tg('sendMessage', { chat_id: q.from.id, text: `❌ Bron #${bk.id} ni bekor qilish.\n\n✍️ Bekor qilish sababini yozing (mijozga yuboriladi).\nSababsiz bekor qilish uchun “-” yuboring.\nBekor qilmaslik uchun istalgan buyruqni (masalan /start) yuboring.`, reply_markup: { force_reply: true, input_field_placeholder: 'Sabab...' } });
+          return new Response('ok');
+        }
+        const r = await this.setStatus(Number(idStr), 'confirmed');
         if (!r || r.error) await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: r?.error || 'Topilmadi', show_alert: true });
         else {
           await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: STATUS[r.status] });

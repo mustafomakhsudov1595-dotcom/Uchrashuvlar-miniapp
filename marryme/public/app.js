@@ -23,6 +23,27 @@ function toast(msg) {
 const haptic = (k = 'light') => tg?.HapticFeedback?.impactOccurred(k);
 const priceTxt = (i) => (i.negotiable ? 'kelishiladi' : (i.from ? 'dan ' : '') + money(i.amount));
 
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+let chosen = '', calY = 0, calM = 0;
+function renderCal() {
+  const first = new Date(calY, calM, 1), days = new Date(calY, calM + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7, today = ymd(new Date());
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span></span>';
+  for (let d = 1; d <= days; d++) {
+    const k = `${calY}-${pad(calM + 1)}-${pad(d)}`;
+    const cls = k < today ? 'past' : busy.includes(k) ? 'busy' : k === chosen ? 'sel' : '';
+    const dis = cls === 'past' || cls === 'busy';
+    cells += `<button type="button" class="cd ${cls}" ${dis ? 'disabled' : `data-act="day" data-id="${k}"`}>${d}${cls === 'busy' ? '<small>band</small>' : ''}</button>`;
+  }
+  const nowM = new Date(); const atMin = calY === nowM.getFullYear() && calM === nowM.getMonth();
+  $('#cal').innerHTML = `<div class="cal-h"><button type="button" class="cn" data-act="cprev" ${atMin ? 'disabled' : ''}>‹</button><b>${MONTHS[calM]} ${calY}</b><button type="button" class="cn" data-act="cnext">›</button></div>
+  <div class="cal-w">${['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map((x) => `<span>${x}</span>`).join('')}</div><div class="cal-g">${cells}</div>
+  <p class="cal-l"><span class="dot s"></span>Tanlangan <span class="dot b"></span>Band (tasdiqlangan)</p>`;
+}
+
 let sel = {}, tab = 'build', group = GROUPS[0].id, busy = [], shownTotal = 0;
 
 const groupCount = (g) => g.keys.filter((k) => {
@@ -95,16 +116,17 @@ function openCart() {
 }
 function openForm() {
   const p = computePrice(sel);
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date(); calY = now.getFullYear(); calM = now.getMonth(); chosen = '';
   const u = tg?.initDataUnsafe?.user;
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('mm_contact') || '{}'); } catch {}
   $('#sheet').hidden = false;
   $('#sheet').innerHTML = `<div class="panel"><div class="grab"></div><h2>Bronni rasmiylashtirish</h2>${receipt(p)}
-  <div class="row2"><div><label>Sana *</label><input id="f-date" type="date" min="${today}" /></div><div><label>Vaqt</label><input id="f-time" type="time" /></div></div>
-  <div class="row2"><div><label>Ismingiz *</label><input id="f-name" value="${esc(saved.name || u?.first_name || '')}" /></div><div><label>Mehmonlar soni</label><input id="f-guests" type="number" min="0" inputmode="numeric" /></div></div>
-  <label>Telefon *</label><input id="f-phone" type="tel" placeholder="+998 90 123 45 67" value="${esc(saved.phone || '')}" />
+  <label>Sana * <span id="chosen-t" style="color:var(--acc2)"></span></label><div id="cal" class="cal"></div>
+  <div class="row2"><div><label>Vaqt</label><input id="f-time" type="time" /></div><div><label>Mehmonlar soni</label><input id="f-guests" type="number" min="0" inputmode="numeric" /></div></div>
+  <div class="row2"><div><label>Ismingiz *</label><input id="f-name" value="${esc(saved.name || u?.first_name || '')}" /></div><div><label>Telefon *</label><input id="f-phone" type="tel" placeholder="+998 90 123 45 67" value="${esc(saved.phone || '')}" /></div></div>
   <label>Izoh (ixtiyoriy)</label><textarea id="f-comment" rows="2" placeholder="Istaklaringiz..."></textarea>
   <div class="row2" style="margin-top:16px"><button class="btn ghost" data-act="close">Orqaga</button><button class="btn" data-act="submit">Yuborish</button></div></div>`;
+  renderCal();
 }
 function confetti() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -117,7 +139,7 @@ function confetti() {
 }
 async function submit(btn) {
   const v = (id) => $(id).value.trim();
-  const data = { selection: sel, date: v('#f-date'), time: v('#f-time'), name: v('#f-name'), phone: v('#f-phone'), guests: v('#f-guests'), comment: v('#f-comment') };
+  const data = { selection: sel, date: chosen, time: v('#f-time'), name: v('#f-name'), phone: v('#f-phone'), guests: v('#f-guests'), comment: v('#f-comment') };
   if (!data.date) return toast('Sanani tanlang');
   if (busy.includes(data.date)) return toast('Bu sana band, boshqasini tanlang');
   if (data.name.length < 2) return toast('Ismingizni kiriting');
@@ -179,6 +201,8 @@ document.addEventListener('click', async (e) => {
   } else if (act === 'cart') openCart();
   else if (act === 'clear') { sel = {}; $('#sheet').hidden = true; renderBuild(); }
   else if (act === 'book') { try { busy = await api('/api/busy'); } catch {} openForm(); }
+  else if (act === 'day') { chosen = id; renderCal(); $('#chosen-t').textContent = '— ' + id.split('-').reverse().join('.'); }
+  else if (act === 'cprev' || act === 'cnext') { calM += act === 'cnext' ? 1 : -1; if (calM > 11) { calM = 0; calY++; } if (calM < 0) { calM = 11; calY--; } renderCal(); }
   else if (act === 'close') $('#sheet').hidden = true;
   else if (act === 'mybook') { $('#sheet').hidden = true; setTab('my'); }
   else if (act === 'submit') submit(el);
