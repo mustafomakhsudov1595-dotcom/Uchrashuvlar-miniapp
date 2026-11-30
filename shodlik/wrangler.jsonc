@@ -1,0 +1,6 @@
+{
+  "name": "shodlik-market",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-01-01",
+  "assets": { "directory": "./dist", "run_worker_first": ["/webhook"] }
+}
