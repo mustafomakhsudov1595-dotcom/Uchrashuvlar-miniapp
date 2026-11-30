@@ -3,7 +3,7 @@
 "Jarvis" deb chaqirasiz → buyruq aytasiz (o'zbekcha) → Claude tushunadi → ilovalarni o'zi ochib, bosib, yozib bajaradi → ovoz bilan javob beradi.
 
 ## O'rnatish
-1. GitHub > **Actions > Build Jarvis APK** tugagach, **Releases > jarvis-latest** dan `jarvis.apk` ni telefonga yuklab oling va o'rnating.
+1. GitHub > **Actions > Build Jarvis APK** tugagach, **Releases > jarvis-voice-latest** dan `jarvis.apk` ni telefonga yuklab oling va o'rnating.
 2. Kalitlar:
    - Claude API kaliti: console.anthropic.com
    - Picovoice AccessKey (bepul): console.picovoice.ai (wake word "Jarvis" uchun)

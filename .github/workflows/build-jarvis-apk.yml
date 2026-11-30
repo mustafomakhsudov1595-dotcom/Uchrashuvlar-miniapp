@@ -34,7 +34,7 @@ jobs:
       - name: Publish to release (phone-friendly download)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: jarvis-latest
-          name: Jarvis APK (latest)
+          tag_name: jarvis-voice-latest
+          name: Jarvis Voice APK (latest build)
           prerelease: true
           files: jarvis-android/jarvis.apk
