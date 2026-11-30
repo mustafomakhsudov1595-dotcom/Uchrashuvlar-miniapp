@@ -3,6 +3,7 @@ import { CATEGORIES, VISIBLE } from './menu.js';
 import { API_URL, CURRENCY, DELIVERY_FEE, MANAGER_USERNAME, MAP_URL, MIN_DELIVERY, NAME, PHONE, PHONE_VIEW, TAGLINE } from './config.js';
 import { fmt, useCart } from './lib/cart.js';
 import { callPhone, haptic, initTelegram, notify, openLink, tg } from './lib/tg.js';
+import { InfoPage, OrdersPage, Empty, PageHead, TabBar } from './pages.jsx';
 import { Detail, Dish, Hero, MODES, ModeSwitch, Qty, Sheet, Signature, Splash, Tabs, imgs, money, src, useReveal } from './ui.jsx';
 
 const WHEN = [
@@ -51,7 +52,7 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user }) {
     const order = {
       mode, name: name.trim(), phone: phone.trim(), address: address.trim(), location: loc,
       when: clock || when, guests: mode === 'dinein' ? guests : undefined, pay, comment: comment.trim(),
-      items: lines.map((l) => ({ name: l.it.name, qty: l.q, price: l.it.price })),
+      items: lines.map((l) => ({ id: l.it.id, name: l.it.name, qty: l.q, price: l.it.price })),
       sub, fee, total,
     };
     try {
@@ -151,10 +152,14 @@ function orderText(o, id) {
   return lines.join('\n');
 }
 
-function CartView({ lines, sub, change, mode, setMode, onNext, onClose }) {
+function CartView({ lines, sub, change, mode, setMode, onNext, onMenu }) {
+  if (!lines.length) return (
+    <div className="page"><PageHead small="Savat" title="Savat" em="bo‘sh" />
+      <Empty icon="🛒" title="Savatingiz bo‘sh" text="Menyudan mazali taomlarni tanlang." cta="Menyuga o‘tish" onCta={onMenu} /></div>
+  );
   return (
-    <div className="cartview">
-      <div className="sheet-head"><h2>Savat</h2></div>
+    <div className="page">
+      <PageHead small="Savat" title="Sizning" em="tanlovingiz" />
       <ModeSwitch mode={mode} setMode={setMode} compact />
       <div className="lines">
         {lines.map(({ it, q }) => (
@@ -166,8 +171,7 @@ function CartView({ lines, sub, change, mode, setMode, onNext, onClose }) {
         ))}
       </div>
       <div className="sum"><div className="total"><span>Jami</span><b>{money(sub)}</b></div></div>
-      <button className="cta wide" onClick={onNext}>Davom etish</button>
-      <button className="ghost wide" onClick={onClose}>Menyuga qaytish</button>
+      <button className="cta wide" onClick={onNext}>Buyurtmani rasmiylashtirish</button>
     </div>
   );
 }
@@ -181,7 +185,7 @@ function Done({ res, onClose }) {
       <p className="muted">№ {res.id} · {m.icon} {m.name}</p>
       <p>Tez orada operatorimiz <b>{res.order.phone}</b> raqamiga bog‘lanib tasdiqlaydi.</p>
       <button className="ghost wide" onClick={() => callPhone(PHONE)}>📞 Restoranga qo‘ng‘iroq</button>
-      <button className="cta wide" onClick={onClose}>Menyuga qaytish</button>
+      <button className="cta wide" onClick={onClose}>Buyurtmalarimni ko‘rish</button>
     </div>
   );
 }
@@ -195,6 +199,9 @@ export default function App() {
     try { const m = localStorage.getItem('lenzor-mode'); return ok(m) ? m : 'delivery'; } catch { return 'delivery'; }
   });
   const setMode = (m) => { setModeState(m); try { localStorage.setItem('lenzor-mode', m); } catch {} };
+  const [tab, setTabState] = useState('menu');
+  const [orders, setOrders] = useState(() => { try { return JSON.parse(localStorage.getItem('lenzor-orders') || '[]'); } catch { return []; } });
+  const setTab = (t) => { setTabState(t); window.scrollTo({ top: 0 }); };
   const [detail, setDetail] = useState(null);
   const [step, setStep] = useState(null); // null | cart | form | done
   const [result, setResult] = useState(null);
@@ -217,7 +224,7 @@ export default function App() {
   const cats = CATEGORIES.filter((c) => VISIBLE.some((i) => i.cat === c.id));
   const hits = VISIBLE.filter((i) => i.hit && imgs(i)[0]);
   const slides = useMemo(() => ['sazan.jpg', 'chuponcha.jpg', 'kofte.jpg', 'qovurma-manti.jpg'], []);
-  useReveal(cats.length);
+  useReveal(cats.length + tab);
 
   useEffect(() => {
     const onScroll = () => {
@@ -238,7 +245,6 @@ export default function App() {
   const closeAll = useCallback(() => { setDetail(null); setStep(null); }, []);
   const goBack = useCallback(() => {
     if (detail) setDetail(null);
-    else if (step === 'form') setStep('cart');
     else closeAll();
   }, [detail, step, closeAll]);
   const open = !!(detail || step);
@@ -250,12 +256,16 @@ export default function App() {
     return () => b.offClick(goBack);
   }, [open, goBack]);
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
-  useEffect(() => { if (step === 'cart' && !count) setStep(null); }, [count, step]);
 
   let n = 0;
+  const reorder = (o) => {
+    o.order.items.forEach((i) => { if (i.id && VISIBLE.some((v) => v.id === i.id)) rawChange(i.id, i.qty); });
+    setTab('cart');
+  };
   return (
     <div className="app">
       <Splash />
+      {tab === 'menu' && (<>
       <Hero slides={slides} onScrollDown={() => menuRef.current?.scrollIntoView({ behavior: 'smooth' })} />
 
       <section className="order-mode rv" ref={menuRef}>
@@ -283,7 +293,7 @@ export default function App() {
           </section>
         ))}
         <footer className="foot rv">
-          <svg viewBox="0 0 64 64" width="38" height="38"><path d="M8 34c8-12 20-18 34-14 4 1 8 4 10 8l8-8v28l-8-8c-2 4-6 7-10 8-14 4-26-2-34-14z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /><circle cx="42" cy="30" r="2" fill="currentColor" /></svg>
+          <img src="./logo.svg" alt="" width="56" height="56" />
           <b>{NAME}</b>
           <span>{TAGLINE}</span>
           <div className="foot-actions">
@@ -293,25 +303,34 @@ export default function App() {
           <small>Yoqimli ishtaha!</small>
         </footer>
       </main>
+      </>)}
 
-      {toast && !open && <div className="toast" key={toast.k}>✓ {toast.t} — savatga qo‘shildi</div>}
-      {count > 0 && !open && (
-        <button className="cartbar" onClick={() => setStep('cart')}>
+      {tab === 'cart' && <CartView lines={lines} sub={sub} change={change} mode={mode} setMode={setMode} onNext={() => setStep('form')} onMenu={() => setTab('menu')} />}
+      {tab === 'orders' && <OrdersPage orders={orders} onReorder={reorder} onMenu={() => setTab('menu')} />}
+      {tab === 'info' && <InfoPage onMenu={() => setTab('menu')} />}
+
+      {toast && !open && tab === 'menu' && <div className="toast" key={toast.k}>✓ {toast.t} — savatga qo‘shildi</div>}
+      {count > 0 && !open && tab === 'menu' && (
+        <button className="cartbar" onClick={() => setTab('cart')}>
           <span className="cb-count" key={count}>{count}</span>
           <span className="cb-label">Savatni ko‘rish</span>
           <b>{money(sub)}</b>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M9 6l6 6-6 6" /></svg>
         </button>
       )}
+      {!open && <TabBar tab={tab} setTab={setTab} count={count} />}
 
       {detail && <Detail it={detail} q={cart[detail.id]} change={change} onClose={() => setDetail(null)} />}
       {step && (
         <Sheet onClose={closeAll} tall>
           <div key={step} className="step">
-          {step === 'cart' && <CartView lines={lines} sub={sub} change={change} mode={mode} setMode={setMode} onNext={() => setStep('form')} onClose={closeAll} />}
           {step === 'form' && <Checkout lines={lines} sub={sub} mode={mode} setMode={setMode} user={tg?.initDataUnsafe?.user}
-            onBack={() => setStep('cart')} onDone={(r) => { setResult(r); clear(); setStep('done'); }} />}
-          {step === 'done' && result && <Done res={result} onClose={closeAll} />}
+            onBack={closeAll} onDone={(r) => {
+              const rec = { id: r.id, ts: Date.now(), order: r.order };
+              setOrders((o) => { const n2 = [rec, ...o].slice(0, 30); try { localStorage.setItem('lenzor-orders', JSON.stringify(n2)); } catch {} return n2; });
+              setResult(r); clear(); setStep('done');
+            }} />}
+          {step === 'done' && result && <Done res={result} onClose={() => { closeAll(); setTab('orders'); }} />}
           </div>
         </Sheet>
       )}
