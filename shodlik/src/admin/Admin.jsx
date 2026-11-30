@@ -98,7 +98,7 @@ function Orders() {
                 <a href={'tel:' + o.phone}>📞 {o.phone}</a>
                 {o.type === 'delivery' && <div className="addr">📍 {o.address || 'Manzil yo\'q'}{o.geo && <a href={`https://maps.google.com/?q=${o.geo.lat},${o.geo.lon}`} target="_blank" rel="noreferrer"> · 🗺 Xarita</a>}</div>}
                 {o.note && <div className="addr">💬 {o.note}</div>}</div>
-              <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}</ul>
+              <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}{o.discount > 0 && <li className="dsc"><span>🎟 {o.promo} (−{o.pct}%)</span><b>−{fmt(o.discount)}</b></li>}</ul>
               <div className="ofoot"><b>{fmt(o.total)}</b></div>
               {NEXT[o.status].length > 0 && <div className="acts">{NEXT[o.status].map(([s, l]) => <button key={s} disabled={busy === o.id} className={'abtn' + (s === 'cancelled' ? ' dng' : '')} onClick={() => set(o.id, s)}>{l}</button>)}</div>}
             </div>))}
@@ -301,6 +301,82 @@ function Products() {
   );
 }
 
+/* ---------- Promokodlar ---------- */
+const randCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join('');
+const dateStr = (ts) => (ts ? new Date(ts + 5 * 3600000).toISOString().slice(0, 10) : '');
+const dateTs = (s) => (s ? new Date(s + 'T23:59:59+05:00').getTime() : 0);
+const PCTS = [5, 10, 15, 20, 25, 30, 50];
+
+function PromoEditor({ p, onClose, onSaved }) {
+  const isNew = !p;
+  const [f, setF] = useState(() => ({ code: p?.code || '', pct: p?.pct || 10, scope: p?.cats?.length ? 'cats' : 'all', cats: p?.cats || [], max: p?.max || '', exp: dateStr(p?.exp), once: p ? p.once !== false : true, active: p ? p.active !== false : true }));
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const togCat = (id) => { haptic(); setF((x) => ({ ...x, cats: x.cats.includes(id) ? x.cats.filter((c) => c !== id) : [...x.cats, id] })); };
+  const code = f.code.trim().toUpperCase().replace(/\s+/g, '');
+  const ok = code.length >= 3 && f.pct >= 1 && f.pct <= 100 && (f.scope === 'all' || f.cats.length) && !busy;
+  const save = async () => {
+    setBusy(true); setErr('');
+    const r = await api('promo', { code, pct: Number(f.pct), cats: f.scope === 'cats' ? f.cats : [], max: Number(f.max) || 0, exp: dateTs(f.exp), once: f.once, active: f.active, new: isNew });
+    if (r.ok) { notify(); onSaved(); } else { setErr(r.error === 'exists' ? 'Bunday promokod allaqachon bor' : r.error === 'code' ? 'Nom 3–20 belgi: harf, raqam, - yoki _' : r.error === 'pct' ? 'Foiz 1 dan 100 gacha' : "Saqlanmadi, qayta urinib ko'ring"); notify('error'); }
+    setBusy(false);
+  };
+  const del = () => { const go = async () => { const r = await api('promodel', { code: p.code }); if (r.ok) { notify('warning'); onSaved(); } }; const t = `«${p.code}» o'chirilsinmi?`; tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go(); };
+  const share = () => { const u = `https://t.me/share/url?url=${encodeURIComponent('https://t.me/Shodlikmarket_bot')}&text=${encodeURIComponent(`🎟 Promokod: ${p.code}\nShodlik marketda ${p.pct}% chegirma!`)}`; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); };
+  return (
+    <Sheet onClose={onClose}>
+      <h2 className="etitle">{isNew ? 'Yangi promokod' : 'Promokod'}</h2>
+      <div className="promoprev"><code>{code || 'KOD'}</code><b>−{f.pct || 0}%</b><small>Masalan: 100 000 so'm → {fmt(Math.round(100000 * (1 - (Number(f.pct) || 0) / 100)))}</small></div>
+      <div className="panel list form">
+        <label>Kod nomi<input value={f.code} onChange={(e) => set('code', e.target.value.toUpperCase())} placeholder="Masalan: YOZ2026" readOnly={!isNew} autoCapitalize="characters" autoComplete="off" /></label>
+        {isNew && <button className="rndbtn" onClick={() => { set('code', randCode()); haptic(); }}>🎲 Tasodifiy kod</button>}
+      </div>
+      <h3 className="sub">Chegirma foizi</h3>
+      <div className="panel list form"><label>Foiz (%)<input type="number" inputMode="numeric" min="1" max="100" value={f.pct} onChange={(e) => set('pct', e.target.value)} /></label></div>
+      <div className="pctchips">{PCTS.map((x) => <button key={x} className={Number(f.pct) === x ? 'on' : ''} onClick={() => { set('pct', x); haptic(); }}>{x}%</button>)}</div>
+      <h3 className="sub">Qaysi mahsulotlarga?</h3>
+      <Seg value={f.scope} onChange={(v) => set('scope', v)} options={[['all', 'Hamma mahsulot'], ['cats', 'Tanlangan kategoriya']]} />
+      {f.scope === 'cats' && <div className="catpick">{CATS.map((c) => <button key={c.id} className={f.cats.includes(c.id) ? 'on' : ''} onClick={() => togCat(c.id)}><span>{c.icon}</span>{c.name}</button>)}</div>}
+      <h3 className="sub">Shartlar</h3>
+      <div className="panel list form">
+        <label>Necha marta ishlatilsin<input type="number" inputMode="numeric" value={f.max} onChange={(e) => set('max', e.target.value)} placeholder="Bo'sh = cheksiz" /></label>
+        <label>Amal qilish muddati<input type="date" value={f.exp} onChange={(e) => set('exp', e.target.value)} /></label>
+        <label>Har kim faqat bir marta<Switch on={f.once} onChange={(v) => set('once', v)} /></label>
+        <label>Faol<Switch on={f.active} onChange={(v) => set('active', v)} /></label>
+      </div>
+      {err && <div className="err">{err}</div>}
+      <button className="cta" disabled={!ok} onClick={save}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      {!isNew && <button className="cta ghost" onClick={share}>📤 Ulashish</button>}
+      {!isNew && <button className="link dngt" onClick={del}>Promokodni o'chirish</button>}
+    </Sheet>
+  );
+}
+
+function Promos() {
+  const [list, setList] = useState(null); const [edit, setEdit] = useState(undefined); const [, setV] = useState(0);
+  const load = useCallback(async () => { const [r, c] = await Promise.all([api('promos'), api('cats')]); if (c.ok) setCats(c.cats); if (r.ok) setList(r.promos); setV((v) => v + 1); }, []);
+  useEffect(() => { load(); }, [load]);
+  const toggle = async (p, on) => { setList((l) => l.map((x) => (x.code === p.code ? { ...x, active: on } : x))); const r = await api('promo', { code: p.code, pct: p.pct, cats: p.cats, max: p.max, exp: p.exp, once: p.once, active: on }); if (!r.ok) load(); };
+  const status = (p) => (!p.active ? ['O‘chirilgan', 'off'] : p.exp && Date.now() > p.exp ? ['Muddati tugagan', 'off'] : p.max && p.used >= p.max ? ['Limit tugadi', 'off'] : ['Faol', 'on']);
+  return (
+    <div className="page">
+      <div className="large inpage"><h1>Promokod</h1>{list && <span className="cnt">{list.length} ta</span>}</div>
+      {list === null ? [0, 1].map((k) => <div key={k} className="panel order-card skel"><i /><i /></div>)
+        : list.length === 0 ? <div className="empty"><div className="bounce">🎟</div><b>Promokod yo'q</b><span>＋ tugmasi bilan yarating: istalgan nom va foiz. Mijoz savatda kodni yozsa, chegirma avtomatik hisoblanadi.</span></div>
+          : list.map((p) => { const [st, cls] = status(p); return (
+            <div className={'panel promo-card ' + cls} key={p.code} onClick={() => setEdit(p)}>
+              <div className="pc-top"><code>{p.code}</code><b className="pct">−{p.pct}%</b></div>
+              <div className="pc-meta"><span className={'st2 ' + cls}>{st}</span>
+                <span>{p.cats?.length ? p.cats.map((id) => catOf(id)?.icon).filter(Boolean).join(' ') + ' tanlangan' : 'Hamma mahsulot'}</span></div>
+              <div className="pc-foot"><span>Ishlatilgan: <b>{p.used}{p.max ? ' / ' + p.max : ''}</b>{p.exp ? ` · ${dateStr(p.exp)} gacha` : ''}{p.once ? ' · 1 kishiga 1 marta' : ''}</span>
+                <span onClick={(e) => e.stopPropagation()}><Switch on={p.active} onChange={(v) => toggle(p, v)} /></span></div>
+            </div>); })}
+      <button className="fab" onClick={() => { setEdit(null); haptic(); }}>＋<span>Promokod</span></button>
+      {edit !== undefined && <PromoEditor p={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} />}
+    </div>
+  );
+}
+
 /* ---------- Statistika ---------- */
 function Stats() {
   const [s, setS] = useState(null);
@@ -362,13 +438,13 @@ export default function Admin() {
   if (state === 'load') return <div className="center-screen"><div className="spinner" /></div>;
   if (state === 'notg') return <div className="center-screen"><div className="lock">🤖</div><h2>Telegram ichida oching</h2><p className="muted">Admin panel faqat Telegram bot orqali ishlaydi: @Shodlikmarket_bot</p></div>;
   if (state === 'login') return <Login onDone={() => setState('ok')} />;
-  const TABS = [['orders', '📦', 'Buyurtma'], ['products', '🏷', 'Mahsulot'], ['stats', '📊', 'Statistika'], ['settings', '⚙️', 'Sozlama']];
+  const TABS = [['orders', '📦', 'Buyurtma'], ['products', '🏷', 'Mahsulot'], ['promo', '🎟', 'Promokod'], ['stats', '📊', 'Statistika'], ['settings', '⚙️', 'Sozlama']];
   return (
     <div className="app admin">
       <main key={tab} className="view">
-        {tab === 'orders' && <Orders />}{tab === 'products' && <Products />}{tab === 'stats' && <Stats />}{tab === 'settings' && <Settings />}
+        {tab === 'orders' && <Orders />}{tab === 'products' && <Products />}{tab === 'promo' && <Promos />}{tab === 'stats' && <Stats />}{tab === 'settings' && <Settings />}
       </main>
-      <nav className="nav"><div className="navin" style={{ '--i': TABS.findIndex((t) => t[0] === tab) }}><span className="navpill" />
+      <nav className="nav"><div className="navin" style={{ '--i': TABS.findIndex((t) => t[0] === tab), '--n': TABS.length }}><span className="navpill" />
         {TABS.map(([id, ic, l]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); haptic(); }}><span className="emo">{ic}</span><small>{l}</small></button>)}
       </div></nav>
     </div>

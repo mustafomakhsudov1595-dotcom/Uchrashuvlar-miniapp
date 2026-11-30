@@ -17,6 +17,7 @@ const STATUS = {
   new: ['🆕', 'Yangi', 1], accepted: ['✅', 'Qabul qilindi', 2], delivering: ['🚚', "Yo'lda / tayyor", 3],
   done: ['🎉', 'Yakunlandi', 4], cancelled: ['❌', 'Bekor qilindi', 0],
 };
+const PROMO_ERR = { notfound: 'Bunday promokod topilmadi', inactive: 'Promokod faol emas', expired: 'Promokod muddati tugagan', limit: 'Promokod limiti tugagan', used: 'Siz bu promokoddan allaqachon foydalangansiz', noitems: 'Bu promokod savatdagi mahsulotlarga tegishli emas' };
 const WHEN = { asap: 'Imkon qadar tez', evening: 'Bugun kechqurun', tomorrow: 'Ertaga' };
 const CATS = [...CATEGORIES]; // admin yangi kategoriya qo'shsa shu yerga tushadi
 const catOf = (id) => CATS.find((c) => c.id === id);
@@ -349,6 +350,20 @@ function CartPage({ items, total, change, clear, goHome, onOrdered }) {
   const u = tg?.initDataUnsafe?.user;
   const [f, setF] = usePersist('shodlik-form', { name: '', phone: '', address: '', note: '', type: 'delivery', pay: 'cash', when: 'asap' });
   useEffect(() => { if (!f.name && u) setF((x) => ({ ...x, name: [u.first_name, u.last_name].filter(Boolean).join(' ') })); }, []); // eslint-disable-line
+  const [promo, setPromo] = useState(''); const [applied, setApplied] = useState(null); const [pErr, setPErr] = useState(''); const [pBusy, setPBusy] = useState(false);
+  const sig = items.map((i) => i.id + ':' + i.q).join();
+  const checkPromo = async (code, silent) => {
+    if (!tg?.initData) { setPErr('Promokod faqat Telegram ichida ishlaydi'); return; }
+    if (!silent) { setPBusy(true); setPErr(''); }
+    try {
+      const r = await fetch('/api/promo', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': tg.initData }, body: JSON.stringify({ code, items: items.map((i) => ({ id: i.id, q: i.q })) }) });
+      const j = await r.json();
+      if (j.ok) { setApplied(j); if (!silent) { notify(); setPromo(''); } } else { setApplied(null); setPErr(PROMO_ERR[j.reason] || 'Promokod yaroqsiz'); if (!silent) notify('error'); }
+    } catch { if (!silent) setPErr('Internet xatosi'); }
+    if (!silent) setPBusy(false);
+  };
+  useEffect(() => { if (applied) checkPromo(applied.code, true); }, [sig]); // eslint-disable-line
+  const discount = applied?.discount || 0; const final = Math.max(0, total - discount);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [manual, setManual] = useState(''); const [geo, setGeo] = useState(null); const [geoBusy, setGeoBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ok = items.length && f.name.trim() && f.phone.replace(/\D/g, '').length >= 9 && (f.type === 'pickup' || f.address.trim() || geo);
@@ -364,7 +379,8 @@ function CartPage({ items, total, change, clear, goHome, onOrdered }) {
     setBusy(true); setErr(''); haptic('medium');
     try {
       if (!tg?.initData) throw new Error('no-tg');
-      const r = await fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': tg.initData }, body: JSON.stringify({ ...f, geo, items: items.map((i) => ({ id: i.id, q: i.q })) }) });
+      const r = await fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json', 'x-init-data': tg.initData }, body: JSON.stringify({ ...f, geo, promo: applied?.code, items: items.map((i) => ({ id: i.id, q: i.q })) }) });
+      if (r.status === 400) { const j = await r.json().catch(() => ({})); if (j.error === 'promo') { setApplied(null); setPErr(PROMO_ERR[j.reason] || 'Promokod yaroqsiz'); setErr('Promokod endi yaroqsiz — jami narx yangilandi. Qayta tasdiqlang.'); notify('error'); setBusy(false); return; } }
       if (!r.ok) throw new Error('fail');
       const { order } = await r.json(); notify(); clear(); onOrdered(order);
     } catch (e) {
@@ -413,8 +429,17 @@ function CartPage({ items, total, change, clear, goHome, onOrdered }) {
         <label>Izoh<input value={f.note} onChange={set('note')} placeholder="Ixtiyoriy" /></label>
       </div>
       {f.type === 'delivery' && <button className={'geo' + (geo ? ' ok' : '')} onClick={getGeo} disabled={geoBusy}><Icon n="pin" />{geo ? 'Joylashuv biriktirildi ✓' : geoBusy ? 'Aniqlanmoqda…' : 'Joylashuvimni yuborish'}</button>}
+      <h3 className="sub">Promokod</h3>
+      {applied ? (
+        <div className="promoapplied"><span className="pi">🎟</span><div><b>{applied.code} · −{applied.pct}%</b><small>{applied.scope ? 'Faqat: ' + applied.scope.map((id) => catOf(id)?.name).filter(Boolean).join(', ') : 'Barcha mahsulotlarga'} · −{fmt(applied.discount)}</small></div><button onClick={() => { setApplied(null); haptic(); }} aria-label="Olib tashlash">✕</button></div>
+      ) : (
+        <div className="promobox"><input value={promo} onChange={(e) => { setPromo(e.target.value); setPErr(''); }} onKeyDown={(e) => e.key === 'Enter' && promo.trim() && checkPromo(promo)} placeholder="Promokodni kiriting" autoCapitalize="characters" autoComplete="off" /><button disabled={!promo.trim() || pBusy} onClick={() => checkPromo(promo)}>{pBusy ? '…' : "Qo'llash"}</button></div>
+      )}
+      {pErr && <div className="perr">{pErr}</div>}
       {err && <div className="err">{err}</div>}
-      <div className="sumbar"><span>Jami to'lov</span><b><Money v={total} /></b></div>
+      {discount > 0 && <div className="sumline"><span>Mahsulotlar</span><span>{fmt(total)}</span></div>}
+      {discount > 0 && <div className="sumline disc"><span>🎟 Chegirma ({applied.code})</span><span>−{fmt(discount)}</span></div>}
+      <div className="sumbar"><span>Jami to'lov</span><b><Money v={final} /></b></div>
       <button className="cta" disabled={!ok || busy} onClick={submit}>{busy ? 'Yuborilmoqda…' : '✅ Buyurtma berish'}</button>
       <p className="muted small">Buyurtmadan so'ng operator siz bilan bog'lanadi. Yetkazib berish narxi manzilga qarab aytiladi.</p>
     </div>
@@ -442,7 +467,7 @@ function Orders({ fresh, reorder, goHome }) {
             <div className="ohead"><b>#{o.id}</b><span className={'st ' + o.status}>{em} {label}</span></div>
             <div className="odate">{new Date(o.ts).toLocaleString('uz-UZ', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · {o.type === 'pickup' ? '🏪 Olib ketish' : '🚚 Yetkazib berish'}</div>
             {o.status !== 'cancelled' && <div className="steps">{[1, 2, 3, 4].map((s) => <i key={s} className={s <= step ? 'on' : ''} />)}</div>}
-            <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}</ul>
+            <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}{o.discount > 0 && <li className="dsc"><span>🎟 {o.promo} (−{o.pct}%)</span><b>−{fmt(o.discount)}</b></li>}</ul>
             <div className="ofoot"><b>{fmt(o.total)}</b><span className="oact">{o.status === 'new' && <button className="gbtn small danger" onClick={() => cancel(o.id)}>Bekor</button>}<button className="gbtn small" onClick={() => reorder(o)}>🔁 Qayta</button></span></div>
           </div>
         );
