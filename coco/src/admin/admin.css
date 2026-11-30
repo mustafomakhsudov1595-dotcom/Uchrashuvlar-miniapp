@@ -85,3 +85,17 @@ a.btn { text-decoration: none; }
 .staffrow { align-items: center; } select.input.mini { min-height: 40px; padding: 6px 30px 6px 12px; width: auto; border-radius: 14px; font-size: 13px; }
 
 .thumb.add { flex-direction: column; gap: 4px; align-content: center; } .thumb.add small { font-size: 10.5px; font-weight: 700; }
+
+.dz { padding: 6px; margin: -6px -6px 12px; border-radius: 22px; border: 2px dashed transparent; transition: all .2s; }
+.dz.over { border-color: var(--accent); background: var(--accent-soft); }
+.dzhint { text-align: center; margin: -4px 0 12px; }
+.thumb.add { flex-direction: column; }
+/* Kompyuter / noutbuk */
+@media (min-width: 900px) {
+  .page { max-width: 1120px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .page > * { grid-column: 1 / -1; }
+  .page > .order, .page > .prow, .page > .crow { grid-column: auto; margin-bottom: 0; }
+  .hero { margin-left: 0; margin-right: 0; border-radius: 0 0 40px 40px; }
+  .sheet { max-width: 640px; }
+  .tabbar { width: 560px; }
+}

@@ -384,6 +384,17 @@ async function onCallback(env, q, sql) {
 const cat = (r) => ({ id: r.id, name: r.name, sort: r.sort });
 const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
 const ord = (r) => ({ ...JSON.parse(r.data), id: r.id, userId: r.user_id, status: r.status, createdAt: r.created_at });
+// Brauzer (kompyuter/noutbuk) uchun admin sessiyasi: parol bilan kiriladi, 30 kunlik imzolangan token beriladi
+const webKey = (env) => new TextEncoder().encode(`${env.BOT_TOKEN}:web:${env.ADMIN_PASSWORD || ''}`);
+async function signWebToken(env, exp) { return `${exp}.${hex(await hmac(webKey(env), 'admin:' + exp))}`; }
+async function verifyWebToken(env, tok) {
+  const [exp, sig] = String(tok || '').split('.');
+  if (!exp || !sig || !(Number(exp) > Date.now()) || !env.ADMIN_PASSWORD) return false;
+  const calc = hex(await hmac(webKey(env), 'admin:' + exp));
+  if (calc.length !== sig.length) return false;
+  let d = 0; for (let i = 0; i < calc.length; i++) d |= calc.charCodeAt(i) ^ sig.charCodeAt(i);
+  return d === 0;
+}
 const RL = new Map(); // yuklashlarni cheklash (xotirada)
 const DEFAULTS = { open: true, banner: '', deliveryFee: 0, minLeadHours: 3, hours: '09:00 – 21:00', dailyLimit: 0, autoConfirm: false };
 const getSettings = (sql) => {
@@ -431,12 +442,24 @@ async function api(req, env, ctx, url, sql) {
     return json({ shop: SHOP, settings: getSettings(sql), categories: c.map(cat), products: pr.map(prod) });
   }
 
+  if (p === '/api/admin/web-login' && m === 'POST') {
+    const ip = req.headers.get('cf-connecting-ip') || 'x', k = 'w:' + ip, now = Date.now();
+    const fails = (RL.get(k) || []).filter((t) => now - t < 15 * 60000);
+    if (fails.length >= 5) return json({ error: "Juda ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring" }, 429);
+    if (!(await passwordOk(env, (await body()).password))) { fails.push(now); RL.set(k, fails); return json({ error: "Parol noto'g'ri" }, 401); }
+    RL.delete(k);
+    const exp = now + 30 * 86400e3;
+    return json({ token: await signWebToken(env, exp), exp });
+  }
+
   let u = await verifyInitData(env, req.headers.get('x-init-data'));
+  const webTok = req.headers.get('x-admin-token');
+  if (!u && webTok && (await verifyWebToken(env, webTok))) u = { id: -1, first_name: 'Admin', web: true };
   // Sayt (Telegram'siz) rejimi: faqat buyurtma va promokod tekshiruvi ruxsat etiladi
   const guestOk = (p === '/api/orders' && m === 'POST') || (p === '/api/receipt' && m === 'POST') || (p === '/api/promo' && m === 'POST');
   if (!u && guestOk) u = { id: 0, guest: true };
   if (!u) return json({ error: 'Telegram orqali oching' }, 401);
-  const isAdmin = isAdminId(env, sql, u.id);
+  const isAdmin = !!u.web || isAdminId(env, sql, u.id);
 
   if (p === '/api/me') return json({ id: u.id, isAdmin });
 

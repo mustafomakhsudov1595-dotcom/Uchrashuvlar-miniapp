@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
-import { api, money } from '../shared/api.js';
-import { confirmDialog, notify, haptic } from '../shared/tg.js';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { api, money, setWebToken } from '../shared/api.js';
+import { confirmDialog, notify, haptic, initData } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
 import { shrink } from '../shared/img.js';
 
@@ -17,7 +17,7 @@ export default function App() {
 
   const [login, setLogin] = useState(false);
   const load = useCallback(
-    () => api('/admin/data').then((x) => { setLogin(false); setD(x); }).catch((e) => (/admin/i.test(e.message) ? setLogin(true) : setErr(e.message))),
+    () => api('/admin/data').then((x) => { setLogin(false); setD(x); }).catch((e) => (e.status === 401 || e.status === 403 ? setLogin(true) : setErr(e.message))),
     [],
   );
   useEffect(() => { load(); }, [load]);
@@ -268,8 +268,17 @@ function ProductForm({ p, d, close, done }) {
   const setOpt = (k, patch) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === k ? { ...o, ...patch } : o)) }));
 
   const [prog, setProg] = useState('');
-  async function upload(e) {
-    const files = [...e.target.files]; e.target.value = '';
+  const uploadRef = useRef(null);
+  useEffect(() => {
+    const onPaste = (e) => { const fs = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); uploadRef.current?.(fs); } };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, []);
+  const [drag, setDrag] = useState(false);
+  const touch = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+  async function upload(e) { const files = [...e.target.files]; e.target.value = ''; return uploadFiles(files); }
+  async function uploadFiles(files) {
+    files = files.filter((x) => x && (x.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(x.name || '')));
     if (!files.length) return;
     setBusy(true); setErr('');
     const urls = []; let lastErr = '';
@@ -291,6 +300,7 @@ function ProductForm({ p, d, close, done }) {
     if (lastErr) setErr(urls.length ? `Ba'zi rasmlar yuklanmadi: ${lastErr}` : lastErr);
     setProg(''); setBusy(false);
   }
+  uploadRef.current = uploadFiles;
   async function save() {
     if (!f.name.trim()) return setErr('Nom kiriting');
     if (!f.images.length) return setErr('Kamida bitta rasm qo\'ying');
@@ -319,17 +329,20 @@ function ProductForm({ p, d, close, done }) {
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="grab" /><div className="pad">
         <h2 className="title">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
-        <div className="thumbs">
+        <div className={'thumbs dz' + (drag ? ' over' : '')}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); uploadFiles([...e.dataTransfer.files]); }}>
           {f.images.map((u, i) => (
             <div key={u} className={'thumb' + (i === 0 ? ' main' : '')} onClick={() => i && setF({ ...f, images: [u, ...f.images.filter((x) => x !== u)] })}><img src={u} alt="" /><button onClick={(e) => { e.stopPropagation(); setF({ ...f, images: f.images.filter((_, k) => k !== i) }); }}><Icon n="x" size={12} sw={3} /></button></div>
           ))}
           {f.images.length < 6 && (
             <>
-              <label className="thumb add" title="Galereyadan"><Icon n="image" size={24} /><small>Galereya</small><input type="file" accept="image/*,.heic,.heif" multiple hidden onChange={upload} /></label>
-              <label className="thumb add" title="Kameradan"><Icon n="camera" size={24} /><small>Kamera</small><input type="file" accept="image/*" capture="environment" hidden onChange={upload} /></label>
+              <label className="thumb add" title="Fayl tanlash"><Icon n="image" size={24} /><small>{touch ? 'Galereya' : 'Fayl tanlash'}</small><input type="file" accept="image/*,.heic,.heif" multiple hidden onChange={upload} /></label>
+              {touch && <label className="thumb add" title="Kameradan"><Icon n="camera" size={24} /><small>Kamera</small><input type="file" accept="image/*" capture="environment" hidden onChange={upload} /></label>}
             </>
           )}
         </div>
+        {!touch && f.images.length < 6 && <p className="muted small dzhint">Rasmni shu yerga <b>sudrab tashlang</b> yoki <b>Ctrl+V</b> bilan qo'ying</p>}
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
         <label className="field"><span>{(f.options || []).length ? 'Asosiy narx (variant bo\'lsa shart emas)' : "Narxi (so'm)"}</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
         <div className="field">
@@ -395,14 +408,18 @@ function Login({ onOk }) {
   async function go(e) {
     e.preventDefault();
     setBusy(true); setErr('');
-    try { await api('/admin/login', { method: 'POST', body: { password: pw } }); notify(); onOk(); }
+    try {
+      if (initData) await api('/admin/login', { method: 'POST', body: { password: pw } });
+      else { const r = await api('/admin/web-login', { method: 'POST', body: { password: pw } }); setWebToken(r.token); } // brauzer: token saqlanadi
+      notify(); onOk();
+    }
     catch (er) { setErr(er.message); notify('error'); setBusy(false); }
   }
   return (
     <form className="login" onSubmit={go}>
       <img src="/img/logo.jpg" alt="COCO" />
       <h2 className="serif">Admin panel</h2>
-      <p className="muted">Parolni bir marta kiriting — keyingi safar so'ralmaydi.</p>
+      <p className="muted">Parolni bir marta kiriting — {initData ? "keyingi safar so'ralmaydi." : "bu qurilmada 30 kun eslab qolinadi."}</p>
       <input className="input" type="password" autoFocus placeholder="Parol" value={pw} onChange={(e) => setPw(e.target.value)} />
       {err && <p className="err">{err}</p>}
       <button className="btn block" disabled={busy || !pw}>{busy ? 'Tekshirilmoqda…' : 'Kirish'}</button>
@@ -458,6 +475,7 @@ function Settings({ say }) {
         <button className="btn block" disabled={busy} onClick={save}>Saqlash</button>
       </div>
 
+      {!initData && <button className="btn block danger" style={{ marginBottom: 14 }} onClick={() => { setWebToken(''); location.reload(); }}>Chiqish</button>}
       <Staff say={say} />
       <Promos say={say} />
 
