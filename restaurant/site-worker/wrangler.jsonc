@@ -1,0 +1,6 @@
+{
+  "name": "sazan-menu",
+  "main": "index.js",
+  "compatibility_date": "2025-01-01",
+  "rules": [{ "type": "Data", "globs": ["../dist/**"], "fallthrough": true }]
+}

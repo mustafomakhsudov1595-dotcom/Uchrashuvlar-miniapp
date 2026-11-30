@@ -1,4 +1,4 @@
-# Lenzor — restoran menyusi va buyurtma boti (Telegram Mini App)
+# Sazan cafe — restoran menyusi va buyurtma boti (Telegram Mini App)
 
 Mijoz botni ochadi → menyuni ko‘radi (kategoriyalar bo‘yicha) → savatga qo‘shadi → 3 usuldan birini tanlaydi:
 

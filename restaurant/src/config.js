@@ -1,5 +1,5 @@
 // ====== SOZLAMALAR ======
-export const NAME = 'Lenzor';
+export const NAME = 'Sazan cafe';
 export const TAGLINE = 'Milliy va sevimli taomlar';
 export const PHONE = '+998917792021';
 export const PHONE_VIEW = '+998 91 779 20 21';
@@ -13,5 +13,5 @@ export const MIN_DELIVERY = 0;
 // Buyurtmalar yuboriladigan server (restaurant/worker papkasidagi Cloudflare Worker manzili).
 // Masalan: 'https://lenzor-bot.sizning-nom.workers.dev'
 // Bo'sh qoldirilsa — buyurtma matni menejerga Telegram orqali yuboriladi (MANAGER_USERNAME).
-export const API_URL = '';
+export const API_URL = 'https://sazan-bot.uchrashuvlar-mini-app.workers.dev';
 export const MANAGER_USERNAME = ''; // @ belgisiz

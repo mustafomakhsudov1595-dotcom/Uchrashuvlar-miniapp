@@ -1,15 +1,15 @@
-name = "lenzor-bot"
+name = "sazan-bot"
 main = "index.js"
 compatibility_date = "2025-01-01"
 
 [vars]
-RESTAURANT_NAME = "Lenzor"
+RESTAURANT_NAME = "Sazan cafe"
 # GitHub Pages dagi mini-ilova manzili (oxirida / bilan):
-WEBAPP_URL = "https://mustafomakhsudov1595-dotcom.github.io/Uchrashuvlar-miniapp/restaurant/"
+WEBAPP_URL = "https://sazan-menu.uchrashuvlar-mini-app.workers.dev/"
 MAP_URL = "https://maps.app.goo.gl/9LPsxcNkH96CdxUWA"
 # Buyurtmalar tushadigan chat/guruh ID (botga /id yozib bilib oling):
 ADMIN_CHAT_ID = ""
-ALLOWED_ORIGIN = "https://mustafomakhsudov1595-dotcom.github.io"
+ALLOWED_ORIGIN = "https://sazan-menu.uchrashuvlar-mini-app.workers.dev"
 
 # MAXFIY qiymatlar kodga yozilmaydi, quyidagi buyruqlar bilan beriladi:
 #   npx wrangler secret put BOT_TOKEN
