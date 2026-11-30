@@ -328,11 +328,18 @@ function Stats() {
 
 /* ---------- Sozlamalar ---------- */
 function Settings() {
-  const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [admins, setAdmins] = useState(null); const [meId, setMeId] = useState(0);
+  const loadAdmins = useCallback(async () => { const r = await api('admins'); if (r.ok) { setAdmins(r.admins); setMeId(r.me); } }, []);
+  useEffect(() => { loadAdmins(); }, [loadAdmins]);
+  const rmAdmin = (x) => { const go = async () => { const r = await api('adminremove', { id: x.id }); if (r.ok) { notify('warning'); loadAdmins(); } }; const t = `${x.name || 'Admin'} adminlikdan olinsinmi?`; tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go(); };
   const gen = async () => { setBusy(true); const r = await api('invite', {}); if (r.ok) { setCode(r.code); notify(); } setBusy(false); };
   return (
     <div className="page">
       <div className="large inpage"><h1>Sozlamalar</h1></div>
+      <h3 className="sub">Adminlar</h3>
+      <div className="panel list">{admins === null ? <p className="muted small">Yuklanmoqda…</p> : admins.map((x) => (
+        <div className="arow" key={x.id}><div className="ameta" style={{ flex: 1 }}><div className="aname">{x.name || 'Admin'}{x.id === meId && <em>siz</em>}</div><div className="asub">{x.username ? '@' + x.username + ' · ' : ''}ID {x.id}</div></div>
+          {x.id !== meId && <button className="abtn dng" style={{ flex: 'none', minWidth: 0 }} onClick={() => rmAdmin(x)}>O'chirish</button>}</div>))}</div>
       <h3 className="sub">Yangi admin qo'shish</h3>
       <div className="panel pad">
         <p className="muted">Hodim qo'shish uchun bir martalik kod yarating. Kod 24 soat ishlaydi va bir marta ishlatiladi. Hodim botga <b>/admin KOD</b> deb yozadi (yoki shu ilovada kod kiritadi).</p>

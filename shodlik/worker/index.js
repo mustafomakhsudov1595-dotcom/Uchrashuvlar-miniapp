@@ -94,14 +94,16 @@ async function setStatus(env, id, st) {
 
 // Admin kiritish: asosiy parol BIR MARTA ishlaydi (keyin kuyadi); keyingi adminlar — bir martalik taklif kodi bilan.
 // Admin bo'lgach Telegram ID eslab qolinadi — parol boshqa so'ralmaydi.
-async function registerAdmin(env, uid, code, origin) {
+async function registerAdmin(env, uid, code, origin, who = {}) {
   const tries = Number((await env.KV.get('try:' + uid)) || 0);
   if (tries >= 5) return { ok: false, reason: 'locked' };
   code = String(code || '').trim(); let good = false;
-  if (code && env.ADMIN_PIN && code === env.ADMIN_PIN && !(await env.KV.get('pin_used'))) { good = true; await env.KV.put('pin_used', String(uid)); }
+  if (code && env.ADMIN_PIN && code === env.ADMIN_PIN) good = true; // asosiy parol: har bir akkaunt BIR MARTA kiritadi, keyin eslab qolinadi
   else if (code && /^[A-Z0-9]{8}$/i.test(code)) { const inv = await env.KV.get('inv:' + code.toUpperCase()); if (inv) { good = true; await env.KV.delete('inv:' + code.toUpperCase()); } }
   if (!good) { await env.KV.put('try:' + uid, String(tries + 1), { expirationTtl: 3600 }); return { ok: false, reason: 'bad' }; }
+  await env.KV.delete('try:' + uid);
   const a = await getAdmins(env); if (!a.includes(uid)) a.push(uid); await env.KV.put('admins', JSON.stringify(a));
+  const info = JSON.parse((await env.KV.get('adminfo')) || '{}'); info[uid] = { name: str(who.name, 40), username: str(who.username, 40), ts: Date.now() }; await env.KV.put('adminfo', JSON.stringify(info));
   await tg(env, 'setMyCommands', { scope: { type: 'chat', chat_id: uid }, commands: [
     { command: 'yangi', description: 'Yangi buyurtmalar' }, { command: 'stat', description: 'Bugungi statistika' }, { command: 'mahsulotlar', description: 'Mahsulot ID va narxlari' },
     { command: 'admin_yordam', description: 'Admin buyruqlari' }, { command: 'start', description: 'Boshlash' }, { command: 'narxlar', description: 'Narxlar ro‘yxati' }] });
@@ -172,10 +174,10 @@ async function api(env, req, url) {
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 async function adminApi(env, req, url, user) {
   const path = url.pathname.replace('/api/admin/', ''); const isAdmin = (await getAdmins(env)).includes(user.id);
-  if (path === 'me') return json({ admin: isAdmin, name: user.first_name || '' });
+  if (path === 'me') return json({ admin: isAdmin, name: user.first_name || '', id: user.id });
   if (path === 'login' && req.method === 'POST') {
     if (isAdmin) return json({ ok: true });
-    const r = await registerAdmin(env, user.id, (await req.json()).pin, url.origin); return json(r, r.ok ? 200 : r.reason === 'locked' ? 429 : 403);
+    const r = await registerAdmin(env, user.id, (await req.json()).pin, url.origin, { name: user.first_name, username: user.username }); return json(r, r.ok ? 200 : r.reason === 'locked' ? 429 : 403);
   }
   if (!isAdmin) return json({ error: 'forbidden' }, 403);
   const body = req.method === 'POST' ? await req.json() : {};
@@ -228,6 +230,14 @@ async function adminApi(env, req, url, user) {
     const o = ovr[pid]; if (o && body.hidden !== undefined) { if (body.hidden) o.hidden = true; else delete o.hidden; await env.KV.put('ovr', JSON.stringify(ovr)); }
     await env.KV.put('custom', JSON.stringify(cust ? custom.map((c) => (c.id === pid ? prod : c)) : [...custom, prod]));
     return json({ ok: true, product: prod });
+  }
+  if (path === 'admins') { const info = JSON.parse((await env.KV.get('adminfo')) || '{}'); return json({ me: user.id, admins: (await getAdmins(env)).map((id) => ({ id, ...(info[id] || {}) })) }); }
+  if (path === 'adminremove' && req.method === 'POST') {
+    const id = Number(body.id); const list = await getAdmins(env);
+    if (id === user.id) return json({ error: 'self' }, 400); if (!list.includes(id)) return json({ error: 'not found' }, 404);
+    await env.KV.put('admins', JSON.stringify(list.filter((x) => x !== id)));
+    await tg(env, 'deleteMyCommands', { scope: { type: 'chat', chat_id: id } }); await tg(env, 'setChatMenuButton', { chat_id: id, menu_button: { type: 'default' } });
+    await tg(env, 'sendMessage', { chat_id: id, text: 'ℹ️ Sizning admin huquqingiz olib tashlandi.' }); return json({ ok: true });
   }
   if (path === 'cats') return json({ cats: await getCats(env) });
   if (path === 'cat' && req.method === 'POST') { // yangi kategoriya yoki mavjudini tahrirlash
@@ -343,7 +353,7 @@ async function handle(env, msg, origin) {
 
   if (text === '/admin' || text.startsWith('/admin ')) {
     if ((await getAdmins(env)).includes(chat)) return tg(env, 'sendMessage', { chat_id: chat, text: '✅ Siz allaqachon adminsiz — parol kerak emas.', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: origin + '/admin/' } }]] } });
-    const r = await registerAdmin(env, chat, raw.split(/\s+/)[1], origin);
+    const r = await registerAdmin(env, chat, raw.split(/\s+/)[1], origin, { name: msg.from?.first_name, username: msg.from?.username });
     if (r.ok) return;
     return tg(env, 'sendMessage', { chat_id: chat, text: r.reason === 'locked' ? '⛔ Juda ko‘p urinish. 1 soatdan keyin qayta urinib ko‘ring.' : '⛔ Noto‘g‘ri yoki ishlatilgan kod.' });
   }
