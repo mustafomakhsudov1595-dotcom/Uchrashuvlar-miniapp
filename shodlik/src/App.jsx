@@ -20,12 +20,24 @@ const STATUS = {
 const WHEN = { asap: 'Imkon qadar tez', evening: 'Bugun kechqurun', tomorrow: 'Ertaga' };
 const catOf = (id) => CATEGORIES.find((c) => c.id === id);
 
-/* ---- jonli katalog (bot orqali narx o'zgartirilsa shu yerga tushadi) ---- */
-const CATALOG = [...PRODUCTS];
+/* ---- jonli katalog (admin o'zgartirsa shu yerga tushadi) ---- */
+const CATALOG = [];
+const statImg = (f) => (f.startsWith('/') ? f : '/img/' + f);
+const mergeProduct = (p, o = {}) => {
+  const x = { ...p };
+  ['name', 'cat', 'size', 'desc'].forEach((k) => { if (o[k]) x[k] = o[k]; });
+  if (o.art) x.art = o.art; if (o.price) x.price = o.price;
+  x.oldPrice = o.oldPrice || undefined; x.hidden = !!o.hidden;
+  const images = Array.isArray(o.images) ? o.images : (p.images || (p.img ? [statImg(p.img)] : []));
+  x.images = images; if (images[0]) x.img = images[0]; else delete x.img;
+  if (!x.img && !x.art) x.art = ['box', '#c9ad6a', '#8a6f3a', String(x.name || '').slice(0, 10), x.size || ''];
+  return x;
+};
 const applyOverrides = (o = {}, custom = []) => {
   CATALOG.length = 0;
-  [...PRODUCTS, ...custom].forEach((p) => { const x = o[p.id] || {}; if (!x.hidden) CATALOG.push({ ...p, ...(x.price ? { price: x.price } : {}), oldPrice: x.oldPrice || undefined }); });
+  [...PRODUCTS, ...custom].forEach((p) => { const x = mergeProduct(p, o[p.id]); if (!x.hidden) CATALOG.push(x); });
 };
+applyOverrides();
 
 const Icon = ({ n }) => {
   const d = {
@@ -90,7 +102,7 @@ function fly(src) {
 const tint = (p) => { const c = catOf(p.cat)?.c || ['#ddd', '#ccc']; return `linear-gradient(160deg,${c[0]}40,${c[1]}26)`; };
 function Visual({ p, eager }) {
   const [ok, setOk] = useState(false);
-  if (p.art) return <ProductArt a={p.art} />;
+  if (!p.img && p.art) return <ProductArt a={p.art} />;
   const svg = p.img?.endsWith('.svg');
   return (
     <>
@@ -118,6 +130,7 @@ function Card({ p, q, fav, onFav, onChange, onOpen, i, h }) {
     <div ref={ref} className={'card' + (h || on ? ' in' : '') + (h ? ' h' : '')} style={{ transitionDelay: h ? '0s' : `${(i % 2) * 70}ms` }}>
       <div className="thumb" style={{ background: tint(p) }} onClick={() => onOpen(p)}>
         <Visual p={p} />
+        {p.images?.length > 1 && <span className="pcnt">📷 {p.images.length}</span>}
         <div className="badges">
           {disc > 0 && <span className="badge red">-{disc}%</span>}
           {p.hit && <span className="badge gold">★ Hit</span>}
@@ -157,6 +170,20 @@ function Sheet({ onClose, children }) {
   );
 }
 
+function Gallery({ p }) {
+  const imgs = p.images?.length > 1 ? p.images : null; const box = useRef(null); const [i, setI] = useState(0);
+  if (!imgs) return <div className="dimg" style={{ background: tint(p) }}><Visual p={p} eager /></div>;
+  return (
+    <div className="gwrap">
+      <div className="gal" ref={box} onScroll={() => { const el = box.current; setI(Math.round(el.scrollLeft / el.clientWidth)); }}>
+        {imgs.map((u) => <div className="gs" key={u} style={{ background: tint(p) }}><Visual p={{ ...p, img: u }} eager /></div>)}
+      </div>
+      <span className="gcount">{i + 1} / {imgs.length}</span>
+      <div className="gdots">{imgs.map((u, k) => <i key={u} className={k === i ? 'on' : ''} />)}</div>
+    </div>
+  );
+}
+
 function Detail({ p, q, fav, onFav, onChange, onClose, onOpen }) {
   const disc = p.oldPrice && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
   const related = CATALOG.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 8);
@@ -166,7 +193,7 @@ function Detail({ p, q, fav, onFav, onChange, onClose, onOpen }) {
   };
   return (
     <Sheet onClose={onClose}>
-      <div className="dimg" style={{ background: tint(p) }}><Visual p={p} eager /></div>
+      <Gallery p={p} />
       <div className="dtags"><span className="chip">{catOf(p.cat)?.icon} {catOf(p.cat)?.name}</span><span className="chip">{p.size}</span>{p.hit && <span className="chip gold">★ Hit</span>}{p.isNew && <span className="chip grn">Yangi</span>}</div>
       <h2>{p.name}</h2>
       <p className="desc">{p.desc}</p>
@@ -212,7 +239,7 @@ function Carousel({ setOpen }) {
           </div>
           <div className="floaties"><span>🥐</span><span>🧃</span><span>🍫</span><span>🛢️</span></div>
         </section>
-        {SLIDES.map((s) => { const p = CATALOG.find((x) => x.id === s.pid); if (!p) return null; return (
+        {SLIDES.map((s) => { const p = CATALOG.find((x) => x.id === s.pid); if (!p || !p.img) return null; return (
           <section key={s.pid} className="slide prod" style={{ background: s.bg }} onClick={() => setOpen(p)}>
             <div className="glow" />
             <div className="stext"><span className="stag">{s.tag}</span><h2>{p.name}</h2><p>{p.size}</p><b className="sprice">{fmt(p.price)}</b><span className="sbtn">Ko'rish ›</span></div>

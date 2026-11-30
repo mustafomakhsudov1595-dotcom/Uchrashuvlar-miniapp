@@ -334,3 +334,12 @@ button:active{transition:transform .12s}
 @media (min-width:1000px){.card.h{flex-basis:200px}.hrow,.sech,.chips{padding-left:24px;padding-right:24px}.sech{margin-left:0;margin-right:0}.catgrid{padding:2px 24px 6px}}
 @media (max-width:359px){.catgrid{grid-template-columns:repeat(4,1fr)}.card.h{flex-basis:136px}}
 .floaties{right:16px;top:16px;bottom:auto}.floaties span{font-size:26px}
+
+/* galereya */
+.gwrap{position:relative;margin-bottom:14px}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:24px;scrollbar-width:none;touch-action:pan-x pan-y}.gal::-webkit-scrollbar{display:none}
+.gs{position:relative;flex:0 0 100%;height:min(320px,44dvh);scroll-snap-align:center;overflow:hidden}
+.gcount{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;backdrop-filter:blur(6px);z-index:3}
+.gdots{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:center;gap:5px;z-index:3}.gdots i{width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.55);transition:.3s var(--ease)}.gdots i.on{width:20px;background:#fff}
+.pcnt{position:absolute;left:10px;bottom:10px;z-index:3;background:rgba(0,0,0,.5);color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;backdrop-filter:blur(6px)}
+.sheet{-webkit-overflow-scrolling:touch}

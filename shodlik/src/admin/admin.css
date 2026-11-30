@@ -48,3 +48,17 @@
 .toprow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:.5px solid var(--line)}.toprow:last-child{border:0}.toprow i{width:26px;height:26px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13px}.toprow span{flex:1}
 .panel.pad{padding:16px}.codebox{margin:12px 0;padding:16px;border-radius:16px;background:var(--fill);text-align:center;font-size:30px;font-weight:800;letter-spacing:.2em;display:flex;flex-direction:column;gap:2px}.codebox small{font-size:11.5px;letter-spacing:0;font-weight:500;color:var(--muted)}
 .nav .emo{font-size:21px;filter:grayscale(1);opacity:.65;transition:.3s var(--ease)}.nav button.on .emo{filter:none;opacity:1;transform:scale(1.15)}
+/* rasmlar tarmog'i */
+.sheetpad{height:calc(40px + var(--sb))}
+.sheet{max-height:92dvh}
+.cnt{color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0;margin-left:4px}
+.igrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.islot{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--fill);box-shadow:var(--shadow)}.islot img{width:100%;height:100%;object-fit:cover}
+.islot.main{box-shadow:0 0 0 2.5px var(--tint)}
+.islot .ix{position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-size:12px;display:grid;place-items:center}
+.islot .ifirst{position:absolute;left:5px;bottom:5px;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.9);color:#e0a000;font-size:15px;display:grid;place-items:center}
+.islot em{position:absolute;left:0;right:0;bottom:0;background:var(--tint);color:#fff;font-style:normal;font-size:11px;font-weight:700;text-align:center;padding:3px}
+.iadd{aspect-ratio:1;border-radius:16px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--tint);font-size:30px;font-weight:300}.iadd small{font-size:11.5px;font-weight:600}.iadd:disabled{opacity:.5}
+.pcnt2{position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px}
+.overlay{z-index:300}
+.form select{direction:ltr;text-align:right;text-align-last:right}

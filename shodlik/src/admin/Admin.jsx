@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CATEGORIES } from '../products.js';
 import ProductArt from '../art.jsx';
 
@@ -26,7 +27,8 @@ const darken = (hex, k = 0.72) => { const n = parseInt(hex.slice(1), 16); const 
 
 const Thumb = ({ p }) => (
   <div className="athumb" style={{ background: tint(p) }}>
-    {p.art ? <ProductArt a={p.art} /> : <img src={imgSrc(p.img)} alt="" />}
+    {p.img ? <img src={imgSrc(p.img)} alt="" /> : p.art ? <ProductArt a={p.art} /> : null}
+    {p.images?.length > 1 && <span className="pcnt2">{p.images.length}</span>}
   </div>
 );
 
@@ -40,12 +42,12 @@ function Seg({ value, options, onChange }) {
   );
 }
 function Sheet({ onClose, children }) {
-  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
-  return (
+  useEffect(() => { const b = document.body; const prev = b.style.overflow; b.style.overflow = 'hidden'; return () => { b.style.overflow = prev; }; }, []);
+  // Portal: oyna pastki menyu ustida turadi va to'liq aylanadi
+  return createPortal(
     <div className="overlay" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}><i className="grip" /><button className="close" onClick={onClose}>✕</button>{children}</div>
-    </div>
-  );
+      <div className="sheet" onClick={(e) => e.stopPropagation()}><i className="grip" /><button className="close" onClick={onClose}>✕</button>{children}<div className="sheetpad" /></div>
+    </div>, document.body);
 }
 const Switch = ({ on, onChange }) => <button className={'switch' + (on ? ' on' : '')} onClick={() => { haptic(); onChange(!on); }} role="switch" aria-checked={on}><i /></button>;
 
@@ -103,57 +105,73 @@ function Orders() {
 }
 
 /* ---------- Mahsulotlar (kategoriyalar bo'yicha) ---------- */
+const MAXIMG = 10;
+const resize = (file) => new Promise((res) => {
+  const im = new Image(); const url = URL.createObjectURL(file);
+  im.onload = () => { const s = Math.min(1, 800 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8)); };
+  im.onerror = () => res(null); im.src = url;
+});
+
 function ProductEditor({ p, onClose, onSaved }) {
   const isNew = !p; const builtin = p && !p.custom;
-  const [f, setF] = useState(() => ({ name: p?.name || '', cat: p?.cat || 'grocery', size: p?.size || '', price: p?.price || '', oldPrice: p?.oldPrice || '', desc: p?.desc || '', hidden: !!p?.hidden,
-    artType: p?.art?.[0] || 'box', color: p?.art?.[1] || '#d9a441', imgData: '', preview: p?.img ? imgSrc(p.img) : '' }));
+  const [f, setF] = useState(() => ({ name: p?.name || '', cat: p?.cat || 'grocery', size: p?.size || '', price: p?.price || '', oldPrice: p?.oldPrice || '', desc: p?.desc || '', hidden: !!p?.hidden, artType: p?.art?.[0] || 'box', color: p?.art?.[1] || '#d9a441' }));
+  const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const file = useRef(null);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const art = [f.artType, f.color, darken(f.color), f.name.slice(0, 10), f.size];
-  const pick = (e) => {
-    const fl = e.target.files?.[0]; if (!fl) return; const im = new Image(); const url = URL.createObjectURL(fl);
-    im.onload = () => { const s = Math.min(1, 640 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', 0.82); set('imgData', d); set('preview', d); URL.revokeObjectURL(url); };
-    im.src = url;
+  const addFiles = async (e) => {
+    const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return; setBusy(true);
+    const out = []; for (const x of fl) { const d = await resize(x); if (d) out.push({ url: d, src: d }); }
+    setImgs((l) => [...l, ...out].slice(0, MAXIMG)); setBusy(false); haptic();
   };
+  const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
+  const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
   const save = async () => {
     setBusy(true); setErr('');
-    const body = builtin ? { id: p.id, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden }
-      : { id: p?.id || 0, name: f.name, cat: f.cat, size: f.size, price: Number(f.price), desc: f.desc, art, imgData: f.imgData };
-    const r = await api('product', body);
-    if (r.ok) { notify(); onSaved(); } else { setErr(r.error === 'invalid' ? 'Nom va narxni to\'ldiring' : 'Saqlanmadi, qayta urinib ko\'ring'); notify('error'); }
+    const r = await api('product', { id: p?.id || 0, name: f.name, cat: f.cat, size: f.size, desc: f.desc, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden, images: imgs.map((i) => i.url), art: imgs.length ? null : art });
+    if (r.ok) { notify(); onSaved(); } else { setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : r.status === 413 ? "Rasmlar juda katta, kamroq rasm tanlang" : "Saqlanmadi, qayta urinib ko'ring"); notify('error'); }
     setBusy(false);
   };
-  const del = async () => { const go = async () => { const r = await api('delete', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } }; tg?.showConfirm ? tg.showConfirm("Mahsulot o'chirilsinmi?", (ok) => ok && go()) : window.confirm("Mahsulot o'chirilsinmi?") && go(); };
+  const ask = (t, go) => (tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go());
+  const del = () => ask("Mahsulot o'chirilsinmi?", async () => { const r = await api('delete', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
+  const reset = () => ask("Barcha o'zgarishlar bekor qilinib, asl holatga qaytarilsinmi?", async () => { const r = await api('reset', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
   return (
     <Sheet onClose={onClose}>
-      <h2 className="etitle">{isNew ? 'Yangi mahsulot' : p.name}</h2>
+      <h2 className="etitle">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
       {builtin && <p className="muted small left">{p.confirmed ? '✓ Narx tasdiqlangan' : '⚠️ Taxminiy narx — tekshirib to‘g‘rilang'}</p>}
       <div className="panel list form">
-        {!builtin && <label>Nomi<input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Kungaboqar yog'i" /></label>}
-        {!builtin && <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>}
-        {!builtin && <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>}
+        <label>Nomi<input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Kungaboqar yog'i" /></label>
+        <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
+        <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>
         <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} placeholder="0" /></label>
-        {builtin && <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>}
-        {!builtin && <label>Tavsif<input value={f.desc} onChange={(e) => set('desc', e.target.value)} placeholder="Qisqa ta'rif" /></label>}
-        {builtin && <label>Ilovada ko'rinsin<Switch on={!f.hidden} onChange={(v) => set('hidden', !v)} /></label>}
+        <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>
+        <label>Tavsif<input value={f.desc} onChange={(e) => set('desc', e.target.value)} placeholder="Qisqa ta'rif" /></label>
+        <label>Ilovada ko'rinsin<Switch on={!f.hidden} onChange={(v) => set('hidden', !v)} /></label>
       </div>
-      {!builtin && <>
-        <h3 className="sub">Rasm</h3>
-        <div className="picker">
-          <div className="pprev" style={{ background: tint({ cat: f.cat }) }}>{f.preview ? <img src={f.preview} alt="" /> : <ProductArt a={art} />}</div>
-          <div className="pctl">
-            <input ref={file} type="file" accept="image/*" hidden onChange={pick} />
-            <button className="abtn" onClick={() => file.current.click()}>📷 Rasm yuklash</button>
-            {f.preview && <button className="abtn dng" onClick={() => { set('preview', ''); set('imgData', ''); }}>Rasmni olib tashlash</button>}
-            {!f.preview && <>
-              <select value={f.artType} onChange={(e) => set('artType', e.target.value)}>{ART_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-              <label className="colr">Rang <input type="color" value={f.color} onChange={(e) => set('color', e.target.value)} /></label></>}
-          </div>
-        </div>
-      </>}
+
+      <h3 className="sub">Rasmlar <span className="cnt">{imgs.length}/{MAXIMG}</span></h3>
+      <input ref={file} type="file" accept="image/*" multiple hidden onChange={addFiles} />
+      <div className="igrid">
+        {imgs.map((im, i) => (
+          <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
+            <img src={im.src} alt="" />
+            <button className="ix" onClick={() => remove(i)} aria-label="O'chirish">✕</button>
+            {i === 0 ? <em>Asosiy</em> : <button className="ifirst" onClick={() => main(i)} aria-label="Asosiy qilish">★</button>}
+          </div>))}
+        {imgs.length < MAXIMG && <button className="iadd" disabled={busy} onClick={() => file.current.click()}>{busy ? '…' : '＋'}<small>Rasm qo'shish</small></button>}
+      </div>
+      <p className="muted small left">Birinchi rasm — asosiy. ★ bosib boshqasini asosiy qilishingiz mumkin. Telefon galereyasidan bir nechta rasm tanlang.</p>
+      {imgs.length === 0 && <div className="picker">
+        <div className="pprev" style={{ background: tint({ cat: f.cat }) }}><ProductArt a={art} /></div>
+        <div className="pctl"><small className="muted">Rasm yo'q — chizilgan qadoq ko'rinadi:</small>
+          <select value={f.artType} onChange={(e) => set('artType', e.target.value)}>{ART_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <label className="colr">Rang <input type="color" value={f.color} onChange={(e) => set('color', e.target.value)} /></label></div>
+      </div>}
+
       {err && <div className="err">{err}</div>}
-      <button className="cta" disabled={busy || !f.price} onClick={save}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      <button className="cta" disabled={busy || !f.price || !f.name.trim()} onClick={save}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
       {p?.custom && <button className="link dngt" onClick={del}>Mahsulotni o'chirish</button>}
+      {builtin && <button className="link dngt" onClick={reset}>Asl holatiga qaytarish</button>}
     </Sheet>
   );
 }
