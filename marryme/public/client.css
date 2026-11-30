@@ -158,3 +158,25 @@ input:focus,textarea:focus{outline:none;border-color:var(--g2);background:rgba(2
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:rgba(30,20,26,.95);border:1px solid var(--g2);backdrop-filter:blur(14px);color:var(--ink);padding:12px 18px;border-radius:16px;z-index:60;max-width:90%;text-align:center;font-weight:600;font-size:14px;box-shadow:0 14px 34px rgba(0,0,0,.6);animation:fadeb .25s}
 @media(max-width:350px){.pk{flex-basis:84%}.tier b{font-size:19px}.dock .t strong{font-size:22px}.dock .go{padding:15px 16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ===== Kirish animatsiyasi (splash) ===== */
+#splash{position:fixed;inset:0;z-index:100;background-color:#0b070a;background-image:radial-gradient(70vmax 70vmax at 50% 42%,#3a1626 0,#150c11 45%,#0b070a 75%);display:grid;place-items:center;overflow:hidden;transition:opacity .6s ease,transform .7s cubic-bezier(.5,0,.2,1),filter .6s}
+#splash.out{opacity:0;transform:scale(1.35);filter:blur(6px);pointer-events:none}
+#splash::before{content:"";position:absolute;width:140vmax;height:140vmax;left:50%;top:42%;margin:-70vmax 0 0 -70vmax;background:conic-gradient(from 0deg,transparent,rgba(226,182,90,.12),transparent 25%,rgba(224,81,123,.1),transparent 55%,rgba(226,182,90,.1),transparent 80%);animation:spin 9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sp-in{position:relative;text-align:center;z-index:2;transform:translateY(-4vh)}
+.sp-ring{font-size:54px;opacity:0;transform:translateY(-40px) scale(.5) rotate(-25deg);animation:ringIn .9s .1s cubic-bezier(.3,1.5,.5,1) forwards,glow 2.4s 1s ease-in-out infinite;filter:drop-shadow(0 0 22px rgba(226,182,90,.7))}
+@keyframes ringIn{to{opacity:1;transform:none}}@keyframes glow{50%{filter:drop-shadow(0 0 34px rgba(248,227,168,1))}}
+.sp-t{margin:6px 0 0;font:700 clamp(46px,15vw,76px)/1.05 var(--serif);display:flex;justify-content:center;letter-spacing:.01em}
+.sp-t span{display:inline-block;opacity:0;transform:translateY(34px) scale(.8);filter:blur(10px);animation:letter .75s cubic-bezier(.2,.9,.3,1) forwards;animation-delay:calc(.45s + var(--i)*.075s);background:linear-gradient(100deg,#b4832c 0%,#f8e3a8 25%,#fff7dc 38%,#e2b65a 55%,#b4832c 100%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+.sp-t .gap{width:.28em;animation:none;opacity:1;transform:none;filter:none}
+@keyframes letter{to{opacity:1;transform:none;filter:blur(0)}}
+.sp-t span:not(.gap){animation:letter .75s cubic-bezier(.2,.9,.3,1) forwards,shine 1.5s 1.5s ease-in-out forwards;animation-delay:calc(.45s + var(--i)*.075s),1.5s}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+.sp-line{height:2px;width:0;margin:12px auto 10px;background:linear-gradient(90deg,transparent,#f8e3a8,transparent);animation:line 1s 1.1s cubic-bezier(.3,.8,.3,1) forwards}@keyframes line{to{width:min(62vw,260px)}}
+.sp-sub{font:700 20px var(--sans);color:#f8e3a8;letter-spacing:.9em;margin-right:-.9em;opacity:0;animation:sub 1s 1.3s ease forwards}@keyframes sub{from{opacity:0;letter-spacing:1.6em}to{opacity:1;letter-spacing:.9em}}
+.sp-tag{margin-top:12px;font:italic 600 14px var(--serif);color:#cdbab4;opacity:0;animation:tag .8s 1.7s ease forwards}@keyframes tag{to{opacity:.9}}
+.sp-fx{position:absolute;left:50%;top:calc(42% - 4vh);width:0;height:0}
+.sp-fx i{position:absolute;width:5px;height:5px;margin:-2px;border-radius:50%;background:#fff3c8;box-shadow:0 0 12px 3px rgba(248,227,168,.8);opacity:0;animation:burst 1.4s ease-out forwards}
+@keyframes burst{0%{opacity:0;transform:translate(0,0) scale(.4)}25%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(1.1)}}
+@media(prefers-reduced-motion:reduce){#splash{display:none}}

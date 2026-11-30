@@ -11,6 +11,22 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <div class="sp-in">
+    <div class="sp-ring">💍</div>
+    <h1 class="sp-t"><span style="--i:0">M</span><span style="--i:1">a</span><span style="--i:2">r</span><span style="--i:3">r</span><span style="--i:4">y</span><span class="gap"></span><span style="--i:6">M</span><span style="--i:7">e</span></h1>
+    <div class="sp-line"></div>
+    <div class="sp-sub">UZB</div>
+    <div class="sp-tag">Unutilmas taklif</div>
+  </div>
+  <div class="sp-fx" id="spfx"></div>
+</div>
+<script>
+(function(){var s=document.getElementById('splash'),f=document.getElementById('spfx');
+for(var i=0;i<16;i++){var e=document.createElement('i'),a=i/16*6.283,d=70+Math.random()*90;e.style.cssText='--x:'+Math.cos(a)*d+'px;--y:'+Math.sin(a)*d+'px;animation-delay:'+(0.5+Math.random()*0.5)+'s';f.appendChild(e)}
+var gone=false;function out(){if(gone)return;gone=true;s.classList.add('out');setTimeout(function(){s.remove()},700)}
+setTimeout(out,2700);s.addEventListener('click',out);})();
+</script>
 <div class="bokeh"></div>
 <section class="hero">
   <div class="hero-img"></div>
