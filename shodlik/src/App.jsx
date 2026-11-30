@@ -18,7 +18,8 @@ const STATUS = {
   done: ['🎉', 'Yakunlandi', 4], cancelled: ['❌', 'Bekor qilindi', 0],
 };
 const WHEN = { asap: 'Imkon qadar tez', evening: 'Bugun kechqurun', tomorrow: 'Ertaga' };
-const catOf = (id) => CATEGORIES.find((c) => c.id === id);
+const CATS = [...CATEGORIES]; // admin yangi kategoriya qo'shsa shu yerga tushadi
+const catOf = (id) => CATS.find((c) => c.id === id);
 
 /* ---- jonli katalog (admin o'zgartirsa shu yerga tushadi) ---- */
 const CATALOG = [];
@@ -33,7 +34,8 @@ const mergeProduct = (p, o = {}) => {
   if (!x.img && !x.art) x.art = ['box', '#c9ad6a', '#8a6f3a', String(x.name || '').slice(0, 10), x.size || ''];
   return x;
 };
-const applyOverrides = (o = {}, custom = []) => {
+const applyOverrides = (o = {}, custom = [], cats) => {
+  CATS.length = 0; (cats && cats.length ? cats : CATEGORIES).forEach((c) => CATS.push(c));
   CATALOG.length = 0;
   [...PRODUCTS, ...custom].forEach((p) => { const x = mergeProduct(p, o[p.id]); if (!x.hidden) CATALOG.push(x); });
 };
@@ -285,7 +287,7 @@ function Home({ cart, change, favs, toggleFav, setOpen, recent }) {
 
       <h3 className="sec" id="cats">Kategoriyalar</h3>
       <div className="catgrid">
-        {CATEGORIES.map((c) => (
+        {CATS.map((c) => (
           <button key={c.id} className={'cat' + (cat === c.id ? ' on' : '')} onClick={() => { setCat(cat === c.id ? 'all' : c.id); haptic(); setTimeout(() => document.getElementById('list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }}>
             <span className="ci" style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span>
             <b>{c.name}</b>
@@ -300,7 +302,7 @@ function Home({ cart, change, favs, toggleFav, setOpen, recent }) {
         <div className="sech"><h3 className="sec nopad">Yaqinda ko'rganlaringiz</h3></div>
         <div className="hrow">{recents.map((p, i) => <Card key={p.id} {...cardProps(p, i, true)} />)}</div></>}
 
-      {!filtering ? CATEGORIES.map((c) => { const items = CATALOG.filter((p) => p.cat === c.id); if (!items.length) return null; return (
+      {!filtering ? CATS.map((c) => { const items = CATALOG.filter((p) => p.cat === c.id); if (!items.length) return null; return (
         <section key={c.id} className="csec">
           <div className="sech"><h3 className="sec nopad"><span className="mi" style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span>{c.name} <small>{items.length}</small></h3><button className="all" onClick={() => { setCat(c.id); window.scrollTo({ top: 0 }); }}>Hammasi ›</button></div>
           <div className="hrow">{items.map((p, i) => <Card key={p.id} {...cardProps(p, i, true)} />)}</div>
@@ -525,7 +527,7 @@ export default function App() {
   const first = useRef(true);
   const TITLES = { home: "Do'kon", cart: 'Savat', orders: 'Buyurtmalar', info: "Ma'lumot" };
 
-  useEffect(() => { fetch('/api/catalog').then((r) => r.json()).then((o) => { applyOverrides(o.overrides || {}, o.custom || []); setVer((v) => v + 1); }).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/catalog').then((r) => r.json()).then((o) => { applyOverrides(o.overrides || {}, o.custom || [], o.cats); setVer((v) => v + 1); }).catch(() => {}); }, []);
   const setTheme = (t) => {
     setThemeS(t);
     const dark = t === 'auto' ? (tg ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) : t === 'dark';

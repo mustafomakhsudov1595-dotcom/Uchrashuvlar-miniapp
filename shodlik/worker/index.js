@@ -57,6 +57,7 @@ const adminKb = (o) => ({ inline_keyboard: [
 
 const getAdmins = async (env) => JSON.parse((await env.KV.get('admins')) || '[]');
 const getOvr = async (env) => JSON.parse((await env.KV.get('ovr')) || '{}');
+const getCats = async (env) => { const c = JSON.parse((await env.KV.get('cats')) || 'null'); return Array.isArray(c) && c.length ? c : CATEGORIES; };
 const getCustom = async (env) => JSON.parse((await env.KV.get('custom')) || '[]');
 const stat = (f) => (f.startsWith('/') ? f : '/img/' + f);
 function mergeProduct(p, o = {}) {
@@ -138,7 +139,7 @@ async function createOrder(env, user, b) {
 const publicOrder = ({ id, items, total, status, ts, type, pay, address }) => ({ id, items, total, status, ts, type, pay, address });
 
 async function api(env, req, url) {
-  if (url.pathname === '/api/catalog') { const r = json({ overrides: await getOvr(env), custom: await getCustom(env) }); r.headers.set('cache-control', 'public, max-age=20'); return r; }
+  if (url.pathname === '/api/catalog') { const r = json({ overrides: await getOvr(env), custom: await getCustom(env), cats: await getCats(env) }); r.headers.set('cache-control', 'public, max-age=20'); return r; }
   if (url.pathname.startsWith('/api/img/')) {
     const b64 = await env.KV.get('img:' + url.pathname.split('/').pop()); if (!b64) return new Response('', { status: 404 });
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return new Response(bin, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
@@ -197,7 +198,7 @@ async function adminApi(env, req, url, user) {
     return json({ per, by, top: Object.entries(top).sort((x, y) => y[1] - x[1]).slice(0, 5) });
   }
   if (path === 'product' && req.method === 'POST') {
-    const id = Number(body.id); const ovr = await getOvr(env); const custom = await getCustom(env); const cust = custom.find((c) => c.id === id);
+    const cats = await getCats(env); const id = Number(body.id); const ovr = await getOvr(env); const custom = await getCustom(env); const cust = custom.find((c) => c.id === id);
     const builtin = id > 0 && PRODUCTS.some((x) => x.id === id);
     const setStr = (o, k, v, n) => { const s = str(v, n); if (s) o[k] = s; else delete o[k]; };
     const common = (o) => {
@@ -211,14 +212,14 @@ async function adminApi(env, req, url, user) {
         if (body.name !== undefined) setStr(o, 'name', body.name, 80);
         if (body.size !== undefined) setStr(o, 'size', body.size, 30);
         if (body.desc !== undefined) setStr(o, 'desc', body.desc, 300);
-        if (body.cat !== undefined && CATEGORIES.some((c) => c.id === body.cat)) o.cat = body.cat;
+        if (body.cat !== undefined && cats.some((c) => c.id === body.cat)) o.cat = body.cat;
         if (body.art !== undefined) { if (Array.isArray(body.art) && body.art.length) o.art = body.art.slice(0, 5).map((x) => str(x, 30)); else delete o.art; }
         if (body.images !== undefined) o.images = await saveImages(env, id, body.images, o.images);
       }
       await env.KV.put('ovr', JSON.stringify(ovr)); return json({ ok: true });
     }
     let pid = id; if (!pid) pid = Math.max(999, ...custom.map((c) => c.id)) + 1;
-    const cat = CATEGORIES.some((c) => c.id === body.cat) ? body.cat : 'grocery'; const name = str(body.name, 80); const price = Number(body.price) | 0;
+    const cat = cats.some((c) => c.id === body.cat) ? body.cat : cats[0].id; const name = str(body.name, 80); const price = Number(body.price) | 0;
     if (!name || price < 1) return json({ error: 'invalid' }, 400);
     const prevImgs = cust?.images || (cust?.img ? [cust.img] : []);
     const images = body.images !== undefined ? await saveImages(env, pid, body.images, prevImgs) : prevImgs;
@@ -227,6 +228,35 @@ async function adminApi(env, req, url, user) {
     const o = ovr[pid]; if (o && body.hidden !== undefined) { if (body.hidden) o.hidden = true; else delete o.hidden; await env.KV.put('ovr', JSON.stringify(ovr)); }
     await env.KV.put('custom', JSON.stringify(cust ? custom.map((c) => (c.id === pid ? prod : c)) : [...custom, prod]));
     return json({ ok: true, product: prod });
+  }
+  if (path === 'cats') return json({ cats: await getCats(env) });
+  if (path === 'cat' && req.method === 'POST') { // yangi kategoriya yoki mavjudini tahrirlash
+    const cats = [...(await getCats(env))]; const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
+    const name = str(body.name, 30); if (!name) return json({ error: 'invalid' }, 400);
+    const icon = Array.from(String(body.icon || '🛒')).slice(0, 2).join('') || '🛒'; const c = [hex(body.c?.[0], '#f6c453'), hex(body.c?.[1], '#e08a1e')];
+    const i = cats.findIndex((x) => x.id === body.id);
+    if (i >= 0) cats[i] = { ...cats[i], name, icon, c }; else cats.push({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, icon, c, custom: true });
+    await env.KV.put('cats', JSON.stringify(cats)); return json({ ok: true, cats });
+  }
+  if (path === 'catorder' && req.method === 'POST') {
+    const cats = await getCats(env); const by = Object.fromEntries(cats.map((c) => [c.id, c])); const order = (body.order || []).filter((id) => by[id]);
+    const rest = cats.filter((c) => !order.includes(c.id)); const next = [...order.map((id) => by[id]), ...rest];
+    await env.KV.put('cats', JSON.stringify(next)); return json({ ok: true, cats: next });
+  }
+  const moveAll = async (ids, to) => { // mahsulotlarni kategoriyaga ko'chirish
+    const ovr = await getOvr(env); const custom = await getCustom(env); let cc = false;
+    for (const id of ids) { if (PRODUCTS.some((p) => p.id === id)) { (ovr[id] = ovr[id] || {}).cat = to; } else { const c = custom.find((x) => x.id === id); if (c) { c.cat = to; cc = true; } } }
+    await env.KV.put('ovr', JSON.stringify(ovr)); if (cc) await env.KV.put('custom', JSON.stringify(custom));
+  };
+  if (path === 'move' && req.method === 'POST') {
+    const cats = await getCats(env); if (!cats.some((c) => c.id === body.cat)) return json({ error: 'cat' }, 400);
+    await moveAll((body.ids || []).map(Number).filter(Boolean), body.cat); return json({ ok: true });
+  }
+  if (path === 'catdel' && req.method === 'POST') {
+    const cats = await getCats(env); if (cats.length < 2) return json({ error: 'last' }, 400);
+    const inCat = (await getCatalog(env)).filter((p) => p.cat === body.id);
+    if (inCat.length) { if (!cats.some((c) => c.id === body.moveTo && c.id !== body.id)) return json({ error: 'moveTo' }, 400); await moveAll(inCat.map((p) => p.id), body.moveTo); }
+    const next = cats.filter((c) => c.id !== body.id); await env.KV.put('cats', JSON.stringify(next)); return json({ ok: true, cats: next });
   }
   if (path === 'reset' && req.method === 'POST') { // asosiy mahsulotni asl holatiga qaytarish
     const id = Number(body.id); const ovr = await getOvr(env); const o = ovr[id];
@@ -244,7 +274,7 @@ async function adminApi(env, req, url, user) {
 // ---------- Bot ----------
 async function priceParts(env) {
   const cat = (await getCatalog(env)).filter((p) => !p.hidden); const parts = []; let cur = '💰 <b>Narxlar ro‘yxati</b>\n';
-  for (const c of CATEGORIES) {
+  for (const c of await getCats(env)) {
     const items = cat.filter((p) => p.cat === c.id); if (!items.length) continue;
     const block = `\n${c.icon} <b>${c.name}</b>\n` + items.map((p) => `▫️ ${esc(p.name)}${p.size ? ' · ' + esc(p.size) : ''} — <b>${fmt(p.price)}</b>${p.oldPrice ? ' <s>' + fmt(p.oldPrice) + '</s>' : ''}`).join('\n') + '\n';
     if ((cur + block).length > 3700) { parts.push(cur); cur = ''; } cur += block;

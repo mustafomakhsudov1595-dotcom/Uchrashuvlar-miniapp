@@ -7,7 +7,9 @@ const tg = window.Telegram?.WebApp;
 const fmt = (n) => String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m';
 const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
 const notify = (t = 'success') => { try { tg?.HapticFeedback?.notificationOccurred(t); } catch {} };
-const catOf = (id) => CATEGORIES.find((c) => c.id === id);
+let CATS = [...CATEGORIES]; // serverdagi (tahrirlangan) kategoriyalar
+const setCats = (l) => { if (Array.isArray(l) && l.length) CATS = l; };
+const catOf = (id) => CATS.find((c) => c.id === id);
 const tint = (p) => { const c = catOf(p.cat)?.c || ['#ddd', '#ccc']; return `linear-gradient(160deg,${c[0]}40,${c[1]}26)`; };
 const imgSrc = (f) => (f.startsWith('/') ? f : `./../img/${f}`);
 
@@ -114,13 +116,13 @@ const resize = (file) => new Promise((res) => {
 
 // Rasm bo'lmasa kategoriyaga mos qadoq avtomatik tanlanadi (qo'lda tanlash shart emas)
 const DEFART = { oil: ['bottle', '#ffd84d'], drink: ['bottle', '#ff9a3c'], sweet: ['bar', '#7a4a2a'], bread: ['loaf'], grocery: ['bag', '#e2c36b'], dairy: ['carton', '#cfe3ff'], meat: ['meat'], fruit: ['fruit', '#ff7a5a', null, 'apple'], tea: ['tea', '#3b6b3a'], home: ['box', '#3a8fe8'] };
-const defArt = (cat, name, size) => { const [t, c1 = '#c9ad6a', , l] = DEFART[cat] || ['box']; return [t, c1, darken(c1), l || name.slice(0, 10), size || '']; };
+const defArt = (cat, name, size) => { const [t, c1 = catOf(cat)?.c?.[0] || '#c9ad6a', , l] = DEFART[cat] || ['box']; return [t, c1, darken(c1), l || name.slice(0, 10), size || '']; };
 const lastCat = () => { try { return localStorage.getItem('adm-cat') || ''; } catch { return ''; } };
 
 function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const isNew = !p; const builtin = p && !p.custom;
   const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false });
-  const [f, setF] = useState(() => (isNew ? blank(initCat || lastCat() || 'grocery') : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden }));
+  const [f, setF] = useState(() => (isNew ? blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id) : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const file = useRef(null); const nameRef = useRef(null);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -168,7 +170,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     <Sheet onClose={onClose}>
       <h2 className="etitle">Tez qo'shish</h2>
       {flash && <div className="okflash">{flash}</div>}
-      <div className="qcats">{CATEGORIES.map((c) => (
+      <div className="qcats">{CATS.map((c) => (
         <button key={c.id} className={f.cat === c.id ? 'on' : ''} onClick={() => { set('cat', c.id); haptic(); }}>
           <span style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span><small>{c.name}</small></button>))}</div>
       <div className="panel list form">
@@ -190,7 +192,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
       {builtin && <p className="muted small left">{p.confirmed ? '✓ Narx tasdiqlangan' : '⚠️ Taxminiy narx — tekshirib to‘g‘rilang'}</p>}
       <div className="panel list form">
         <label>Nomi<input value={f.name} onChange={(e) => set('name', e.target.value)} /></label>
-        <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
+        <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATS.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
         <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>
         <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} /></label>
         <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>
@@ -208,38 +210,93 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   );
 }
 
+const PALETTE = [['#f6c453', '#e08a1e'], ['#ff9a8b', '#e5484d'], ['#b07a5b', '#6b3f2a'], ['#9be08a', '#3f9b3a'], ['#bcd7f5', '#6a9bd8'], ['#8fd3f4', '#3a8fd1'], ['#c9a7ff', '#7a4fd6'], ['#ffb3d1', '#e0457f'], ['#7de0d0', '#1f9e8c'], ['#c9c9d1', '#6b6b78']];
+const EMOJIS = '🛒 🛢️ 🧃 🍫 🥐 🌾 🥛 🥩 🍎 ☕ 🧴 🍞 🧀 🥚 🍗 🐟 🥕 🍅 🍌 🍇 🍬 🍪 🍦 🥤 🧂 🍚 🍝 🥫 🧼 🧻 🧽 🔋 🥜 🍯 🍋 🥔 🧅 🥒 🍉 🍓 🌶️ 👶 🐾 🧸 🎒 💊 🕯️'.split(' ');
+
+function CategoryEditor({ c, count, onClose, onSaved }) {
+  const isNew = !c;
+  const [f, setF] = useState(() => ({ name: c?.name || '', icon: c?.icon || '🛒', c: c?.c || PALETTE[0] }));
+  const [moveTo, setMoveTo] = useState(() => CATS.find((x) => x.id !== c?.id)?.id || ''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const ask = (t, go) => (tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go());
+  const save = async () => { setBusy(true); setErr(''); const r = await api('cat', { id: c?.id, name: f.name, icon: f.icon, c: f.c }); if (r.ok) { notify(); setCats(r.cats); onSaved(); } else { setErr("Nomini yozing"); notify('error'); } setBusy(false); };
+  const shift = async (d) => { const ids = CATS.map((x) => x.id); const i = ids.indexOf(c.id), k = i + d; if (k < 0 || k >= ids.length) return; [ids[i], ids[k]] = [ids[k], ids[i]]; const r = await api('catorder', { order: ids }); if (r.ok) { haptic(); setCats(r.cats); onSaved(true); } };
+  const del = () => ask(count ? `«${c.name}» o'chirilsin? ${count} ta mahsulot «${catOf(moveTo)?.name}» ga ko'chiriladi.` : `«${c.name}» o'chirilsinmi?`, async () => { const r = await api('catdel', { id: c.id, moveTo }); if (r.ok) { notify('warning'); setCats(r.cats); onSaved(); } else setErr(r.error === 'last' ? "Oxirgi kategoriyani o'chirib bo'lmaydi" : "O'chirilmadi"); });
+  const idx = CATS.findIndex((x) => x.id === c?.id);
+  return (
+    <Sheet onClose={onClose}>
+      <h2 className="etitle">{isNew ? 'Yangi kategoriya' : 'Kategoriyani tahrirlash'}</h2>
+      <div className="catprev"><span className="ci" style={{ background: `linear-gradient(160deg,${f.c[0]},${f.c[1]})` }}>{f.icon}</span><b>{f.name || 'Kategoriya nomi'}</b></div>
+      <div className="panel list form"><label>Nomi<input autoFocus={isNew} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Masalan: Konservalar" /></label></div>
+      <h3 className="sub">Ikonka</h3>
+      <div className="emogrid">{EMOJIS.map((e) => <button key={e} className={f.icon === e ? 'on' : ''} onClick={() => { setF({ ...f, icon: e }); haptic(); }}>{e}</button>)}</div>
+      <div className="panel list form"><label>Boshqa emoji<input value={EMOJIS.includes(f.icon) ? '' : f.icon} onChange={(e) => setF({ ...f, icon: e.target.value || '🛒' })} placeholder="Klaviaturadan emoji" /></label></div>
+      <h3 className="sub">Rang</h3>
+      <div className="swatches">{PALETTE.map((pp) => <button key={pp[0]} className={f.c[0] === pp[0] ? 'on' : ''} style={{ background: `linear-gradient(160deg,${pp[0]},${pp[1]})` }} onClick={() => { setF({ ...f, c: pp }); haptic(); }} />)}</div>
+      {err && <div className="err">{err}</div>}
+      <button className="cta" disabled={busy || !f.name.trim()} onClick={save}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      {!isNew && <>
+        <div className="shiftrow"><button className="abtn" disabled={idx <= 0} onClick={() => shift(-1)}>↑ Yuqoriga</button><button className="abtn" disabled={idx >= CATS.length - 1} onClick={() => shift(1)}>↓ Pastga</button></div>
+        {count > 0 && CATS.length > 1 && <div className="panel list form"><label>O'chirsangiz, mahsulotlar ko'chadi<select value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>{CATS.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{x.icon} {x.name}</option>)}</select></label></div>}
+        <button className="link dngt" onClick={del}>Kategoriyani o'chirish</button></>}
+    </Sheet>
+  );
+}
+
+function MovePicker({ count, from, onClose, onPick }) {
+  return (
+    <Sheet onClose={onClose}>
+      <h2 className="etitle">{count} ta mahsulotni ko'chirish</h2>
+      <p className="muted small left">Qaysi kategoriyaga ko'chiramiz?</p>
+      <div className="panel list">{CATS.filter((c) => c.id !== from).map((c) => (
+        <button key={c.id} className="mvrow" onClick={() => onPick(c.id)}><span className="ci" style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span><b>{c.name}</b><i>›</i></button>))}</div>
+    </Sheet>
+  );
+}
+
 function Products() {
   const [list, setList] = useState(null); const [cat, setCat] = useState(null); const [q, setQ] = useState(''); const [edit, setEdit] = useState(undefined);
-  const load = useCallback(async () => { const r = await api('catalog'); if (r.ok) setList(r.products); }, []);
+  const [, setVer] = useState(0); const [catEdit, setCatEdit] = useState(undefined); const [sel, setSel] = useState(null); const [moving, setMoving] = useState(false);
+  const load = useCallback(async () => { const [r, cr] = await Promise.all([api('catalog'), api('cats')]); if (cr.ok) setCats(cr.cats); if (r.ok) setList(r.products); setVer((v) => v + 1); }, []);
   useEffect(() => { load(); }, [load]);
   const toggle = async (p, show) => { setList((l) => l.map((x) => (x.id === p.id ? { ...x, hidden: !show } : x))); const r = await api('product', { id: p.id, hidden: !show }); if (!r.ok) load(); };
   if (!list) return <div className="page"><div className="large inpage"><h1>Mahsulotlar</h1></div>{[0, 1, 2].map((k) => <div key={k} className="panel order-card skel"><i /><i /></div>)}</div>;
   const total = list.length, hidden = list.filter((p) => p.hidden).length, est = list.filter((p) => !p.custom && !p.confirmed).length;
   const ql = q.trim().toLowerCase();
   const shown = list.filter((p) => (ql ? p.name.toLowerCase().includes(ql) : p.cat === cat));
-  const showList = ql || cat;
+  const showList = ql || cat; const cur = catOf(cat);
+  const toggleSel = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const doMove = async (to) => { const r = await api('move', { ids: [...sel], cat: to }); setMoving(false); if (r.ok) { notify(); setSel(null); load(); } else notify('error'); };
   return (
     <div className="page">
-      <div className="large inpage"><h1>{cat && !ql ? catOf(cat)?.name : 'Mahsulotlar'}</h1>{cat && !ql ? <button className="link sm" onClick={() => setCat(null)}>‹ Kategoriyalar</button> : <button className="gbtn small" onClick={() => setEdit(null)}>＋ Yangi</button>}</div>
+      <div className="large inpage"><h1>{cat && !ql ? cur?.name : 'Mahsulotlar'}</h1>
+        {cat && !ql ? <span className="hbtns">{sel ? <button className="link sm" onClick={() => setSel(null)}>Bekor</button> : <><button className="link sm" onClick={() => setSel(new Set())}>Tanlash</button><button className="link sm" onClick={() => setCat(null)}>‹ Orqaga</button></>}</span>
+          : <span className="hbtns"><button className="gbtn small" onClick={() => setCatEdit(null)}>＋ Kategoriya</button></span>}</div>
       <div className="search"><span>🔍</span><input placeholder="Mahsulot qidirish…" value={q} onChange={(e) => setQ(e.target.value)} />{q && <button onClick={() => setQ('')}>✕</button>}</div>
       {!showList && <>
-        <div className="sumrow"><div><b>{total}</b><span>mahsulot</span></div><div><b>{hidden}</b><span>yashirin</span></div><div className={est ? 'warn' : ''}><b>{est}</b><span>taxminiy narx</span></div></div>
+        <div className="sumrow"><div><b>{total}</b><span>mahsulot</span></div><div><b>{CATS.length}</b><span>kategoriya</span></div><div className={est ? 'warn' : ''}><b>{est}</b><span>taxminiy narx</span></div></div>
         <div className="tiles">
-          {CATEGORIES.map((c) => { const items = list.filter((p) => p.cat === c.id); const h = items.filter((p) => p.hidden).length; return (
-            <button key={c.id} className="tile" onClick={() => { setCat(c.id); haptic(); }}>
+          {CATS.map((c) => { const items = list.filter((p) => p.cat === c.id); const h = items.filter((p) => p.hidden).length; return (
+            <div key={c.id} className="tile" role="button" tabIndex={0} onClick={() => { setCat(c.id); haptic(); }}>
               <span className="ci" style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span>
               <b>{c.name}</b><small>{items.length} ta{h ? ` · ${h} yashirin` : ''}</small>
-            </button>); })}
+              <button className="tedit" onClick={(e) => { e.stopPropagation(); setCatEdit(c); }} aria-label="Kategoriyani tahrirlash">✎</button>
+            </div>); })}
+          <button className="tile addtile" onClick={() => setCatEdit(null)}><span>＋</span><b>Yangi kategoriya</b></button>
         </div></>}
-      {showList && (shown.length === 0 ? <div className="empty"><div>🔎</div><b>Topilmadi</b></div> :
+      {showList && sel && <div className="selbar"><span>{sel.size} ta tanlandi</span><button className="link sm" onClick={() => setSel(new Set(shown.map((p) => p.id)))}>Hammasi</button></div>}
+      {showList && (shown.length === 0 ? <div className="empty"><div>{ql ? '🔎' : '📭'}</div><b>{ql ? 'Topilmadi' : "Bu kategoriyada mahsulot yo'q"}</b>{!ql && <span>＋ tugmasi bilan qo'shing yoki boshqa kategoriyadan ko'chiring</span>}</div> :
         <div className="panel list">{shown.map((p) => (
           <div className={'arow' + (p.hidden ? ' off' : '')} key={p.id}>
-            <button className="aleft" onClick={() => setEdit(p)}><Thumb p={p} />
-              <div className="ameta"><div className="aname">{p.name}{p.custom && <em>yangi</em>}</div><div className="asub">{p.size} · <b>{fmt(p.price)}</b>{p.oldPrice ? <s> {fmt(p.oldPrice)}</s> : null}{!p.custom && !p.confirmed ? ' ⚠️' : ''}</div></div></button>
-            <Switch on={!p.hidden} onChange={(v) => toggle(p, v)} />
+            <button className="aleft" onClick={() => (sel ? toggleSel(p.id) : setEdit(p))}>
+              {sel && <span className={'chk' + (sel.has(p.id) ? ' on' : '')}>{sel.has(p.id) ? '✓' : ''}</span>}<Thumb p={p} />
+              <div className="ameta"><div className="aname">{p.name}{p.custom && <em>yangi</em>}</div><div className="asub">{ql && catOf(p.cat) ? catOf(p.cat).icon + ' ' : ''}{p.size} · <b>{fmt(p.price)}</b>{p.oldPrice ? <s> {fmt(p.oldPrice)}</s> : null}{!p.custom && !p.confirmed ? ' ⚠️' : ''}</div></div></button>
+            {!sel && <Switch on={!p.hidden} onChange={(v) => toggle(p, v)} />}
           </div>))}</div>)}
-      <button className="fab" onClick={() => { setEdit(null); haptic(); }} aria-label="Yangi mahsulot">＋<span>Mahsulot</span></button>
+      {sel && sel.size > 0 ? <button className="fab move" onClick={() => setMoving(true)}>↪<span>{sel.size} ta ko'chirish</span></button>
+        : !sel && <button className="fab" onClick={() => { setEdit(null); haptic(); }} aria-label="Yangi mahsulot">＋<span>Mahsulot</span></button>}
       {edit !== undefined && <ProductEditor p={edit} initCat={cat} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} onAdded={load} />}
+      {catEdit !== undefined && <CategoryEditor c={catEdit} count={catEdit ? list.filter((p) => p.cat === catEdit.id).length : 0} onClose={() => setCatEdit(undefined)} onSaved={(keep) => { if (!keep) setCatEdit(undefined); setCat((x) => (x && !catOf(x) ? null : x)); load(); }} />}
+      {moving && <MovePicker count={sel.size} from={cat} onClose={() => setMoving(false)} onPick={doMove} />}
     </div>
   );
 }

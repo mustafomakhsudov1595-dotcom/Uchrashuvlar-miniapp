@@ -73,3 +73,17 @@
 .okflash{background:rgba(48,161,78,.16);color:var(--green);font-weight:700;border-radius:14px;padding:11px 14px;margin:0 0 12px;animation:vin .3s var(--ease)}
 .iadd{font-size:34px}
 .cta.ghost{margin-top:10px}
+/* kategoriyalarni boshqarish */
+.hbtns{display:flex;gap:14px;align-items:center}
+.tile{position:relative;cursor:pointer}.tedit{position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--muted);font-size:15px;display:grid;place-items:center}
+.addtile{border:2px dashed var(--line);background:none;box-shadow:none;align-items:center;justify-content:center;color:var(--tint);min-height:112px}.addtile span{font-size:34px;font-weight:300;line-height:1}
+.catprev{display:flex;align-items:center;gap:14px;margin:4px 0 14px}.catprev .ci{width:60px;height:60px;border-radius:17px;display:grid;place-items:center;font-size:30px;box-shadow:0 6px 14px rgba(0,0,0,.2)}.catprev b{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.emogrid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:10px}.emogrid button{aspect-ratio:1;border-radius:11px;background:var(--fill);font-size:21px;display:grid;place-items:center;transition:.2s}.emogrid button.on{background:var(--tint);transform:scale(1.1)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}.swatches button{width:38px;height:38px;border-radius:12px;outline:3px solid transparent;outline-offset:2px;transition:.2s}.swatches button.on{outline-color:var(--text);transform:scale(1.1)}
+.shiftrow{display:flex;gap:10px;margin:12px 0}.shiftrow .abtn{background:var(--fill);color:var(--text)}.shiftrow .abtn:disabled{opacity:.35}
+.selbar{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 10px;font-weight:700}
+.chk{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;transition:.2s}.chk.on{background:var(--tint);border-color:var(--tint)}
+.fab.move{background:#007aff;box-shadow:0 10px 26px rgba(0,122,255,.45)}
+.mvrow{display:flex;align-items:center;gap:14px;width:100%;padding:12px 16px;border-bottom:.5px solid var(--line);text-align:left}.mvrow:last-child{border:0}.mvrow .ci{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px}.mvrow b{flex:1;font-weight:600}.mvrow i{font-style:normal;color:var(--muted);font-size:22px}
+@media (min-width:600px){.emogrid{grid-template-columns:repeat(12,1fr)}}
+.app.admin .page{padding-bottom:100px}
