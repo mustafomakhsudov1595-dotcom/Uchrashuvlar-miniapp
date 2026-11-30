@@ -41,11 +41,17 @@ function PayBlock({ card, amount, receipt, up, pick, clear }) {
       {receipt ? (
         <div className="receipt-ok"><img src={receipt} alt="Chek" /><div className="grow"><b>Chek yuklandi</b><span className="muted small">Admin tekshiradi</span></div><button className="btn sm danger" onClick={clear}>Almashtirish</button></div>
       ) : (
-        <label className={'receipt-up' + (up ? ' busy' : '')}>
-          <Icon n="image" size={22} />
-          <span>{up ? 'Yuklanmoqda…' : 'Chek rasmini yuklash'}</span>
-          <input type="file" accept="image/*" hidden onChange={pick} disabled={up} />
-        </label>
+        <div className="receipt-row">
+          <label className={'receipt-up' + (up ? ' busy' : '')}>
+            <Icon n="image" size={22} />
+            <span>{up ? 'Yuklanmoqda…' : 'Chek rasmini yuklash'}</span>
+            <input type="file" accept="image/*,.heic,.heif" hidden onChange={pick} disabled={up} />
+          </label>
+          <label className={'receipt-cam' + (up ? ' busy' : '')} aria-label="Kamera">
+            <Icon n="camera" size={22} />
+            <input type="file" accept="image/*" capture="environment" hidden onChange={pick} disabled={up} />
+          </label>
+        </div>
       )}
     </div>
   );

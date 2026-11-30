@@ -267,21 +267,29 @@ function ProductForm({ p, d, close, done }) {
   const isNew = !p.id;
   const setOpt = (k, patch) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === k ? { ...o, ...patch } : o)) }));
 
+  const [prog, setProg] = useState('');
   async function upload(e) {
     const files = [...e.target.files]; e.target.value = '';
     if (!files.length) return;
     setBusy(true); setErr('');
     const urls = []; let lastErr = '';
-    for (const file of files.slice(0, 6 - f.images.length)) {
+    const list = files.slice(0, 6 - f.images.length);
+    for (let i = 0; i < list.length; i++) {
+      setProg(`Rasm ${i + 1}/${list.length} tayyorlanmoqda…`);
       try {
-        const blob = await shrink(file);
-        const r = await api('/admin/upload', { method: 'POST', body: blob, raw: true, headers: { 'content-type': blob.type || 'image/jpeg' } });
+        const blob = await shrink(list[i]);
+        setProg(`Rasm ${i + 1}/${list.length} yuklanmoqda…`);
+        let r;
+        for (let t = 0; t < 2; t++) { // tarmoq uzilsa bir marta qayta urinadi
+          try { r = await api('/admin/upload', { method: 'POST', body: blob, raw: true, headers: { 'content-type': blob.type || 'image/jpeg' } }); break; }
+          catch (er) { if (t === 1 || er.message !== 'Failed to fetch') throw er; }
+        }
         urls.push(r.url);
       } catch (er) { lastErr = er.message || 'Rasm yuklanmadi'; }
     }
     if (urls.length) setF((x) => ({ ...x, images: [...x.images, ...urls] }));
     if (lastErr) setErr(urls.length ? `Ba'zi rasmlar yuklanmadi: ${lastErr}` : lastErr);
-    setBusy(false);
+    setProg(''); setBusy(false);
   }
   async function save() {
     if (!f.name.trim()) return setErr('Nom kiriting');
@@ -315,7 +323,12 @@ function ProductForm({ p, d, close, done }) {
           {f.images.map((u, i) => (
             <div key={u} className={'thumb' + (i === 0 ? ' main' : '')} onClick={() => i && setF({ ...f, images: [u, ...f.images.filter((x) => x !== u)] })}><img src={u} alt="" /><button onClick={(e) => { e.stopPropagation(); setF({ ...f, images: f.images.filter((_, k) => k !== i) }); }}><Icon n="x" size={12} sw={3} /></button></div>
           ))}
-          {f.images.length < 6 && <label className="thumb add"><Icon n="plus" size={26} sw={2.2} /><input type="file" accept="image/*" multiple hidden onChange={upload} /></label>}
+          {f.images.length < 6 && (
+            <>
+              <label className="thumb add" title="Galereyadan"><Icon n="image" size={24} /><small>Galereya</small><input type="file" accept="image/*,.heic,.heif" multiple hidden onChange={upload} /></label>
+              <label className="thumb add" title="Kameradan"><Icon n="camera" size={24} /><small>Kamera</small><input type="file" accept="image/*" capture="environment" hidden onChange={upload} /></label>
+            </>
+          )}
         </div>
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
         <label className="field"><span>{(f.options || []).length ? 'Asosiy narx (variant bo\'lsa shart emas)' : "Narxi (so'm)"}</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
@@ -340,6 +353,7 @@ function ProductForm({ p, d, close, done }) {
           </select></label>
         <label className="field"><span>Tavsif</span><textarea className="input" value={f.description} onChange={set('description')} /></label>
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Mijozlarga ko'rsatilsin</label>
+        {prog && <p className="muted small" style={{ textAlign: 'center' }}>{prog}</p>}
         {err && <p className="err">{err}</p>}
         <button className="btn block" disabled={busy} onClick={save}>{busy ? 'Kuting…' : 'Saqlash'}</button>
         {!isNew && <button className="btn block ghost" style={{ marginTop: 10 }} onClick={dup}><Icon n="copy" size={17} />Nusxa yaratish</button>}
