@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
-import { CATEGORIES, PRODUCTS } from '../products.js';
-import { ADDRESS, DELIVERY_FEE, FAQ, FREE_DELIVERY_FROM, MANAGER_USERNAME, MAP_URL, PHONE, SHOP_NAME, STICKERS_URL, BOT_URL, TAGLINE, TIPS, WORK_HOURS } from '../config.js';
+import { useEffect, useMemo, useState } from 'react';
+import { FAQ, TIPS } from '../config.js';
+import { deliveryCost, useShop } from '../lib/shop.jsx';
 import { fmt, fmtDate, img, openLink } from '../lib/store.js';
 import { Card, Empty, Icon, Logo, Price, Qty } from './ui.jsx';
 
-export const deliveryCost = (sub) => (sub === 0 || sub >= FREE_DELIVERY_FROM ? 0 : DELIVERY_FEE);
 
 /* ---------- BOSH SAHIFA ---------- */
 export function Home({ go, setCat, cardProps }) {
+  const { products: PRODUCTS, categories: CATS, settings: S } = useShop();
   const tip = useMemo(() => TIPS[new Date().getDate() % TIPS.length], []);
   const hits = PRODUCTS.filter((p) => p.hit);
   const news = PRODUCTS.filter((p) => p.isNew);
@@ -16,9 +16,9 @@ export function Home({ go, setCat, cardProps }) {
     <div className="page">
       <section className="hero">
         <svg className="heroart" viewBox="0 0 200 180" aria-hidden="true"><path d="M100 170C20 110 5 70 25 38c20-30 60-24 75 12 15-36 55-42 75-12 20 32 5 72-75 132z" fill="none" stroke="#fff" strokeWidth="14" strokeLinejoin="round" /><circle cx="100" cy="72" r="16" fill="#fff" /></svg>
-        <div className="herotop"><Logo light size={30} /><span>{SHOP_NAME}</span></div>
+        <div className="herotop"><Logo light size={30} /><span>{S.shop_name}</span></div>
         <h2>Sog‘lom qomat —<br />baxtli hayot</h2>
-        <p>{TAGLINE}. Sifatli, qulay va ishonchli.</p>
+        <p>{S.tagline}. Sifatli, qulay va ishonchli.</p>
         <button className="cta" onClick={() => go('catalog')}>Katalogni ochish <Icon n="chev" size={18} /></button>
       </section>
 
@@ -30,13 +30,16 @@ export function Home({ go, setCat, cardProps }) {
 
       <div className="sechead"><h3>Kategoriyalar</h3></div>
       <div className="cattiles">
-        {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+        {CATS.map((c) => {
+          const cover = PRODUCTS.find((p) => p.cat === c.id)?.img;
+          return (
           <button key={c.id} className="cattile" onClick={() => { setCat(c.id); go('catalog'); }}>
-            <div className="cimg"><img src={img(c.cover)} alt="" loading="lazy" /></div>
+            <div className={'cimg' + (cover?.startsWith('u:') ? ' plain' : '')}>{cover && <img src={img(cover)} alt="" loading="lazy" />}</div>
             <div className="ctext"><b>{c.emoji} {c.name}</b><span>{c.desc}</span><em>{count(c.id)} ta mahsulot</em></div>
             <Icon n="chev" size={18} />
           </button>
-        ))}
+          );
+        })}
       </div>
 
       <div className="sechead"><h3>🔥 Ommabop</h3><button onClick={() => { setCat('all'); go('catalog'); }}>Barchasi</button></div>
@@ -54,6 +57,7 @@ export function Home({ go, setCat, cardProps }) {
 
 /* ---------- KATALOG ---------- */
 export function Catalog({ cat, setCat, cardProps, favs }) {
+  const { products: PRODUCTS, categories: CATS } = useShop();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('pop');
   const list = useMemo(() => {
@@ -63,8 +67,8 @@ export function Catalog({ cat, setCat, cardProps, favs }) {
     else if (sort === 'desc') l = [...l].sort((a, b) => b.price - a.price);
     else l = [...l].sort((a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0));
     return l;
-  }, [cat, query, sort, favs]);
-  const chips = [...CATEGORIES, { id: 'fav', name: 'Sevimlilar', emoji: '❤️' }];
+  }, [cat, query, sort, favs, PRODUCTS]);
+  const chips = [{ id: 'all', name: 'Hammasi', emoji: '✨' }, ...CATS, { id: 'fav', name: 'Sevimlilar', emoji: '❤️' }];
   return (
     <div className="page">
       <div className="searchrow">
@@ -86,8 +90,10 @@ export function Catalog({ cat, setCat, cardProps, favs }) {
 
 /* ---------- SAVAT ---------- */
 export function Cart({ items, change, go, onCheckout, onClear }) {
+  const { settings: S } = useShop();
+  const FREE_DELIVERY_FROM = Number(S.free_from);
   const sub = items.reduce((s, i) => s + i.q * i.price, 0);
-  const del = deliveryCost(sub);
+  const del = deliveryCost(sub, S);
   if (!items.length) return <div className="page"><Empty emoji="🛒" title="Savat bo‘sh" text="Katalogdan kerakli mahsulotlarni tanlang." action="Katalogga o‘tish" onAction={() => go('catalog')} /></div>;
   const left = FREE_DELIVERY_FROM - sub;
   return (
@@ -117,9 +123,10 @@ export function Cart({ items, change, go, onCheckout, onClear }) {
 }
 
 /* ---------- BUYURTMALAR ---------- */
-const STATUS = { new: ['Qabul qilindi', '#B81904'] };
-export function Orders({ orders, go }) {
+const STATUS = { new: ['Qabul qilindi', '#B81904'], confirmed: ['Tasdiqlandi', '#7891CC'], shipping: ["Yo'lda", '#d98a00'], delivered: ['Yetkazildi', '#1a8a4a'], cancelled: ['Bekor qilindi', '#7a7f85'] };
+export function Orders({ orders, go, sync }) {
   const [open, setOpen] = useState(null);
+  useEffect(() => { sync(); }, []);
   if (!orders.length) return <div className="page"><Empty emoji="📦" title="Buyurtmalar yo‘q" text="Birinchi buyurtmangizni bering — u shu yerda saqlanadi." action="Xarid qilish" onAction={() => go('catalog')} /></div>;
   return (
     <div className="page">
@@ -147,16 +154,18 @@ export function Orders({ orders, go }) {
 /* ---------- MA'LUMOT ---------- */
 export function Info() {
   const [faq, setFaq] = useState(0);
+  const { settings: S, links } = useShop();
+  const FREE_DELIVERY_FROM = Number(S.free_from), DELIVERY_FEE = Number(S.delivery_fee);
   return (
     <div className="page">
-      <section className="infohero"><Logo size={44} /><div><h2>{SHOP_NAME}</h2><p>{TAGLINE}</p></div></section>
+      <section className="infohero"><Logo size={44} /><div><h2>{S.shop_name}</h2><p>{S.tagline}</p></div></section>
       <div className="infocard">
         <h3><Icon n="pin" size={18} /> Manzil</h3>
-        <p className="addr">{ADDRESS}</p>
-        <p className="size"><Icon n="clock" size={14} /> {WORK_HOURS}</p>
-        <button className="add big wide" onClick={() => openLink(MAP_URL)}>🗺️ Xaritada ochish</button>
-        {PHONE && <button className="add big wide ghost" onClick={() => openLink('tel:' + PHONE)}>📞 {PHONE}</button>}
-        {MANAGER_USERNAME && <button className="add big wide ghost" onClick={() => openLink('https://t.me/' + MANAGER_USERNAME)}>💬 Menejerga yozish</button>}
+        {S.address && <p className="addr">{S.address}</p>}
+        <p className="size"><Icon n="clock" size={14} /> {S.work_hours}</p>
+        <button className="add big wide" onClick={() => openLink(S.map_url)}>🗺️ Xaritada ochish</button>
+        {S.phone && <button className="add big wide ghost" onClick={() => openLink('tel:' + S.phone)}>📞 {S.phone}</button>}
+        {S.manager && <button className="add big wide ghost" onClick={() => openLink('https://t.me/' + S.manager)}>💬 Menejerga yozish</button>}
       </div>
       <div className="infocard">
         <h3><Icon n="truck" size={18} /> Yetkazib berish va to‘lov</h3>
@@ -182,8 +191,8 @@ export function Info() {
         <p className="note">Bu ma’lumot umumiy xarakterga ega va shifokor maslahatini almashtirmaydi.</p>
       </div>
       <div className="infocard">
-        <button className="add big wide ghost" onClick={() => openLink(STICKERS_URL)}>😀 Yardim stikerlari</button>
-        <button className="add big wide ghost" onClick={() => openLink(BOT_URL)}>🤖 Yardim boti</button>
+        <button className="add big wide ghost" onClick={() => openLink(links.STICKERS_URL)}>😀 Yardim stikerlari</button>
+        <button className="add big wide ghost" onClick={() => openLink(links.BOT_URL)}>🤖 Yardim boti</button>
       </div>
     </div>
   );

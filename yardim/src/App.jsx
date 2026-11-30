@@ -1,19 +1,19 @@
 import { useState } from 'react';
-import { PRODUCTS } from './products.js';
 import { Cart, Catalog, Home, Info, Orders } from './components/Pages.jsx';
 import { Checkout, Detail } from './components/Sheets.jsx';
 import { Icon, Logo } from './components/ui.jsx';
-import { SHOP_NAME } from './config.js';
+import { useShop } from './lib/shop.jsx';
 import { useCart, useFavs, useOrders } from './lib/store.js';
 
 export default function App() {
+  const { products: PRODUCTS, settings: S } = useShop();
   const [tab, setTab] = useState('home');
   const [cat, setCat] = useState('all');
   const [open, setOpen] = useState(null);
   const [checkout, setCheckout] = useState(false);
   const [cart, change, clear] = useCart();
   const [favs, toggleFav] = useFavs();
-  const [orders, addOrder] = useOrders();
+  const [orders, addOrder, syncOrders] = useOrders();
 
   const items = PRODUCTS.filter((p) => cart[p.id]).map((p) => ({ ...p, q: cart[p.id] }));
   const count = items.reduce((s, i) => s + i.q, 0);
@@ -25,14 +25,14 @@ export default function App() {
     <div className="app">
       {tab !== 'home' && (
         <header className="topbar">
-          <Logo light size={26} /><b>{SHOP_NAME}</b>
+          <Logo light size={26} /><b>{S.shop_name}</b>
           <button onClick={() => go('cart')} aria-label="Savat"><Icon n="bag" size={20} />{count > 0 && <i>{count}</i>}</button>
         </header>
       )}
       {tab === 'home' && <Home go={go} setCat={setCat} cardProps={cardProps} />}
       {tab === 'catalog' && <Catalog cat={cat} setCat={setCat} cardProps={cardProps} favs={favs} />}
       {tab === 'cart' && <Cart items={items} change={change} go={go} onCheckout={() => setCheckout(true)} onClear={clear} />}
-      {tab === 'orders' && <Orders orders={orders} go={go} />}
+      {tab === 'orders' && <Orders orders={orders} go={go} sync={syncOrders} />}
       {tab === 'info' && <Info />}
 
       <nav className="tabbar">

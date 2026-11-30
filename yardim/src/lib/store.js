@@ -32,16 +32,20 @@ export function useFavs() {
 
 export function useOrders() {
   const [orders, setOrders] = usePersist('y_orders', []);
-  const add = (o) => {
-    const n = { ...o, id: 'Y-' + String(Date.now()).slice(-6), date: new Date().toISOString(), status: 'new' };
-    setOrders((l) => [n, ...l]);
-    return n;
-  };
-  return [orders, add];
+  const add = (o) => { const n = { ...o, date: new Date().toISOString(), status: 'new' }; setOrders((l) => [n, ...l]); return n; };
+  const sync = useCallback(async () => {
+    const ids = read('y_orders', []).map((o) => o.id).slice(0, 50);
+    if (!ids.length) return;
+    try {
+      const st = await apiCall('/orders/status', { ids });
+      setOrders((l) => l.map((o) => (st[o.id] && st[o.id] !== o.status ? { ...o, status: st[o.id] } : o)));
+    } catch {}
+  }, [setOrders]);
+  return [orders, add, sync];
 }
 
 export const fmt = (n, cur = "so'm") => n.toLocaleString('ru-RU').replace(/ /g, ' ') + ' ' + cur;
-export const img = (f) => `./img/${f}`;
+export const img = (f) => (f && f.startsWith('u:') ? `https://yardim-bot.uchrashuvlar-mini-app.workers.dev/api/img/${f.slice(2)}` : `./img/${f}`);
 export const openLink = (url) => {
   try {
     if (url.startsWith('https://t.me/') && tg?.openTelegramLink) return tg.openTelegramLink(url);
@@ -53,3 +57,14 @@ export const fmtDate = (iso) => {
   const d = new Date(iso), p = (x) => String(x).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} · ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+
+/* ---------- Server (API) ---------- */
+export const API = 'https://yardim-bot.uchrashuvlar-mini-app.workers.dev';
+export const imgSrc = (f) => (f && f.startsWith('u:') ? `${API}/api/img/${f.slice(2)}` : `./img/${f}`);
+
+export async function apiCall(path, body) {
+  const r = await fetch(API + '/api' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Xatolik');
+  return d;
+}

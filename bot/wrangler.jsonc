@@ -4,7 +4,10 @@
   "compatibility_date": "2026-11-27",
   "vars": {
     "APP_URL": "https://yardim-uz.uchrashuvlar-mini-app.workers.dev",
+    "ADMIN_URL": "https://yardim-admin.uchrashuvlar-mini-app.workers.dev",
     "MAP_URL": "https://maps.app.goo.gl/tzqWoBi4dZL6nsNR8",
     "STICKERS_URL": "https://t.me/addstickers/yardimuz"
-  }
+  },
+  "durable_objects": { "bindings": [{ "name": "DB", "class_name": "YardimDB" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["YardimDB"] }]
 }

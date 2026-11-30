@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { MANAGER_USERNAME, SHOP_NAME } from '../config.js';
-import { PRODUCTS } from '../products.js';
-import { fmt, haptic, img, notify, openLink, tg } from '../lib/store.js';
+import { apiCall, fmt, haptic, img, notify, openLink, tg } from '../lib/store.js';
+import { deliveryCost, useShop } from '../lib/shop.jsx';
 import { Card, Icon, Price, Qty, Sheet } from './ui.jsx';
-import { deliveryCost } from './Pages.jsx';
 
 export function Detail({ p, q, fav, onFav, onChange, onClose, onOpen, cardProps }) {
+  const { products: PRODUCTS } = useShop();
   const similar = PRODUCTS.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 6);
   return (
     <Sheet onClose={onClose}>
@@ -32,24 +31,28 @@ export function Detail({ p, q, fav, onFav, onChange, onClose, onOpen, cardProps 
 }
 
 export function Checkout({ items, onClose, onPlace }) {
+  const { settings: S } = useShop();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const u = tg?.initDataUnsafe?.user;
   const sub = items.reduce((s, i) => s + i.q * i.price, 0);
   const [f, setF] = useState({ name: [u?.first_name, u?.last_name].filter(Boolean).join(' '), phone: '', address: '', note: '', mode: 'delivery', pay: 'cash' });
   const [done, setDone] = useState(null);
-  const del = f.mode === 'pickup' ? 0 : deliveryCost(sub);
+  const del = f.mode === 'pickup' ? 0 : deliveryCost(sub, S);
   const total = sub + del;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ok = f.name.trim() && f.phone.replace(/\D/g, '').length >= 9 && (f.mode === 'pickup' || f.address.trim());
 
-  const submit = () => {
-    const order = onPlace({ items, sub, delivery: del, total, ...f });
-    const msg = `🛒 Yangi buyurtma ${order.id} — ${SHOP_NAME}\n\n` +
-      items.map((i, n) => `${n + 1}. ${i.name} (${i.model}) × ${i.q} = ${fmt(i.price * i.q)}`).join('\n') +
-      `\n\n🚚 ${f.mode === 'pickup' ? 'Olib ketish' : 'Yetkazib berish: ' + fmt(del)}\n💳 ${f.pay === 'card' ? 'Karta' : 'Naqd'}\n💰 Jami: ${fmt(total)}\n\n👤 ${f.name}\n📞 ${f.phone}` +
-      (f.address ? `\n📍 ${f.address}` : '') + (f.note ? `\n💬 ${f.note}` : '');
-    notify('success');
-    if (MANAGER_USERNAME) openLink(`https://t.me/${MANAGER_USERNAME}?text=${encodeURIComponent(msg)}`);
-    setDone(order);
+  const submit = async () => {
+    setBusy(true); setError('');
+    try {
+      const r = await apiCall('/orders', { items: items.map((i) => ({ id: i.id, q: i.q })), name: f.name, phone: f.phone, address: f.address, note: f.note, mode: f.mode, pay: f.pay, initData: tg?.initData || '' });
+      const order = onPlace({ id: r.id, items, sub, delivery: del, total: r.total, ...f });
+      notify('success');
+      if (S.manager && !tg?.initData) openLink(`https://t.me/${S.manager}?text=${encodeURIComponent('Yangi buyurtma ' + r.id)}`);
+      setDone(order);
+    } catch (e) { setError(e.message || 'Xatolik. Qayta urinib ko‘ring.'); notify('error'); }
+    finally { setBusy(false); }
   };
 
   if (done) return (
@@ -83,7 +86,8 @@ export function Checkout({ items, onClose, onPlace }) {
         <div><span>Yetkazib berish</span><b>{del ? fmt(del) : 'Bepul'}</b></div>
         <div className="grand"><span>Jami</span><b>{fmt(total)}</b></div>
       </div>
-      <button className="add big wide" disabled={!ok} onClick={submit}>Tasdiqlash</button>
+      {error && <p className="errmsg">{error}</p>}
+      <button className="add big wide" disabled={!ok || busy} onClick={submit}>{busy ? 'Yuborilmoqda…' : 'Tasdiqlash'}</button>
     </Sheet>
   );
 }
