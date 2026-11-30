@@ -689,7 +689,7 @@ async function api(req, env, ctx, url, sql) {
       active: b.active !== undefined ? (b.active ? 1 : 0) : old.active ?? 1,
       options: JSON.stringify(b.options !== undefined ? cleanOptions(b.options) : parseOptions(old.options)),
       badge: b.badge !== undefined ? (['Yangi', 'Mashhur', 'Aksiya', 'Tugagan'].includes(b.badge) ? b.badge : '') : old.badge || '',
-      images: JSON.stringify(Array.isArray(b.images) ? b.images.filter((x) => typeof x === 'string' && IMG_OK.test(x)).slice(0, 6) : JSON.parse(old.images || '[]')),
+      images: JSON.stringify(Array.isArray(b.images) ? b.images.filter((x) => typeof x === 'string' && IMG_OK.test(x)).slice(0, 12) : JSON.parse(old.images || '[]')),
     };
   };
   if (p === '/api/admin/products' && m === 'POST') {

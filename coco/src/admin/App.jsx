@@ -5,6 +5,7 @@ import { Icon } from '../shared/Icons.jsx';
 import { shrink } from '../shared/img.js';
 
 const DAY = 86400000;
+const MAX_IMG = 12; // bir mahsulotga rasmlar soni
 const counted = (o) => o.status !== 'cancelled' && o.status !== 'awaiting';
 const revenue0 = (list) => list.filter(counted).reduce((t, o) => t + o.total, 0);
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
@@ -281,8 +282,10 @@ function ProductForm({ p, d, close, done }) {
     files = files.filter((x) => x && (x.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(x.name || '')));
     if (!files.length) return;
     setBusy(true); setErr('');
-    const urls = []; let lastErr = '';
-    const list = files.slice(0, 6 - f.images.length);
+    const urls = []; let lastErr = '', failed = 0;
+    const room = MAX_IMG - f.images.length;
+    const list = files.slice(0, Math.max(0, room));
+    const skipped = files.length - list.length;
     for (let i = 0; i < list.length; i++) {
       setProg(`Rasm ${i + 1}/${list.length} tayyorlanmoqda…`);
       try {
@@ -294,10 +297,13 @@ function ProductForm({ p, d, close, done }) {
           catch (er) { if (t === 1 || er.message !== 'Failed to fetch') throw er; }
         }
         urls.push(r.url);
-      } catch (er) { lastErr = er.message || 'Rasm yuklanmadi'; }
+      } catch (er) { lastErr = `${list[i].name || 'rasm'}: ${er.message || 'yuklanmadi'}`; failed++; }
     }
     if (urls.length) setF((x) => ({ ...x, images: [...x.images, ...urls] }));
-    if (lastErr) setErr(urls.length ? `Ba'zi rasmlar yuklanmadi: ${lastErr}` : lastErr);
+    const notes = [];
+    if (skipped > 0) notes.push(`Bir mahsulotga ${MAX_IMG} tagacha rasm qo'shiladi — ${skipped} ta rasm qo'shilmadi`);
+    if (lastErr) notes.push(failed > 1 ? `${failed} ta rasm yuklanmadi. Oxirgisi — ${lastErr}` : lastErr);
+    if (notes.length) setErr(notes.join('. '));
     setProg(''); setBusy(false);
   }
   uploadRef.current = uploadFiles;
@@ -335,14 +341,14 @@ function ProductForm({ p, d, close, done }) {
           {f.images.map((u, i) => (
             <div key={u} className={'thumb' + (i === 0 ? ' main' : '')} onClick={() => i && setF({ ...f, images: [u, ...f.images.filter((x) => x !== u)] })}><img src={u} alt="" /><button onClick={(e) => { e.stopPropagation(); setF({ ...f, images: f.images.filter((_, k) => k !== i) }); }}><Icon n="x" size={12} sw={3} /></button></div>
           ))}
-          {f.images.length < 6 && (
+          {f.images.length < MAX_IMG && (
             <>
               <label className="thumb add" title="Fayl tanlash"><Icon n="image" size={24} /><small>{touch ? 'Galereya' : 'Fayl tanlash'}</small><input type="file" accept="image/*,.heic,.heif" multiple hidden onChange={upload} /></label>
               {touch && <label className="thumb add" title="Kameradan"><Icon n="camera" size={24} /><small>Kamera</small><input type="file" accept="image/*" capture="environment" hidden onChange={upload} /></label>}
             </>
           )}
         </div>
-        {!touch && f.images.length < 6 && <p className="muted small dzhint">Rasmni shu yerga <b>sudrab tashlang</b> yoki <b>Ctrl+V</b> bilan qo'ying</p>}
+        {!touch && f.images.length < MAX_IMG && <p className="muted small dzhint">Rasmni shu yerga <b>sudrab tashlang</b> yoki <b>Ctrl+V</b> bilan qo'ying</p>}
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
         <label className="field"><span>{(f.options || []).length ? 'Asosiy narx (variant bo\'lsa shart emas)' : "Narxi (so'm)"}</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
         <div className="field">

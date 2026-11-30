@@ -17,9 +17,20 @@ async function sniff(file) {
 }
 
 async function heicToJpeg(file) {
-  const { default: heic2any } = await import('heic2any'); // faqat kerak bo'lganda yuklanadi
-  const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-  return Array.isArray(out) ? out[0] : out;
+  // 1) zamonaviy libheif (iPhone 15/16, HDR va katta rasmlar), 2) eski, lekin boshqacha ishlaydigan zaxira
+  try {
+    const { heicTo } = await import('heic-to'); // faqat kerak bo'lganda yuklanadi
+    return await heicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
+  } catch (e1) {
+    try {
+      const { default: heic2any } = await import('heic2any');
+      const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+      return Array.isArray(out) ? out[0] : out;
+    } catch (e2) {
+      console.warn('HEIC convert failed', e1, e2);
+      throw e2;
+    }
+  }
 }
 
 async function decode(file) {

@@ -304,3 +304,4 @@ input[type=datetime-local].input { appearance: none; -webkit-appearance: none; m
 
 .receipt-row { display: flex; gap: 10px; } .receipt-row .receipt-up { flex: 1; }
 .receipt-cam { flex: none; width: 66px; display: grid; place-items: center; border-radius: 22px; border: 2px dashed rgba(184, 147, 90, .6); background: rgba(255, 253, 249, .6); color: var(--brand); cursor: pointer; } .receipt-cam:active { background: var(--accent-soft); } .receipt-cam.busy { opacity: .6; }
+.pdp-thumbs { overflow-x: auto; scrollbar-width: none; } .pdp-thumbs button { flex: none; }
