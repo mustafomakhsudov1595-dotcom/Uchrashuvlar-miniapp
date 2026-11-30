@@ -3,97 +3,7 @@ import { CATEGORIES, VISIBLE } from './menu.js';
 import { API_URL, CURRENCY, DELIVERY_FEE, MANAGER_USERNAME, MAP_URL, MIN_DELIVERY, NAME, PHONE, PHONE_VIEW, TAGLINE } from './config.js';
 import { fmt, useCart } from './lib/cart.js';
 import { callPhone, haptic, initTelegram, notify, openLink, tg } from './lib/tg.js';
-
-const money = (n) => fmt(n, CURRENCY);
-const imgs = (it) => (Array.isArray(it.img) ? it.img : it.img ? [it.img] : []);
-const src = (f) => `./img/${f}`;
-
-const MODES = [
-  { id: 'delivery', icon: '🛵', name: 'Yetkazib berish', short: 'Dastavka' },
-  { id: 'pickup', icon: '🥡', name: 'Olib ketish', short: 'Olib ketish' },
-  { id: 'dinein', icon: '🍽️', name: 'Zalda yeyish', short: 'Zalda' },
-];
-
-function Qty({ q, onChange, big }) {
-  return (
-    <div className={'qty' + (big ? ' big' : '')} onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => onChange(-1)} aria-label="Kamaytirish">−</button>
-      <span>{q}</span>
-      <button onClick={() => onChange(1)} aria-label="Ko'paytirish">+</button>
-    </div>
-  );
-}
-
-function Dish({ it, q, change, open }) {
-  const first = imgs(it)[0];
-  return (
-    <article className="dish" onClick={() => open(it)}>
-      <div className="dish-img">
-        {first ? <img src={src(first)} alt={it.name} loading="lazy" /> : <span>🍽️</span>}
-        {it.hit && <i className="tag hit">Hit</i>}
-        {it.isNew && <i className="tag new">Yangi</i>}
-      </div>
-      <div className="dish-body">
-        <h3>{it.name}</h3>
-        <p>{it.desc}</p>
-        <div className="dish-foot">
-          <div className="price"><b>{money(it.price)}</b><small>{it.size}</small></div>
-          {q ? <Qty q={q} onChange={(d) => change(it.id, d)} /> : (
-            <button className="add" onClick={(e) => { e.stopPropagation(); change(it.id, 1); }} aria-label="Savatga qo'shish">+</button>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function Sheet({ onClose, children, tall }) {
-  return (
-    <div className="overlay" onClick={onClose}>
-      <div className={'sheet' + (tall ? ' tall' : '')} onClick={(e) => e.stopPropagation()}>
-        <div className="grab" />
-        <button className="close" onClick={onClose} aria-label="Yopish">✕</button>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Detail({ it, q, change, onClose }) {
-  const list = imgs(it);
-  return (
-    <Sheet onClose={onClose}>
-      {list.length > 0 && (
-        <div className="gallery">
-          {list.map((f) => <img key={f} src={src(f)} alt={it.name} />)}
-        </div>
-      )}
-      <div className="detail">
-        <div className="detail-top"><h2>{it.name}</h2><span className="size">{it.size}</span></div>
-        <p>{it.desc}</p>
-        <div className="detail-foot">
-          <b className="big-price">{money(it.price)}</b>
-          {q ? <Qty big q={q} onChange={(d) => change(it.id, d)} /> : (
-            <button className="cta" onClick={() => change(it.id, 1)}>Savatga qo‘shish</button>
-          )}
-        </div>
-      </div>
-    </Sheet>
-  );
-}
-
-function ModeSwitch({ mode, setMode, compact }) {
-  return (
-    <div className={'modes' + (compact ? ' compact' : '')} role="tablist">
-      {MODES.map((m) => (
-        <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'on' : ''}
-          onClick={() => { haptic(); setMode(m.id); }}>
-          <span>{m.icon}</span>{compact ? m.short : m.name}
-        </button>
-      ))}
-    </div>
-  );
-}
+import { Detail, Dish, Hero, MODES, ModeSwitch, Qty, Sheet, Signature, Splash, Tabs, imgs, money, src, useReveal } from './ui.jsx';
 
 const WHEN = [
   { id: 'asap', label: 'Imkon qadar tez' },
@@ -277,30 +187,39 @@ function Done({ res, onClose }) {
 }
 
 export default function App() {
-  const { cart, change, clear } = useCart();
+  const { cart, change: rawChange, clear } = useCart();
   const [mode, setModeState] = useState(() => { try { return localStorage.getItem('lenzor-mode') || 'delivery'; } catch { return 'delivery'; } });
   const setMode = (m) => { setModeState(m); try { localStorage.setItem('lenzor-mode', m); } catch {} };
   const [detail, setDetail] = useState(null);
   const [step, setStep] = useState(null); // null | cart | form | done
   const [result, setResult] = useState(null);
   const [active, setActive] = useState(CATEGORIES[0].id);
+  const [toast, setToast] = useState(null);
   const secRefs = useRef({});
-  const tabRefs = useRef({});
+  const menuRef = useRef(null);
 
   useEffect(initTelegram, []);
+
+  const change = (id, d) => {
+    rawChange(id, d);
+    if (d > 0) { const it = VISIBLE.find((i) => i.id === id); setToast({ k: Date.now(), t: it?.name }); }
+  };
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 1400); return () => clearTimeout(t); }, [toast]);
 
   const lines = useMemo(() => VISIBLE.filter((i) => cart[i.id]).map((it) => ({ it, q: cart[it.id] })), [cart]);
   const count = lines.reduce((s, l) => s + l.q, 0);
   const sub = lines.reduce((s, l) => s + l.q * l.it.price, 0);
   const cats = CATEGORIES.filter((c) => VISIBLE.some((i) => i.cat === c.id));
+  const hits = VISIBLE.filter((i) => i.hit && imgs(i)[0]);
+  const slides = useMemo(() => ['sazan.jpg', 'chuponcha.jpg', 'kofte.jpg', 'qovurma-manti.jpg'], []);
+  useReveal(cats.length);
 
-  // Sahifani aylantirganda kategoriya tabi yangilanadi
   useEffect(() => {
     const onScroll = () => {
       let cur = cats[0]?.id;
       for (const c of cats) {
         const el = secRefs.current[c.id];
-        if (el && el.getBoundingClientRect().top <= 120) cur = c.id;
+        if (el && el.getBoundingClientRect().top <= 130) cur = c.id;
       }
       setActive(cur);
     };
@@ -309,13 +228,8 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [cats.length]);
 
-  useEffect(() => {
-    tabRefs.current[active]?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  }, [active]);
-
   const goCat = (id) => { haptic(); secRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
-  // Orqaga tugmasi (Telegram) va yopish
   const closeAll = useCallback(() => { setDetail(null); setStep(null); }, []);
   const goBack = useCallback(() => {
     if (detail) setDetail(null);
@@ -333,59 +247,55 @@ export default function App() {
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
   useEffect(() => { if (step === 'cart' && !count) setStep(null); }, [count, step]);
 
+  let n = 0;
   return (
     <div className="app">
-      <header className="hero">
-        <div className="hero-bg" style={{ backgroundImage: `url(${src('chuponcha.jpg')})` }} />
-        <div className="hero-in">
-          <span className="eyebrow">Restoran</span>
-          <h1>{NAME}</h1>
-          <p>{TAGLINE}</p>
-          <div className="hero-actions">
-            <button onClick={() => callPhone(PHONE)}>📞 {PHONE_VIEW}</button>
-            <button onClick={() => openLink(MAP_URL)}>📍 Manzil</button>
-          </div>
-        </div>
-      </header>
+      <Splash />
+      <Hero slides={slides} onScrollDown={() => menuRef.current?.scrollIntoView({ behavior: 'smooth' })} />
 
-      <section className="order-mode">
-        <h2>Qanday buyurtma qilasiz?</h2>
+      <section className="order-mode rv" ref={menuRef}>
+        <div className="sec-title"><small>Buyurtma</small><h2>Qanday <em>xohlaysiz?</em></h2></div>
         <ModeSwitch mode={mode} setMode={setMode} />
       </section>
 
-      <nav className="tabs">
-        <div>
-          {cats.map((c) => (
-            <button key={c.id} ref={(el) => (tabRefs.current[c.id] = el)} className={active === c.id ? 'on' : ''} onClick={() => goCat(c.id)}>
-              <span>{c.icon}</span>{c.name}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <Signature items={hits} cart={cart} change={change} open={setDetail} />
+
+      <Tabs cats={cats} active={active} onGo={goCat} />
 
       <main>
-        {cats.map((c) => (
+        {cats.map((c, ci) => (
           <section key={c.id} ref={(el) => (secRefs.current[c.id] = el)} className="cat">
-            <h2><span>{c.icon}</span>{c.name}</h2>
+            <div className="cat-head rv">
+              <span className="num">{String(ci + 1).padStart(2, '0')}</span>
+              <h2>{c.name}</h2>
+              <i className="rule" />
+            </div>
             <div className="dishes">
               {VISIBLE.filter((i) => i.cat === c.id).map((it) => (
-                <Dish key={it.id} it={it} q={cart[it.id]} change={change} open={setDetail} />
+                <Dish key={it.id} it={it} q={cart[it.id]} change={change} open={setDetail} n={n++} />
               ))}
             </div>
           </section>
         ))}
-        <footer className="foot">
+        <footer className="foot rv">
+          <svg viewBox="0 0 64 64" width="38" height="38"><path d="M8 34c8-12 20-18 34-14 4 1 8 4 10 8l8-8v28l-8-8c-2 4-6 7-10 8-14 4-26-2-34-14z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" /><circle cx="42" cy="30" r="2" fill="currentColor" /></svg>
           <b>{NAME}</b>
-          <span>{PHONE_VIEW}</span>
-          <a href={MAP_URL} onClick={(e) => { e.preventDefault(); openLink(MAP_URL); }}>Xaritada ochish</a>
+          <span>{TAGLINE}</span>
+          <div className="foot-actions">
+            <button onClick={() => callPhone(PHONE)}>📞 {PHONE_VIEW}</button>
+            <button onClick={() => openLink(MAP_URL)}>📍 Xaritada ochish</button>
+          </div>
+          <small>Yoqimli ishtaha!</small>
         </footer>
       </main>
 
+      {toast && !open && <div className="toast" key={toast.k}>✓ {toast.t} — savatga qo‘shildi</div>}
       {count > 0 && !open && (
         <button className="cartbar" onClick={() => setStep('cart')}>
-          <span className="cb-count">{count}</span>
+          <span className="cb-count" key={count}>{count}</span>
           <span className="cb-label">Savatni ko‘rish</span>
           <b>{money(sub)}</b>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M9 6l6 6-6 6" /></svg>
         </button>
       )}
 

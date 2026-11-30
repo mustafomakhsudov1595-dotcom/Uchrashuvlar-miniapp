@@ -6,7 +6,7 @@ export function initTelegram() {
     tg.ready();
     tg.expand();
     tg.disableVerticalSwipes?.();
-    tg.setHeaderColor?.('#1c1410');
+    tg.setHeaderColor?.('#0d0a07'); tg.setBackgroundColor?.('#0d0a07'); tg.setBottomBarColor?.('#0d0a07');
     document.documentElement.dataset.tg = tg.colorScheme || '';
   } catch {}
 }
