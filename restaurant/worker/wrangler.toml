@@ -6,6 +6,8 @@ compatibility_date = "2025-01-01"
 RESTAURANT_NAME = "Sazan cafe"
 # GitHub Pages dagi mini-ilova manzili (oxirida / bilan):
 WEBAPP_URL = "https://sazan-menu.uchrashuvlar-mini-app.workers.dev/"
+PHONE = "+998917792021"
+PHONE_VIEW = "+998 91 779 20 21"
 MAP_URL = "https://maps.app.goo.gl/9LPsxcNkH96CdxUWA"
 # Buyurtmalar tushadigan chat/guruh ID (botga /id yozib bilib oling):
 ADMIN_CHAT_ID = ""

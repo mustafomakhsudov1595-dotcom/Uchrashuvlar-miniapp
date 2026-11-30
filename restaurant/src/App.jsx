@@ -188,7 +188,12 @@ function Done({ res, onClose }) {
 
 export default function App() {
   const { cart, change: rawChange, clear } = useCart();
-  const [mode, setModeState] = useState(() => { try { return localStorage.getItem('lenzor-mode') || 'delivery'; } catch { return 'delivery'; } });
+  const [mode, setModeState] = useState(() => {
+    const ok = (m) => MODES.some((x) => x.id === m);
+    const q = new URLSearchParams(location.search).get('mode') || tg?.initDataUnsafe?.start_param;
+    if (ok(q)) return q;
+    try { const m = localStorage.getItem('lenzor-mode'); return ok(m) ? m : 'delivery'; } catch { return 'delivery'; }
+  });
   const setMode = (m) => { setModeState(m); try { localStorage.setItem('lenzor-mode', m); } catch {} };
   const [detail, setDetail] = useState(null);
   const [step, setStep] = useState(null); // null | cart | form | done
@@ -302,10 +307,12 @@ export default function App() {
       {detail && <Detail it={detail} q={cart[detail.id]} change={change} onClose={() => setDetail(null)} />}
       {step && (
         <Sheet onClose={closeAll} tall>
+          <div key={step} className="step">
           {step === 'cart' && <CartView lines={lines} sub={sub} change={change} mode={mode} setMode={setMode} onNext={() => setStep('form')} onClose={closeAll} />}
           {step === 'form' && <Checkout lines={lines} sub={sub} mode={mode} setMode={setMode} user={tg?.initDataUnsafe?.user}
             onBack={() => setStep('cart')} onDone={(r) => { setResult(r); clear(); setStep('done'); }} />}
           {step === 'done' && result && <Done res={result} onClose={closeAll} />}
+          </div>
         </Sheet>
       )}
     </div>

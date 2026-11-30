@@ -90,33 +90,74 @@ async function handleOrder(request, env) {
   return json(env, { ok: true, id });
 }
 
+const greet = () => {
+  const h = (new Date().getUTCHours() + 5) % 24; // Toshkent vaqti
+  return h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+};
+
+function keyboard(env) {
+  const u = (mode) => ({ url: `${env.WEBAPP_URL}${mode ? `?mode=${mode}` : ''}` });
+  return { inline_keyboard: [
+    [{ text: '🍽️  Menyuni ochish', web_app: u() }],
+    [{ text: '🛵 Dastavka', web_app: u('delivery') }, { text: '🥡 Olib ketish', web_app: u('pickup') }],
+    [{ text: '🍽️ Zalda yeyish', web_app: u('dinein') }],
+    [{ text: '📍 Manzil', url: env.MAP_URL || env.WEBAPP_URL }, { text: '📞 Aloqa', callback_data: 'contact' }],
+  ] };
+}
+
+async function sendWelcome(env, chat, user) {
+  const name = esc(user?.first_name || '');
+  const caption =
+    `✨ <b>${greet()}${name ? ', ' + name : ''}!</b>\n\n` +
+    `<b>${esc(env.RESTAURANT_NAME || 'Restoran')}</b> botiga xush kelibsiz.\n` +
+    `Mazali milliy taomlar — sazan, kabob, kofte, manti va yangi salatlar.\n\n` +
+    `Qanday qulay bo'lsa, shunday buyurtma bering:\n` +
+    `🛵 <b>Dastavka</b> — uyingizgacha yetkazamiz\n` +
+    `🥡 <b>Olib ketish</b> — tayyor bo'lganda olib keting\n` +
+    `🍽️ <b>Zalda</b> — oldindan joy band qiling\n\n` +
+    `👇 Boshlash uchun <b>Menyuni ochish</b> tugmasini bosing`;
+  await tgApi(env, 'sendChatAction', { chat_id: chat, action: 'upload_photo' });
+  const r = await tgApi(env, 'sendPhoto', { chat_id: chat, photo: `${env.WEBAPP_URL}img/welcome.jpg`, caption, parse_mode: 'HTML', reply_markup: keyboard(env) });
+  if (!r.ok) await tgApi(env, 'sendMessage', { chat_id: chat, text: caption, parse_mode: 'HTML', reply_markup: keyboard(env) });
+}
+
 async function handleWebhook(request, env) {
   const upd = await request.json().catch(() => null);
+  if (upd?.callback_query) {
+    const q = upd.callback_query;
+    await tgApi(env, 'answerCallbackQuery', { callback_query_id: q.id });
+    if (q.data === 'contact' && q.message?.chat) {
+      await tgApi(env, 'sendMessage', { chat_id: q.message.chat.id, parse_mode: 'HTML',
+        text: `📞 <b>Aloqa</b>\nTelefon: ${esc(env.PHONE_VIEW || env.PHONE)}\n📍 Manzil: ${esc(env.MAP_URL || '')}` });
+      if (env.PHONE) await tgApi(env, 'sendContact', { chat_id: q.message.chat.id, phone_number: env.PHONE, first_name: env.RESTAURANT_NAME || 'Restoran' });
+    }
+    return new Response('ok');
+  }
   const m = upd?.message;
   if (!m?.chat) return new Response('ok');
-  const text = m.text || '';
-  const open = { inline_keyboard: [[{ text: '🍽️ Menyuni ochish', web_app: { url: env.WEBAPP_URL } }]] };
-  if (text.startsWith('/start') || text.startsWith('/menu')) {
-    await tgApi(env, 'sendMessage', { chat_id: m.chat.id, parse_mode: 'HTML', reply_markup: open,
-      text: `Assalomu alaykum! <b>${esc(env.RESTAURANT_NAME || 'Restoran')}</b> botiga xush kelibsiz 👋\n\nMenyuni ko'ring va buyurtma bering:\n🛵 Yetkazib berish\n🥡 Olib ketish\n🍽️ Zalda yeyish` });
-  } else if (text.startsWith('/id')) {
-    await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `Chat ID: ${m.chat.id}` });
-  } else if (text.startsWith('/location')) {
-    if (env.MAP_URL) await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `📍 Manzil: ${env.MAP_URL}` });
-  } else {
-    await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: 'Buyurtma berish uchun menyuni oching 👇', reply_markup: open });
-  }
+  const text = (m.text || '').trim();
+  const cmd = text.split(/[\s@]/)[0];
+  if (cmd === '/start' || cmd === '/menu') await sendWelcome(env, m.chat.id, m.from);
+  else if (cmd === '/id') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `Chat ID: ${m.chat.id}` });
+  else if (cmd === '/location') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `📍 Manzil: ${env.MAP_URL || ''}`, reply_markup: keyboard(env) });
+  else if (cmd === '/contact' || cmd === '/help') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, parse_mode: 'HTML', reply_markup: keyboard(env),
+    text: `📞 <b>${esc(env.RESTAURANT_NAME)}</b>\nTelefon: ${esc(env.PHONE_VIEW || env.PHONE)}\n\nBuyurtma berish uchun menyuni oching 👇` });
+  else if (m.chat.type === 'private') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: 'Buyurtma berish uchun menyuni oching 👇', reply_markup: keyboard(env) });
   return new Response('ok');
 }
 
 async function handleSetup(url, env) {
   if (!env.SETUP_KEY || url.searchParams.get('key') !== env.SETUP_KEY) return new Response('Forbidden', { status: 403 });
-  const hook = `${url.origin}/webhook`;
+  const name = env.RESTAURANT_NAME || 'Restoran';
   const out = {
-    webhook: await tgApi(env, 'setWebhook', { url: hook, secret_token: env.WEBHOOK_SECRET || undefined, allowed_updates: ['message'] }),
+    webhook: await tgApi(env, 'setWebhook', { url: `${url.origin}/webhook`, secret_token: env.WEBHOOK_SECRET || undefined, allowed_updates: ['message', 'callback_query'] }),
     menu: await tgApi(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Menyu', web_app: { url: env.WEBAPP_URL } } }),
     commands: await tgApi(env, 'setMyCommands', { commands: [
-      { command: 'start', description: 'Menyuni ochish' }, { command: 'menu', description: 'Menyu va buyurtma' }, { command: 'location', description: 'Restoran manzili' }] }),
+      { command: 'start', description: 'Boshlash va menyuni ochish' }, { command: 'menu', description: 'Menyu va buyurtma' },
+      { command: 'contact', description: 'Telefon va aloqa' }, { command: 'location', description: 'Restoran manzili' }] }),
+    description: await tgApi(env, 'setMyDescription', { description:
+      `${name} — milliy taomlar menyusi va onlayn buyurtma.\n\n🛵 Dastavka · 🥡 Olib ketish · 🍽️ Zalda yeyish\n\nBoshlash uchun START tugmasini bosing.` }),
+    short: await tgApi(env, 'setMyShortDescription', { short_description: `${name}: menyu, dastavka, olib ketish va joy band qilish 🍽️` }),
   };
   return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json' } });
 }
