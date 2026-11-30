@@ -4,7 +4,7 @@ import { Dashboard } from './pages/Dashboard.jsx';
 import { Orders } from './pages/Orders.jsx';
 import { Products } from './pages/Products.jsx';
 import { Categories, Settings } from './pages/More.jsx';
-import { Icon, Logo, Toast } from './ui.jsx';
+import { Icon, Logo, Spinner, Toast } from './ui.jsx';
 
 function Login({ onOk }) {
   const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -30,12 +30,19 @@ const NAV = [['dash', 'chart', 'Statistika'], ['orders', 'bag', 'Buyurtmalar'], 
 
 export default function App() {
   const [auth, setAuth] = useState(hasToken());
+  const [tgTry, setTgTry] = useState(!hasToken() && !!window.Telegram?.WebApp?.initData);
   const [page, setPage] = useState(() => location.hash.slice(1) || 'dash');
   const [toast, setToast] = useState(null);
   const [newCount, setNewCount] = useState(0);
   const prev = useRef(null);
   const say = useCallback((m, kind = 'ok') => { setToast({ m, kind, k: Date.now() }); setTimeout(() => setToast(null), 2600); }, []);
 
+  // Telegram ichida: ulangan admin bo'lsa, parolsiz kirish
+  useEffect(() => {
+    if (!tgTry) return;
+    call('/admin/login-tg', 'POST', { initData: window.Telegram.WebApp.initData })
+      .then((d) => { setToken(d.token); setAuth(true); }).catch(() => {}).finally(() => setTgTry(false));
+  }, [tgTry]);
   useEffect(() => { const f = () => setAuth(false); window.addEventListener('ya-logout', f); return () => window.removeEventListener('ya-logout', f); }, []);
   useEffect(() => { const f = () => setPage(location.hash.slice(1) || 'dash'); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   const go = (p) => { location.hash = p; setPage(p); window.scrollTo({ top: 0 }); };
@@ -58,6 +65,7 @@ export default function App() {
     return () => { stop = true; clearInterval(t); };
   }, [auth, say]);
 
+  if (tgTry) return <div className="login"><div className="logincard"><Spinner /></div></div>;
   if (!auth) return <Login onOk={() => setAuth(true)} />;
   const logout = () => { setToken(''); setAuth(false); };
   const P = { say, go };

@@ -184,5 +184,6 @@ export class YardimDB extends DurableObject {
   /* ---- admin bildirishnoma chatlari ---- */
   addAdmin(chat) { this.sql.exec(`INSERT OR IGNORE INTO admins(chat_id) VALUES(?)`, Number(chat)); }
   removeAdmin(chat) { this.sql.exec(`DELETE FROM admins WHERE chat_id=?`, Number(chat)); }
+  isAdminChat(id) { return this.rows(`SELECT 1 x FROM admins WHERE chat_id=?`, Number(id)).length > 0; }
   adminChats() { return this.rows(`SELECT chat_id FROM admins`).map((r) => r.chat_id); }
 }

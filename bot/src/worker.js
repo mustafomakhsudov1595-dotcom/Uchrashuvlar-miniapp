@@ -44,6 +44,15 @@ async function verifyInitData(env, initData) {
   } catch { return null; }
 }
 
+async function setupAdminChat(env, chat) {
+  await tgApi(env, 'setChatMenuButton', { chat_id: chat, menu_button: { type: 'web_app', text: 'Admin', web_app: { url: env.ADMIN_URL + '/' } } });
+  await tgApi(env, 'sendMessage', {
+    chat_id: chat, parse_mode: 'HTML',
+    text: '✅ <b>Admin rejimi yoqildi.</b>\nYangi buyurtmalar shu yerga keladi.\n\nAdmin panel mini ilova sifatida ochiladi — pastdagi <b>Admin</b> tugmasini yoki quyidagi tugmani bosing 👇',
+    reply_markup: { inline_keyboard: [[{ text: '🔐 Admin panelni ochish', web_app: { url: env.ADMIN_URL + '/' } }], [{ text: "🛍 Do'kon (mijoz ko'rinishi)", web_app: { url: env.APP_URL + '/' } }]] },
+  });
+}
+
 const STATUS_TEXT = {
   new: 'Qabul qilindi', confirmed: 'Tasdiqlandi ✅', shipping: "Yo'lga chiqdi 🚚", delivered: 'Yetkazildi 🎉', cancelled: 'Bekor qilindi ❌',
 };
@@ -83,7 +92,7 @@ async function handleBot(env, db, update) {
       tgApi(env, 'deleteMessage', { chat_id: chat, message_id: m.message_id });
       if (rest[0] && safeEq(rest[0], env.ADMIN_PASSWORD)) {
         await db.addAdmin(chat);
-        await tgApi(env, 'sendMessage', { chat_id: chat, text: `✅ Bildirishnomalar yoqildi. Yangi buyurtmalar shu yerga keladi.\n\n🔐 Admin panel: ${env.ADMIN_URL}`, disable_web_page_preview: true });
+        await setupAdminChat(env, chat);
       } else await tgApi(env, 'sendMessage', { chat_id: chat, text: "Format: /admin <parol>" });
     } else await tgApi(env, 'sendMessage', { chat_id: chat, text: 'Katalogni ochish uchun tugmani bosing 👇\n/start · /maslahat · /manzil', reply_markup: mainKeyboard(env) });
   }
@@ -113,7 +122,7 @@ async function api(request, env, ctx, db, url) {
     let order;
     try { order = await db.createOrder({ ...b, tgUser }); } catch (e) { return fail(e.message); }
     ctx.waitUntil((async () => {
-      for (const chat of await db.adminChats()) await tgApi(env, 'sendMessage', { chat_id: chat, text: orderText(order), parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🔐 Admin panelda ochish', url: env.ADMIN_URL }]] } });
+      for (const chat of await db.adminChats()) await tgApi(env, 'sendMessage', { chat_id: chat, text: orderText(order), parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🔐 Admin panelda ochish', web_app: { url: env.ADMIN_URL + '/#orders' } }]] } });
       if (tgUser) await tgApi(env, 'sendMessage', { chat_id: tgUser, text: `✅ Buyurtmangiz qabul qilindi!\n№ <b>${order.id}</b> · ${money(order.total)}\n\nTez orada siz bilan bog'lanamiz. Rahmat! ❤️`, parse_mode: 'HTML' });
     })());
     return json({ id: order.id, total: order.total, status: order.status });
@@ -125,6 +134,13 @@ async function api(request, env, ctx, db, url) {
     if (!(await db.loginAllowed(ip))) return fail("Juda ko'p urinish. 10 daqiqadan so'ng qayta urining.", 429);
     const { password } = await body();
     if (!password || !safeEq(password, env.ADMIN_PASSWORD)) { await db.loginFailed(ip); return fail("Parol noto'g'ri", 401); }
+    return json({ token: await makeToken(env) });
+  }
+
+  if (method === 'POST' && path === '/admin/login-tg') {
+    const { initData } = await body();
+    const uid = initData ? await verifyInitData(env, initData) : null;
+    if (!uid || !(await db.isAdminChat(uid))) return fail('Bu Telegram akkaunt admin sifatida ulanmagan. Botga /admin <parol> yozing yoki parol bilan kiring.', 401);
     return json({ token: await makeToken(env) });
   }
 
@@ -154,6 +170,7 @@ async function api(request, env, ctx, db, url) {
     if (p === '/categories' && method === 'GET') return json((await db.shop()).categories);
     if (p === '/categories' && method === 'POST') return json({ id: await db.saveCategory(await body()) });
     if (seg[0] === 'categories' && seg[1] && method === 'DELETE') return json({ ok: await db.deleteCategory(seg[1]) });
+    if (p === '/tg-setup' && method === 'POST') { for (const c of await db.adminChats()) await setupAdminChat(env, c); return json({ ok: true }); }
     if (p === '/settings' && method === 'GET') return json({ settings: await db.getSettings(), admins: (await db.adminChats()).length });
     if (p === '/settings' && method === 'PUT') return json({ settings: await db.setSettings(await body()) });
     if (p === '/upload' && method === 'POST') { const b = await body(); return json({ img: 'u:' + (await db.saveImage(b.mime, b.data)) }); }
