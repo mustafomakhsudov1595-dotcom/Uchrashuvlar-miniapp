@@ -1,0 +1,17 @@
+name = "lenzor-bot"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+RESTAURANT_NAME = "Lenzor"
+# GitHub Pages dagi mini-ilova manzili (oxirida / bilan):
+WEBAPP_URL = "https://mustafomakhsudov1595-dotcom.github.io/Uchrashuvlar-miniapp/restaurant/"
+MAP_URL = "https://maps.app.goo.gl/9LPsxcNkH96CdxUWA"
+# Buyurtmalar tushadigan chat/guruh ID (botga /id yozib bilib oling):
+ADMIN_CHAT_ID = ""
+ALLOWED_ORIGIN = "https://mustafomakhsudov1595-dotcom.github.io"
+
+# MAXFIY qiymatlar kodga yozilmaydi, quyidagi buyruqlar bilan beriladi:
+#   npx wrangler secret put BOT_TOKEN
+#   npx wrangler secret put SETUP_KEY        (ixtiyoriy uzun parol)
+#   npx wrangler secret put WEBHOOK_SECRET   (ixtiyoriy uzun parol)

@@ -1,8 +1,11 @@
-name: Deploy shop mini app
+name: Deploy mini apps
+# GitHub Pages bitta sayt beradi, shuning uchun ikkala ilova bitta papkaga yig'iladi:
+#   /              -> do'kon (shop)
+#   /restaurant/   -> restoran menyusi
 on:
   push:
     branches: [main]
-    paths: ['shop/**']
+    paths: ['shop/**', 'restaurant/**', '.github/workflows/deploy-shop.yml']
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 jobs:
@@ -14,6 +17,9 @@ jobs:
         with: { node-version: 22 }
       - run: npm install && npm run build
         working-directory: shop
+      - run: npm install && npm run build
+        working-directory: restaurant
+      - run: mkdir -p shop/dist/restaurant && cp -r restaurant/dist/. shop/dist/restaurant/
       - uses: actions/upload-pages-artifact@v3
         with: { path: shop/dist }
   deploy:
