@@ -41,7 +41,11 @@ Qoidalar:
 
     fun run(userText: String): String {
         val key = Prefs.claudeKey(ctx)
-        if (key.isBlank()) return "Claude API kaliti kiritilmagan."
+        if (key.isBlank()) {
+            val g = Prefs.geminiKey(ctx)
+            if (g.isBlank()) return "Claude yoki Gemini API kaliti kiritilmagan."
+            return runGemini(g, userText)
+        }
 
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "user").put("content", userText))
@@ -82,6 +86,84 @@ Qoidalar:
         } catch (e: Exception) {
             JarvisService.log("Xato: ${e.message}")
             "Xatolik: ${e.message?.take(150)}"
+        }
+    }
+
+    // ---------------------------------------------------------------- Gemini (tekin)
+
+    private fun runGemini(key: String, userText: String): String {
+        val contents = JSONArray()
+        contents.put(
+            JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", userText)))
+        )
+        return try {
+            for (step in 0 until MAX_STEPS) {
+                val resp = callGemini(key, contents)
+                val cand = resp.optJSONArray("candidates")?.optJSONObject(0)
+                    ?: return "Gemini javob bermadi: ${resp.toString().take(150)}"
+                val content = cand.optJSONObject("content")
+                    ?: return "Gemini bo'sh javob berdi."
+                val parts = content.optJSONArray("parts") ?: JSONArray()
+                contents.put(content)
+
+                val calls = ArrayList<JSONObject>()
+                val sb = StringBuilder()
+                for (i in 0 until parts.length()) {
+                    val p = parts.getJSONObject(i)
+                    if (p.has("functionCall")) calls.add(p.getJSONObject("functionCall"))
+                    else if (p.has("text") && !p.optBoolean("thought", false)) sb.append(p.optString("text")).append(' ')
+                }
+                if (calls.isEmpty()) return sb.toString().trim().ifBlank { "Tayyor." }
+
+                val responseParts = JSONArray()
+                for (c in calls) {
+                    val name = c.getString("name")
+                    val args = c.optJSONObject("args") ?: JSONObject()
+                    val out = execute(name, args)
+                    JarvisService.log("  $name($args) -> ${out.take(120)}")
+                    responseParts.put(
+                        JSONObject().put(
+                            "functionResponse",
+                            JSONObject().put("name", name)
+                                .put("response", JSONObject().put("result", out))
+                        )
+                    )
+                }
+                contents.put(JSONObject().put("role", "user").put("parts", responseParts))
+            }
+            "Vazifa juda uzoq cho'zildi, to'xtatdim."
+        } catch (e: Exception) {
+            JarvisService.log("Xato: ${e.message}")
+            "Xatolik: ${e.message?.take(150)}"
+        }
+    }
+
+    private fun callGemini(key: String, contents: JSONArray): JSONObject {
+        val decls = JSONArray()
+        val t = tools()
+        for (i in 0 until t.length()) {
+            val tool = t.getJSONObject(i)
+            val schema = tool.getJSONObject("input_schema")
+            val d = JSONObject().put("name", tool.getString("name")).put("description", tool.getString("description"))
+            if (schema.getJSONObject("properties").length() > 0) d.put("parameters", schema)
+            decls.put(d)
+        }
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
+            .put("contents", contents)
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
+
+        val req = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent")
+            .header("x-goog-api-key", key)
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IOException("Gemini ${r.code}: ${text.take(200)}")
+            return JSONObject(text)
         }
     }
 

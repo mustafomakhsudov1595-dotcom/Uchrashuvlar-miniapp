@@ -21,6 +21,7 @@ class MainActivity : Activity() {
 
     private lateinit var claudeKey: EditText
     private lateinit var picoKey: EditText
+    private lateinit var geminiKey: EditText
     private lateinit var cmdBox: EditText
     private lateinit var status: TextView
     private lateinit var logView: TextView
@@ -54,10 +55,12 @@ class MainActivity : Activity() {
 
         label("Anthropic (Claude) API kaliti")
         claudeKey = input("sk-ant-...", Prefs.claudeKey(this), true)
+        label("YOKI Google Gemini API kaliti (TEKIN, aistudio.google.com/apikey)")
+        geminiKey = input("AIza...", Prefs.geminiKey(this), true)
         label("Picovoice AccessKey (\"Jarvis\" so'zi uchun, console.picovoice.ai — bepul)")
         picoKey = input("Picovoice AccessKey", Prefs.picoKey(this), true)
         button("Kalitlarni saqlash") {
-            Prefs.save(this, claudeKey.text.toString(), picoKey.text.toString())
+            Prefs.save(this, claudeKey.text.toString(), picoKey.text.toString(), geminiKey.text.toString())
             Toast.makeText(this, "Saqlandi", Toast.LENGTH_SHORT).show()
             refresh()
         }
@@ -79,7 +82,7 @@ class MainActivity : Activity() {
         }
         button("5. JARVIS'NI YOQISH") {
             if (!hasMic()) { askPermissions(); return@button }
-            Prefs.save(this, claudeKey.text.toString(), picoKey.text.toString())
+            Prefs.save(this, claudeKey.text.toString(), picoKey.text.toString(), geminiKey.text.toString())
             startForegroundService(Intent(this, JarvisService::class.java))
             refresh()
         }
@@ -94,7 +97,7 @@ class MainActivity : Activity() {
             val cmd = cmdBox.text.toString().trim()
             if (cmd.isEmpty()) return@button
             if (!hasMic()) { askPermissions(); return@button }
-            Prefs.save(this, claudeKey.text.toString(), picoKey.text.toString())
+            Prefs.save(this, claudeKey.text.toString(), picoKey.text.toString(), geminiKey.text.toString())
             startForegroundService(
                 Intent(this, JarvisService::class.java)
                     .setAction(JarvisService.ACTION_TEXT)
@@ -142,7 +145,7 @@ class MainActivity : Activity() {
         status.text = "Mikrofon: ${if (hasMic()) "OK" else "yo'q"}\n" +
             "Accessibility: ${if (acc) "OK" else "yoqilmagan"}\n" +
             "Jarvis xizmati: ${if (JarvisService.running) "ishlayapti" else "o'chiq"}\n" +
-            "Claude kaliti: ${if (Prefs.claudeKey(this).isBlank()) "yo'q" else "bor"}   " +
+            "Claude: ${if (Prefs.claudeKey(this).isBlank()) "yo'q" else "bor"}  Gemini: ${if (Prefs.geminiKey(this).isBlank()) "yo'q" else "bor"}  " +
             "Picovoice: ${if (Prefs.picoKey(this).isBlank()) "yo'q" else "bor"}"
     }
 }
