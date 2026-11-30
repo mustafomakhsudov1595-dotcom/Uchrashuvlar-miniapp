@@ -89,7 +89,7 @@ export function Checkout({ lines, total, settings, card, close, onDone }) {
     setUp(true); setErr('');
     try {
       const blob = await shrink(file);
-      const r = await api('/receipt', { method: 'POST', body: blob, raw: true, headers: { 'content-type': 'image/jpeg' } });
+      const r = await api('/receipt', { method: 'POST', body: blob, raw: true, headers: { 'content-type': blob.type || 'image/jpeg' } });
       setF((x) => ({ ...x, receipt: r.url })); notify();
     } catch (er) { setErr(er.message || 'Rasm yuklanmadi'); notify('error'); }
     setUp(false);

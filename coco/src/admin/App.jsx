@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { api, money } from '../shared/api.js';
 import { confirmDialog, notify, haptic } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
+import { shrink } from '../shared/img.js';
 
 const DAY = 86400000;
 const counted = (o) => o.status !== 'cancelled' && o.status !== 'awaiting';
@@ -258,16 +259,6 @@ function Products({ d, reload, say }) {
   );
 }
 
-// Rasmni brauzerda kichraytirib yuboradi (tezroq yuklanadi)
-async function shrink(file, max = 1100) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
-}
-
 function ProductForm({ p, d, close, done }) {
   const [f, setF] = useState({ ...p, price: p.price === '' ? '' : String(p.price) });
   const [busy, setBusy] = useState(false);
@@ -278,16 +269,18 @@ function ProductForm({ p, d, close, done }) {
 
   async function upload(e) {
     const files = [...e.target.files]; e.target.value = '';
+    if (!files.length) return;
     setBusy(true); setErr('');
-    try {
-      const urls = [];
-      for (const file of files.slice(0, 6 - f.images.length)) {
+    const urls = []; let lastErr = '';
+    for (const file of files.slice(0, 6 - f.images.length)) {
+      try {
         const blob = await shrink(file);
-        const r = await api('/admin/upload', { method: 'POST', body: blob, raw: true, headers: { 'content-type': 'image/jpeg' } });
+        const r = await api('/admin/upload', { method: 'POST', body: blob, raw: true, headers: { 'content-type': blob.type || 'image/jpeg' } });
         urls.push(r.url);
-      }
-      setF((x) => ({ ...x, images: [...x.images, ...urls] }));
-    } catch (er) { setErr(er.message); }
+      } catch (er) { lastErr = er.message || 'Rasm yuklanmadi'; }
+    }
+    if (urls.length) setF((x) => ({ ...x, images: [...x.images, ...urls] }));
+    if (lastErr) setErr(urls.length ? `Ba'zi rasmlar yuklanmadi: ${lastErr}` : lastErr);
     setBusy(false);
   }
   async function save() {
