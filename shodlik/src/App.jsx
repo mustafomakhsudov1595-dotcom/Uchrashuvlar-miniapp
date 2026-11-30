@@ -18,6 +18,52 @@ const STATUS = {
 };
 const catOf = (id) => CATEGORIES.find((c) => c.id === id);
 
+const Icon = ({ n }) => {
+  const d = {
+    home: <><path d="M3.5 10.8 12 3.5l8.5 7.3V20a1 1 0 0 1-1 1H15v-6h-6v6H4.5a1 1 0 0 1-1-1z" /></>,
+    bag: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V7a3 3 0 0 1 6 0v1" /></>,
+    box: <><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z" /><path d="m3.5 7.5 8.5 4.5 8.5-4.5M12 12v9" /></>,
+    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.1" /></>,
+    search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
+    heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z" />,
+    trash: <><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" /></>,
+  }[n];
+  return <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+};
+
+function useScrolled(th = 44) {
+  const [s, setS] = useState(false);
+  useEffect(() => { const f = () => setS(window.scrollY > th); f(); window.addEventListener('scroll', f, { passive: true }); return () => window.removeEventListener('scroll', f); }, [th]);
+  return s;
+}
+
+function Seg({ value, options, onChange }) {
+  const i = Math.max(0, options.findIndex((o) => o[0] === value));
+  return (
+    <div className="seg" style={{ '--n': options.length, '--i': i }}>
+      <span className="thumbseg" />
+      {options.map(([v, label]) => <button key={v} className={v === value ? 'on' : ''} onClick={() => { haptic(); onChange(v); }}>{label}</button>)}
+    </div>
+  );
+}
+
+function SwipeRow({ onDelete, children }) {
+  const [x, setX] = useState(0); const [drag, setDrag] = useState(false); const st = useRef(null);
+  const down = (e) => { st.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, base: x, lock: null }; };
+  const move = (e) => {
+    const s = st.current; if (!s) return; const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+    if (!s.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; s.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; }
+    if (s.lock === 'x') { setDrag(true); setX(Math.max(-96, Math.min(0, s.base + dx))); }
+  };
+  const up = () => { setDrag(false); setX((v) => (v < -44 ? -88 : 0)); st.current = null; };
+  return (
+    <div className="swipe">
+      <button className="swdel" onClick={onDelete}><Icon n="trash" />O'chirish</button>
+      <div className={'swfront' + (drag ? ' drag' : '')} style={{ transform: `translateX(${x}px)` }} onTouchStart={down} onTouchMove={move} onTouchEnd={up}>{children}</div>
+    </div>
+  );
+}
+
 function usePersist(key, init) {
   const [v, setV] = useState(() => store.get(key, init));
   useEffect(() => store.set(key, v), [key, v]);
@@ -51,14 +97,14 @@ function Card({ p, q, fav, onFav, onChange, onOpen, i }) {
           {p.hit && <span className="badge gold">★ Hit</span>}
           {p.isNew && <span className="badge green">Yangi</span>}
         </div>
-        <button className={'heart' + (fav ? ' on' : '')} onClick={(e) => { e.stopPropagation(); onFav(p.id); }} aria-label="Sevimli">{fav ? '♥' : '♡'}</button>
+        <button className={'heart' + (fav ? ' on' : '')} onClick={(e) => { e.stopPropagation(); onFav(p.id); }} aria-label="Sevimli"><svg viewBox="0 0 24 24" className="hic" fill={fav ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z" /></svg></button>
       </div>
       <div className="info">
         <div className="name" onClick={() => onOpen(p)}>{p.name}</div>
         <div className="size">{p.size}</div>
         <div className="buy">
           <div className="price"><b>{fmt(p.price)}</b>{p.oldPrice && <s>{fmt(p.oldPrice)}</s>}</div>
-          {q ? <Qty q={q} onChange={(d) => onChange(p.id, d)} /> : <button className="plus" onClick={() => onChange(p.id, 1)} aria-label="Savatga">+</button>}
+          {q ? <Qty q={q} onChange={(d) => onChange(p.id, d)} /> : <button className="plus" onClick={() => onChange(p.id, 1)} aria-label="Savatga">Qo'shish</button>}
         </div>
       </div>
     </div>
@@ -66,9 +112,20 @@ function Card({ p, q, fav, onFav, onChange, onOpen, i }) {
 }
 
 function Sheet({ onClose, children }) {
+  const ref = useRef(null); const st = useRef(null);
+  const down = (e) => { if (ref.current.scrollTop <= 0) st.current = { y: e.touches[0].clientY, dy: 0 }; };
+  const move = (e) => {
+    const s = st.current; if (!s) return; const dy = e.touches[0].clientY - s.y;
+    if (dy > 0) { s.dy = dy; ref.current.style.transition = 'none'; ref.current.style.transform = `translateY(${dy}px)`; }
+  };
+  const up = () => {
+    const s = st.current; st.current = null; if (!s) return;
+    ref.current.style.transition = ''; if (s.dy > 110) onClose(); else ref.current.style.transform = '';
+  };
+  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet" ref={ref} onClick={(e) => e.stopPropagation()} onTouchStart={down} onTouchMove={move} onTouchEnd={up}>
         <i className="grip" />
         <button className="close" onClick={onClose} aria-label="Yopish">✕</button>
         {children}
@@ -87,7 +144,7 @@ function Detail({ p, q, fav, onFav, onChange, onClose }) {
       <p className="desc">{p.desc}</p>
       <div className="drow">
         <div className="price"><b>{fmt(p.price)}</b>{p.oldPrice && <s>{fmt(p.oldPrice)}</s>}</div>
-        <button className={'heart inline' + (fav ? ' on' : '')} onClick={() => onFav(p.id)}>{fav ? '♥' : '♡'}</button>
+        <button className={'heart inline' + (fav ? ' on' : '')} onClick={() => onFav(p.id)}><svg viewBox="0 0 24 24" className="hic" fill={fav ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z" /></svg></button>
       </div>
       {q ? <div className="dbuy"><Qty big q={q} onChange={(d) => onChange(p.id, d)} /><b className="dsum">{fmt(q * p.price)}</b></div>
         : <button className="cta" onClick={() => onChange(p.id, 1)}>Savatga qo'shish · {fmt(p.price)}</button>}
@@ -114,10 +171,11 @@ function Home({ cart, change, favs, toggleFav, setOpen }) {
 
   return (
     <>
+      <div className="large"><h1>Do'kon</h1><p>Shodlik market</p></div>
       <section className="hero">
         <div className="glow" />
         <img src="./img/sign.jpg" alt="Shodlik" className="herologo" />
-        <h1>Kundalik mahsulotlar <em>qulay narxda</em></h1>
+        <h2>Kundalik mahsulotlar <em>qulay narxda</em></h2>
         <p>Yangi, sifatli va ishonchli — buyurtmani bir necha bosishda bering.</p>
         <div className="herobtns">
           <button className="gbtn" onClick={() => document.getElementById('list')?.scrollIntoView({ behavior: 'smooth' })}>🛍 Xarid qilish</button>
@@ -125,13 +183,13 @@ function Home({ cart, change, favs, toggleFav, setOpen }) {
         </div>
       </section>
 
-      <div className="search"><span>🔍</span><input placeholder="Mahsulot qidirish..." value={query} onChange={(e) => setQuery(e.target.value)} />{query && <button onClick={() => setQuery('')}>✕</button>}</div>
+      <div className="search"><Icon n="search" /><input placeholder="Mahsulot qidirish..." value={query} onChange={(e) => setQuery(e.target.value)} />{query && <button onClick={() => setQuery('')}>✕</button>}</div>
 
       <h3 className="sec">Kategoriyalar</h3>
       <div className="cats">
         {[{ id: 'all', name: 'Hammasi', icon: '✨', c: ['#e11d2e', '#8f0f1c'] }, { id: 'fav', name: 'Sevimli', icon: '❤️', c: ['#ff6b81', '#c4264a'] }, ...CATEGORIES].map((c) => (
           <button key={c.id} className={'cat' + (cat === c.id ? ' on' : '')} onClick={() => { setCat(c.id); haptic(); }}>
-            <span className="ci" style={{ background: `linear-gradient(135deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span>
+            <span className="ci" style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span>
             <b>{c.name}</b>
             {c.id !== 'all' && c.id !== 'fav' && counts(c.id) === 0 && <small>tez orada</small>}
           </button>
@@ -190,7 +248,7 @@ function CartPage({ items, total, change, clear, goHome, goOrders, onOrdered }) 
   };
 
   if (manual) return (
-    <div className="page"><h2 className="ptitle">📋 Buyurtmangiz tayyor</h2>
+    <div className="page"><div className="large inpage"><h1>Buyurtma</h1></div>
       <p className="muted">Bu oyna Telegram tashqarisida ochilgan. Matnni nusxalab, do'konga yuboring yoki qo'ng'iroq qiling.</p>
       <pre className="order">{manual}</pre>
       <button className="cta" onClick={() => { try { navigator.clipboard?.writeText(manual); } catch {} }}>📋 Nusxa olish</button>
@@ -199,36 +257,32 @@ function CartPage({ items, total, change, clear, goHome, goOrders, onOrdered }) 
   );
 
   if (!items.length) return (
-    <div className="page center"><div className="bigemoji">🛒</div><h2>Savat bo'sh</h2><p className="muted">Yoqqan mahsulotlarni savatga qo'shing</p>
+    <div className="page center"><div className="bigemoji">🛍️</div><h2>Savat bo'sh</h2><p className="muted">Yoqqan mahsulotlarni savatga qo'shing</p>
       <button className="cta" onClick={goHome}>Katalogga o'tish</button></div>
   );
 
   return (
     <div className="page">
-      <div className="ptitlerow"><h2 className="ptitle">🛒 Savat</h2><button className="link sm" onClick={() => { clear(); haptic(); }}>Tozalash</button></div>
-      <div className="panel">
+      <div className="large inpage"><h1>Savat</h1><button className="link sm" onClick={() => { clear(); haptic(); }}>Tozalash</button></div>
+      <div className="panel list">
         {items.map((i) => (
-          <div className="crow" key={i.id}>
+          <SwipeRow key={i.id} onDelete={() => { change(i.id, -i.q); notify('warning'); }}>
+          <div className="crow">
             <div className="cimg"><Pic p={i} /></div>
             <div className="cinfo"><div className="name">{i.name}</div><div className="size">{i.size} · {fmt(i.price)}</div><Qty q={i.q} onChange={(d) => change(i.id, d)} /></div>
             <b className="csum">{fmt(i.price * i.q)}</b>
           </div>
+          </SwipeRow>
         ))}
       </div>
 
       <h3 className="sub">Qabul qilish usuli</h3>
-      <div className="seg">
-        <button className={f.type === 'delivery' ? 'on' : ''} onClick={() => setF({ ...f, type: 'delivery' })}>🚚 Yetkazib berish</button>
-        <button className={f.type === 'pickup' ? 'on' : ''} onClick={() => setF({ ...f, type: 'pickup' })}>🏪 Olib ketish</button>
-      </div>
+      <Seg value={f.type} onChange={(v) => setF({ ...f, type: v })} options={[['delivery', '🚚 Yetkazib berish'], ['pickup', '🏪 Olib ketish']]} />
       <h3 className="sub">To'lov</h3>
-      <div className="seg">
-        <button className={f.pay === 'cash' ? 'on' : ''} onClick={() => setF({ ...f, pay: 'cash' })}>💵 Naqd</button>
-        <button className={f.pay === 'card' ? 'on' : ''} onClick={() => setF({ ...f, pay: 'card' })}>💳 Karta</button>
-      </div>
+      <Seg value={f.pay} onChange={(v) => setF({ ...f, pay: v })} options={[['cash', '💵 Naqd'], ['card', '💳 Karta']]} />
 
       <h3 className="sub">Ma'lumotlaringiz</h3>
-      <div className="panel form">
+      <div className="panel list form">
         <label>Ism<input value={f.name} onChange={set('name')} placeholder="Ism familiya" autoComplete="name" /></label>
         <label>Telefon<input type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="+998 90 123 45 67" autoComplete="tel" /></label>
         {f.type === 'delivery' && <label>Manzil<input value={f.address} onChange={set('address')} placeholder="Shahar, ko'cha, uy, mo'ljal" autoComplete="street-address" /></label>}
@@ -253,7 +307,7 @@ function Orders({ fresh, reorder, goHome }) {
   if (loading && !orders.length) return <div className="page center"><div className="spinner" /></div>;
   if (!orders.length) return <div className="page center"><div className="bigemoji">📦</div><h2>Buyurtmalar yo'q</h2><p className="muted">Birinchi buyurtmangiz shu yerda ko'rinadi</p><button className="cta" onClick={goHome}>Xarid qilish</button></div>;
   return (
-    <div className="page"><h2 className="ptitle">📦 Buyurtmalarim</h2>
+    <div className="page"><div className="large inpage"><h1>Buyurtmalar</h1></div>
       {orders.map((o) => {
         const [em, label, step] = STATUS[o.status] || STATUS.new;
         return (
@@ -276,6 +330,7 @@ function Info() {
   const steps = ["Katalogdan mahsulot tanlang", "Savatga qo'shing", "Ism, telefon va manzilni yozing", "Operator tasdiqlaydi — biz yetkazamiz"];
   return (
     <div className="page">
+      <div className="large inpage"><h1>Ma'lumot</h1></div>
       <div className="infohero"><img src="./img/sign.jpg" alt="Shodlik" /><p>Oilangiz uchun kerakli barcha kundalik mahsulotlar bir joyda.</p></div>
       <div className="perks">{perks.map(([e, t, d]) => <div className="perk" key={t}><span>{e}</span><b>{t}</b><small>{d}</small></div>)}</div>
       <h3 className="sub">Qanday buyurtma beriladi?</h3>
@@ -299,12 +354,15 @@ export default function App() {
   const [favs, setFavs] = usePersist('shodlik-favs', []);
   const [fresh, setFresh] = useState(0);
   const [bump, setBump] = useState(0);
+  const [toast, setToast] = useState('');
+  const scrolled = useScrolled();
   const first = useRef(true);
+  const TITLES = { home: "Do'kon", cart: 'Savat', orders: 'Buyurtmalar', info: "Ma'lumot" };
 
   const change = (id, d) => {
     haptic();
     setCart((c) => { const q = (c[id] || 0) + d; const n = { ...c }; if (q <= 0) delete n[id]; else n[id] = q; return n; });
-    if (d > 0) setBump((b) => b + 1);
+    if (d > 0) { setBump((b) => b + 1); const p = PRODUCTS.find((x) => x.id === id); if (p && !cart[id]) { setToast(p.name); clearTimeout(window.__t); window.__t = setTimeout(() => setToast(''), 1600); } }
   };
   const toggleFav = (id) => { haptic(); setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id])); };
   const items = PRODUCTS.filter((p) => cart[p.id]).map((p) => ({ ...p, q: cart[p.id] }));
@@ -318,10 +376,10 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <img src="./logo.png" alt="" className="tlogo" />
-        <div className="tname"><b>Shodlik</b><small>market</small></div>
-        <button className="tcart" key={bump} onClick={() => goTab('cart')} aria-label="Savat">🛒{count > 0 && <i>{count}</i>}</button>
+      <header className={'topbar' + (scrolled ? ' scrolled' : '')}>
+        <div className="tleft"><img src="./logo.png" alt="" className="tlogo" /></div>
+        <div className={'ttitle' + (scrolled ? ' show' : '')}>{TITLES[tab]}</div>
+        <button className="tcart" key={bump} onClick={() => goTab('cart')} aria-label="Savat"><Icon n="bag" />{count > 0 && <i>{count}</i>}</button>
       </header>
 
       <main key={tab} className="view">
@@ -332,17 +390,18 @@ export default function App() {
       </main>
 
       {tab === 'home' && count > 0 && (
-        <button className="floatcart" onClick={() => goTab('cart')}><span>🛒 Savat · {count} ta</span><b>{fmt(total)}</b></button>
+        <button className="floatcart" onClick={() => goTab('cart')}><span><Icon n="bag" />Savat · {count} ta</span><b>{fmt(total)}</b></button>
       )}
 
       <nav className="nav">
-        {[['home', '🏠', 'Katalog'], ['cart', '🛒', 'Savat'], ['orders', '📦', 'Buyurtmalar'], ['info', 'ℹ️', "Ma'lumot"]].map(([id, ic, label]) => (
+        {[['home', 'home', 'Katalog'], ['cart', 'bag', 'Savat'], ['orders', 'box', 'Buyurtmalar'], ['info', 'info', "Ma'lumot"]].map(([id, ic, label]) => (
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => goTab(id)}>
-            <span>{ic}{id === 'cart' && count > 0 && <i>{count}</i>}</span><small>{label}</small>
+            <span><Icon n={ic} />{id === 'cart' && count > 0 && <i>{count}</i>}</span><small>{label}</small>
           </button>
         ))}
       </nav>
 
+      <div className={'toast' + (toast ? ' show' : '')}>✓ Savatga qo'shildi<small>{toast}</small></div>
       {open && <Detail p={open} q={cart[open.id]} fav={favs.includes(open.id)} onFav={toggleFav} onChange={change} onClose={() => setOpen(null)} />}
     </div>
   );
