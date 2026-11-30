@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { computePrice, CATALOG, PHONE } from './catalog.js';
+import { computePrice, CATALOG, PHONE } from './public/catalog.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -203,10 +203,8 @@ async function api(req, res, url) {
 
 function serveStatic(res, url) {
   let p = decodeURIComponent(url.pathname);
-  if (p === '/catalog.js') p = null;
-  const file = p === null ? path.join(__dir, 'catalog.js')
-    : path.join(__dir, 'public', p === '/' ? 'index.html' : p === '/admin' ? 'admin.html' : p);
-  const root = p === null ? __dir : path.join(__dir, 'public');
+  const root = path.join(__dir, 'public');
+  const file = path.join(root, p === '/' ? 'index.html' : p === '/admin' ? 'admin.html' : p);
   if (!path.resolve(file).startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); return res.end('Topilmadi');
   }

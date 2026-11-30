@@ -1,0 +1,19 @@
+name = "marryme-bot"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/tg"]
+
+[[durable_objects.bindings]]
+name = "BOOKINGS"
+class_name = "Bookings"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bookings"]
+
+[vars]
+ADMIN_IDS = ""

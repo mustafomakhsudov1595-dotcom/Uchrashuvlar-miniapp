@@ -18,3 +18,8 @@ Narxlar: `catalog.js` (bitta joyda o‘zgartiring).
 4. Doimiy ishlashi uchun serverni VPS / Render / Railway / Fly.io ga joylang (`data/` papkasi saqlanadigan disk bo‘lsin).
 
 Kompyuterda Telegramsiz sinash: `npm run dev` → http://localhost:3000 va /admin.
+
+## Cloudflare Workers'ga joylash
+`npm i && CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npx wrangler deploy`, so‘ng:
+`npx wrangler secret put BOT_TOKEN`, `npx wrangler secret put WEBHOOK_SECRET`, `wrangler.toml` dagi `ADMIN_IDS` ga admin ID larini yozing,
+va Telegramda `setWebhook` (`<url>/tg`, `secret_token=WEBHOOK_SECRET`) ni chaqiring. Ma'lumotlar Durable Object'da saqlanadi.

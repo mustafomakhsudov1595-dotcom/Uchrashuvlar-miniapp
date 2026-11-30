@@ -1,0 +1,185 @@
+// Cloudflare Workers varianti: statik fayllar (public/) + Durable Object (ma'lumot + API + Telegram webhook).
+import { DurableObject } from 'cloudflare:workers';
+import { computePrice, PHONE } from './public/catalog.js';
+
+export default {
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith('/api/') || pathname === '/tg') {
+      return env.BOOKINGS.get(env.BOOKINGS.idFromName('main')).fetch(request);
+    }
+    return env.ASSETS.fetch(request);
+  },
+};
+
+const STATUS = { pending: 'Kutilmoqda', confirmed: 'Tasdiqlandi', cancelled: 'Bekor qilindi', done: 'Yakunlandi' };
+const money = (n) => `${n.toLocaleString('en-US')}$`;
+const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const clip = (v, n) => String(v ?? '').trim().slice(0, n);
+const json = (code, obj) => new Response(JSON.stringify(obj), { status: code, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? new TextEncoder().encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return crypto.subtle.sign('HMAC', k, new TextEncoder().encode(data));
+}
+
+export class Bookings extends DurableObject {
+  constructor(state, env) {
+    super(state, env);
+    this.env = env;
+    this.admins = (env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean).map(Number);
+    this.ready = state.blockConcurrencyWhile(async () => {
+      this.db = (await state.storage.get('db')) || { seq: 0, bookings: [] };
+    });
+  }
+  save() { return this.ctx.storage.put('db', this.db); }
+  isAdmin(id) { return this.admins.includes(Number(id)); }
+
+  async tg(method, body) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${this.env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+      const j = await r.json();
+      if (!j.ok) console.error('TG', method, j.description);
+      return j.result;
+    } catch (e) { console.error('TG net', method, e.message); }
+  }
+
+  async verify(initData) {
+    if (!initData) return null;
+    const p = new URLSearchParams(initData);
+    const h = p.get('hash'); if (!h) return null;
+    p.delete('hash');
+    const str = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
+    const secret = await hmac('WebAppData', this.env.BOT_TOKEN);
+    if (hex(await hmac(secret, str)) !== h) return null;
+    if (Date.now() / 1000 - Number(p.get('auth_date') || 0) > 86400) return null;
+    try { return JSON.parse(p.get('user')); } catch { return null; }
+  }
+
+  summary(b) {
+    const lines = b.price.items.map((i) => `• ${esc(i.label)}${i.negotiable ? ' — kelishiladi' : ` — ${money(i.amount)}${i.from ? ' dan' : ''}`}`);
+    return [`<b>Bron #${b.id}</b> — ${STATUS[b.status]}`, `📅 ${esc(b.date)}${b.time ? ' ' + esc(b.time) : ''}${b.guests ? ` · 👥 ${b.guests} kishi` : ''}`,
+      `👤 ${esc(b.name)} · ${esc(b.phone)}`, '', ...lines, '',
+      `💰 <b>Jami: ${money(b.price.total)}${b.price.hasFrom ? ' dan' : ''}</b>${b.price.hasNegotiable ? ' (+ xonanda narxi)' : ''}`,
+      b.comment ? `\n💬 ${esc(b.comment)}` : '', b.adminNote ? `\n📝 Admin: ${esc(b.adminNote)}` : ''].filter((x) => x !== '').join('\n');
+  }
+  buttons(b) {
+    return { inline_keyboard: [
+      b.status !== 'confirmed' && b.status !== 'done' ? [{ text: '✅ Tasdiqlash', callback_data: `c:${b.id}` }] : [],
+      b.status !== 'cancelled' ? [{ text: '❌ Bekor qilish', callback_data: `x:${b.id}` }] : [],
+    ].filter((r) => r.length) };
+  }
+  async notifyAdmins(b, head) {
+    await Promise.all(this.admins.map((id) => this.tg('sendMessage', { chat_id: id, text: `${head}\n\n` + this.summary(b), parse_mode: 'HTML', reply_markup: this.buttons(b) })));
+  }
+  async setStatus(id, status, note) {
+    const b = this.db.bookings.find((x) => x.id === id);
+    if (!b || !STATUS[status]) return null;
+    if (status === 'confirmed' && this.db.bookings.some((x) => x.id !== b.id && x.status === 'confirmed' && x.date === b.date)) return { error: 'Bu sanada boshqa bron allaqachon tasdiqlangan' };
+    b.status = status;
+    if (note !== undefined) b.adminNote = String(note).slice(0, 300);
+    b.updatedAt = new Date().toISOString();
+    await this.save();
+    const msg = {
+      confirmed: `✅ Bron #${b.id} tasdiqlandi! Sizni ${b.date} kuni kutamiz. Savollar uchun: ${PHONE}`,
+      cancelled: `❌ Bron #${b.id} bekor qilindi.${b.adminNote ? '\nSabab: ' + b.adminNote : ''}\nBatafsil: ${PHONE}`,
+      done: `🎉 Bron #${b.id} yakunlandi. Marry Me xizmatidan foydalanganingiz uchun rahmat!`,
+    }[status];
+    this.ctx.waitUntil(this.tg('sendMessage', { chat_id: b.userId, text: msg }));
+    return b;
+  }
+
+  async fetch(request) {
+    await this.ready;
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === '/tg') return await this.webhook(request, url);
+      return await this.api(request, url);
+    } catch (e) { console.error(e); return json(500, { error: 'Server xatosi' }); }
+  }
+
+  async api(req, url) {
+    const route = url.pathname;
+    if (route === '/api/busy') return json(200, this.db.bookings.filter((b) => b.status === 'confirmed').map((b) => b.date));
+    const user = await this.verify(req.headers.get('x-init-data'));
+    if (!user) return json(401, { error: 'Telegram orqali oching' });
+    const admin = this.isAdmin(user.id);
+    const body = ['POST', 'PATCH'].includes(req.method) ? await req.json().catch(() => ({})) : {};
+
+    if (route === '/api/me') return json(200, { id: user.id, admin });
+    if (route === '/api/bookings' && req.method === 'POST') {
+      const price = computePrice(body.selection);
+      if (!price.items.length) return json(400, { error: 'Kamida bitta xizmat tanlang' });
+      const date = clip(body.date, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < new Date().toISOString().slice(0, 10)) return json(400, { error: 'Sanani to‘g‘ri tanlang' });
+      const name = clip(body.name, 60), phone = clip(body.phone, 20);
+      if (name.length < 2) return json(400, { error: 'Ismingizni kiriting' });
+      if (phone.replace(/\D/g, '').length < 9) return json(400, { error: 'Telefon raqamni to‘g‘ri kiriting' });
+      if (this.db.bookings.some((b) => b.status === 'confirmed' && b.date === date)) return json(409, { error: 'Bu sana band, boshqa sanani tanlang' });
+      if (this.db.bookings.filter((b) => b.userId === user.id && b.status === 'pending').length >= 5) return json(429, { error: 'Juda ko‘p kutilayotgan bron bor' });
+      const b = { id: ++this.db.seq, userId: user.id, tgName: [user.first_name, user.last_name].filter(Boolean).join(' '), tgUsername: user.username || '',
+        name, phone, date, time: clip(body.time, 5), guests: Math.min(5000, Math.max(0, Math.floor(Number(body.guests) || 0))), comment: clip(body.comment, 500),
+        selection: body.selection, price, status: 'pending', adminNote: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      this.db.bookings.push(b); await this.save();
+      this.ctx.waitUntil(Promise.all([this.notifyAdmins(b, '🆕 Yangi bron!'),
+        this.tg('sendMessage', { chat_id: user.id, text: `✅ Arizangiz qabul qilindi!\n\n${this.summary(b)}\n\nTez orada administrator siz bilan bog‘lanadi.`, parse_mode: 'HTML' })]));
+      return json(201, b);
+    }
+    if (route === '/api/my') return json(200, this.db.bookings.filter((b) => b.userId === user.id).sort((a, b) => b.id - a.id));
+    const cm = route.match(/^\/api\/my\/(\d+)\/cancel$/);
+    if (cm && req.method === 'POST') {
+      const b = this.db.bookings.find((x) => x.id === Number(cm[1]) && x.userId === user.id);
+      if (!b || b.status !== 'pending') return json(400, { error: 'Bekor qilib bo‘lmaydi' });
+      await this.setStatus(b.id, 'cancelled', 'Mijoz bekor qildi');
+      this.ctx.waitUntil(this.notifyAdmins(b, '⚠️ Mijoz bronni bekor qildi'));
+      return json(200, b);
+    }
+    if (route.startsWith('/api/admin')) {
+      if (!admin) return json(403, { error: 'Ruxsat yo‘q' });
+      if (route === '/api/admin/bookings' && req.method === 'GET') return json(200, [...this.db.bookings].sort((a, b) => b.id - a.id));
+      const m = route.match(/^\/api\/admin\/bookings\/(\d+)$/);
+      if (m && req.method === 'PATCH') {
+        const r = await this.setStatus(Number(m[1]), body.status, body.note);
+        return r ? (r.error ? json(409, r) : json(200, r)) : json(404, { error: 'Topilmadi' });
+      }
+      if (m && req.method === 'DELETE') {
+        const i = this.db.bookings.findIndex((x) => x.id === Number(m[1]));
+        if (i < 0) return json(404, { error: 'Topilmadi' });
+        this.db.bookings.splice(i, 1); await this.save();
+        return json(200, { ok: true });
+      }
+    }
+    return json(404, { error: 'Topilmadi' });
+  }
+
+  async webhook(req, url) {
+    if (req.headers.get('x-telegram-bot-api-secret-token') !== this.env.WEBHOOK_SECRET) return new Response('no', { status: 403 });
+    const u = await req.json();
+    const origin = url.origin;
+    if (u.message) {
+      const m = u.message, id = m.from.id, text = m.text || '';
+      if (text.startsWith('/id')) await this.tg('sendMessage', { chat_id: id, text: `Sizning Telegram ID: ${id}` });
+      else if (text.startsWith('/admin')) {
+        if (!this.isAdmin(id)) await this.tg('sendMessage', { chat_id: id, text: 'Sizda admin huquqi yo‘q.' });
+        else await this.tg('sendMessage', { chat_id: id, text: 'Admin panel:', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: origin + '/admin' } }]] } });
+      } else {
+        await this.tg('sendMessage', { chat_id: id, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '💍 Bron qilish', web_app: { url: origin + '/' } }]] },
+          text: `Assalomu alaykum, ${esc(m.from.first_name)}! 💍\n<b>Marry Me</b> xizmatiga xush kelibsiz.\n\nFotograf, videograf, dron, bezak, salyut, svet, ovoz, skripka va estrada xonandalarini tanlang — narx avtomatik hisoblanadi.\n\nAloqa: ${PHONE}` });
+      }
+    } else if (u.callback_query) {
+      const q = u.callback_query;
+      if (!this.isAdmin(q.from.id)) await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: 'Ruxsat yo‘q', show_alert: true });
+      else {
+        const [act, idStr] = q.data.split(':');
+        const r = await this.setStatus(Number(idStr), act === 'c' ? 'confirmed' : 'cancelled');
+        if (!r || r.error) await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: r?.error || 'Topilmadi', show_alert: true });
+        else {
+          await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: STATUS[r.status] });
+          await this.tg('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: this.summary(r), parse_mode: 'HTML', reply_markup: this.buttons(r) });
+        }
+      }
+    }
+    return new Response('ok');
+  }
+}

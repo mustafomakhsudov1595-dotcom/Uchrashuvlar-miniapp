@@ -1,1 +1,1 @@
-{ "name": "marryme-bot", "private": true, "type": "module", "scripts": { "start": "node server.js", "dev": "DEV_MODE=1 node server.js" }, "engines": { "node": ">=20" } }
+{"name":"marryme-bot","private":true,"type":"module","scripts":{"start":"node server.js","dev":"DEV_MODE=1 node server.js"},"engines":{"node":">=20"},"devDependencies":{"wrangler":"^4.169.1"}}
