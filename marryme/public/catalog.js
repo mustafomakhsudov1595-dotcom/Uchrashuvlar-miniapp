@@ -111,7 +111,7 @@ export function computePrice(sel, catalog = CATALOG) {
       const o = c.options.find((x) => x.id === v);
       if (o) items.push({ key: c.key, label: o.label, amount: o.price, from: !!o.from, negotiable: !!o.negotiable });
     } else if (c.type === 'toggle') {
-      if (v === true) items.push({ key: c.key, label: c.label, amount: c.price, from: !!c.from });
+      if (v === true) items.push({ key: c.key, label: c.label, amount: c.negotiable ? 0 : c.price, from: !!c.from, negotiable: !!c.negotiable });
     } else if (c.type === 'qty') {
       const n = Math.min(c.max, Math.max(0, Math.floor(Number(v) || 0)));
       if (n > 0) items.push({ key: c.key, label: `${c.label} × ${n} ${c.unitLabel}`, amount: n * c.unit });
@@ -158,7 +158,7 @@ export function sanitizeCatalog(input) {
         return { id, label: txt(o?.label, 80) || 'Variant', price: neg ? 0 : num(o?.price), ...(o?.from ? { from: true } : {}), ...(neg ? { negotiable: true } : {}) };
       });
     } else if (c.type === 'toggle') {
-      r.label = txt(c.label, 80) || title; r.price = num(c.price); if (c.from) r.from = true;
+      r.label = txt(c.label, 80) || title; r.price = c.negotiable ? 0 : num(c.price); if (c.from) r.from = true; if (c.negotiable) r.negotiable = true;
     } else {
       r.label = txt(c.label, 80) || title; r.unit = num(c.unit); r.unitLabel = txt(c.unitLabel, 20) || 'dona'; r.max = Math.max(1, num(c.max, 100) || 10);
     }

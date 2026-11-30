@@ -66,7 +66,7 @@ function card(c) {
     body = `<div class="singers">${c.options.map((o, i) => { const on = (sel[c.key] || []).includes(o.id); return `<button class="sg ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="tick">✓</span><div class="av" style="background:linear-gradient(135deg,${AV[i % AV.length]})">${esc(o.label[0])}</div><b>${esc(o.label)}</b><small>${o.negotiable ? 'narxi kelishiladi' : (o.from ? 'dan ' : '') + money(o.price)}</small></button>`; }).join('')}</div>`;
   } else if (c.type === 'toggle') {
     const on = !!sel[c.key];
-    body = `<div class="opts"><button class="opt ${on ? 'on' : ''}" data-act="toggle" data-key="${c.key}"><span class="l"><span class="chk">${on ? '✓' : ''}</span>${on ? 'Qo‘shildi' : 'Qo‘shish'}</span><b>${c.from ? 'dan ' : ''}${money(c.price)}</b></button></div>`;
+    body = `<div class="opts"><button class="opt ${on ? 'on' : ''}" data-act="toggle" data-key="${c.key}"><span class="l"><span class="chk">${on ? '✓' : ''}</span>${on ? 'Qo‘shildi' : 'Qo‘shish'}</span><b>${c.negotiable ? 'kelishiladi' : (c.from ? 'dan ' : '') + money(c.price)}</b></button></div>`;
   } else if (c.type === 'qty') {
     body = `<div class="qty"><div><b style="color:var(--acc2)">${money(c.unit)}</b> <span style="color:var(--mut)">/ 1 ${c.unitLabel}</span></div><div class="st"><button data-act="dec" data-key="${c.key}">−</button><span class="n">${sel[c.key] || 0}</span><button data-act="inc" data-key="${c.key}">+</button></div></div>`;
   }
