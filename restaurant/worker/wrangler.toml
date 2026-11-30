@@ -17,3 +17,7 @@ ALLOWED_ORIGIN = "https://sazan-menu.uchrashuvlar-mini-app.workers.dev"
 #   npx wrangler secret put BOT_TOKEN
 #   npx wrangler secret put SETUP_KEY        (ixtiyoriy uzun parol)
 #   npx wrangler secret put WEBHOOK_SECRET   (ixtiyoriy uzun parol)
+
+[[kv_namespaces]]
+binding = "DB"
+id = "a72e1c11e4384980986bfd595a2d90f9"

@@ -1,19 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORIES, VISIBLE } from './menu.js';
-import { API_URL, CURRENCY, DELIVERY_FEE, MANAGER_USERNAME, MAP_URL, MIN_DELIVERY, NAME, PHONE, PHONE_VIEW, TAGLINE } from './config.js';
-import { fmt, useCart } from './lib/cart.js';
+import { API_URL, MANAGER_USERNAME, MAP_URL, NAME, PHONE, PHONE_VIEW, TAGLINE } from './config.js';
+import { base, imgSrc, imgsOf, useMenuData } from './lib/api.js';
+import { useCart } from './lib/cart.js';
+import { flyToCart } from './lib/fly.js';
+import { Icon, Logo } from './lib/icons.jsx';
 import { callPhone, haptic, initTelegram, notify, openLink, tg } from './lib/tg.js';
 import { InfoPage, OrdersPage, Empty, PageHead, TabBar } from './pages.jsx';
-import { Detail, Dish, Hero, MODES, ModeSwitch, Qty, Sheet, Signature, Splash, Tabs, imgs, money, src, useReveal } from './ui.jsx';
+import { Detail, Dish, Hero, MODES, ModeSwitch, Num, Qty, Sheet, Signature, Splash, Tabs, Img, money, useReveal } from './ui.jsx';
 
 const WHEN = [
-  { id: 'asap', label: 'Imkon qadar tez' },
-  { id: '30', label: '30 daqiqada' },
-  { id: '60', label: '1 soatda' },
-  { id: '90', label: '1,5 soatda' },
+  { id: 'asap', label: 'Imkon qadar tez' }, { id: '30', label: '30 daqiqada' }, { id: '60', label: '1 soatda' }, { id: '90', label: '1,5 soatda' },
 ];
 
-function Checkout({ lines, sub, mode, setMode, onBack, onDone, user }) {
+function orderText(o, id) {
+  const m = MODES.find((x) => x.id === o.mode);
+  const L = [`Buyurtma #${id} — ${NAME}`, m.name, '', ...o.items.map((i) => `• ${i.name} × ${i.qty} = ${money(i.price * i.qty)}`), '', `Jami: ${money(o.total)}`, `Ism: ${o.name}`, `Tel: ${o.phone}`];
+  if (o.address) L.push(`Manzil: ${o.address}`);
+  if (o.location) L.push(`Lokatsiya: https://maps.google.com/?q=${o.location.lat},${o.location.lng}`);
+  if (o.guests) L.push(`Mehmonlar: ${o.guests}`);
+  L.push(`Vaqt: ${o.when === 'asap' ? 'imkon qadar tez' : /^\d+$/.test(o.when) ? o.when + ' daqiqada' : o.when}`, `To‘lov: ${o.pay === 'cash' ? 'naqd' : 'karta'}`);
+  if (o.comment) L.push(`Izoh: ${o.comment}`);
+  return L.join('\n');
+}
+
+function Checkout({ lines, sub, mode, setMode, onBack, onDone, user, settings }) {
   const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem('lenzor-profile') || '{}'); } catch { return {}; } }, []);
   const [name, setName] = useState(saved.name || [user?.first_name, user?.last_name].filter(Boolean).join(' '));
   const [phone, setPhone] = useState(saved.phone || '');
@@ -27,8 +37,7 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user }) {
   const [comment, setComment] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const fee = mode === 'delivery' ? DELIVERY_FEE : 0;
+  const fee = mode === 'delivery' ? settings.deliveryFee : 0;
   const total = sub + fee;
 
   const getLoc = () => {
@@ -43,73 +52,59 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user }) {
 
   const submit = async () => {
     const digits = phone.replace(/\D/g, '');
+    if (!settings.acceptOrders) return setErr(settings.notice || 'Hozir buyurtma qabul qilinmaydi');
     if (!name.trim()) return setErr('Ismingizni kiriting');
     if (digits.length < 9) return setErr('Telefon raqamni to‘liq kiriting');
     if (mode === 'delivery' && !address.trim() && !loc) return setErr('Manzilni yozing yoki lokatsiyani yuboring');
-    if (mode === 'delivery' && MIN_DELIVERY && sub < MIN_DELIVERY) return setErr(`Yetkazib berish uchun minimal buyurtma ${money(MIN_DELIVERY)}`);
+    if (mode === 'delivery' && settings.minDelivery && sub < settings.minDelivery) return setErr(`Yetkazib berish uchun minimal buyurtma ${money(settings.minDelivery)}`);
     setErr(''); setBusy(true);
     try { localStorage.setItem('lenzor-profile', JSON.stringify({ name, phone, address })); } catch {}
     const order = {
       mode, name: name.trim(), phone: phone.trim(), address: address.trim(), location: loc,
       when: clock || when, guests: mode === 'dinein' ? guests : undefined, pay, comment: comment.trim(),
-      items: lines.map((l) => ({ id: l.it.id, name: l.it.name, qty: l.q, price: l.it.price })),
-      sub, fee, total,
+      items: lines.map((l) => ({ id: l.it.id, name: l.it.name, qty: l.q, price: l.it.price })), sub, fee, total,
     };
     try {
       let id = String(Math.floor(1000 + Math.random() * 9000));
       if (API_URL) {
-        const r = await fetch(API_URL.replace(/\/$/, '') + '/order', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...order, initData: tg?.initData || '' }),
-        });
+        const r = await fetch(base() + '/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...order, initData: tg?.initData || '' }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error(j.error || 'Server xatosi');
         id = j.id || id;
-      } else if (MANAGER_USERNAME) {
-        openLink(`https://t.me/${MANAGER_USERNAME}?text=${encodeURIComponent(orderText(order, id))}`);
-      }
+      } else if (MANAGER_USERNAME) openLink(`https://t.me/${MANAGER_USERNAME}?text=${encodeURIComponent(orderText(order, id))}`);
       notify('success');
       onDone({ id, order });
     } catch (e) {
       notify('error');
-      setErr('Buyurtma yuborilmadi: ' + (e.message || 'internet xatosi') + '. Qayta urinib ko‘ring yoki qo‘ng‘iroq qiling.');
+      setErr('Buyurtma yuborilmadi: ' + (e.message || 'internet xatosi'));
     } finally { setBusy(false); }
   };
 
   return (
     <div className="checkout">
       <div className="sheet-head">
-        <button className="back" onClick={onBack} aria-label="Orqaga">‹</button>
-        <h2>Buyurtmani rasmiylashtirish</h2>
+        <button className="back" onClick={onBack} aria-label="Orqaga"><Icon n="back" size={18} sw={2} /></button>
+        <h2>Buyurtma</h2>
       </div>
       <ModeSwitch mode={mode} setMode={setMode} compact />
-
-      <label className="field"><span>Ismingiz</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ism" autoComplete="name" /></label>
-      <label className="field"><span>Telefon raqam</span>
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998 90 123 45 67" inputMode="tel" autoComplete="tel" /></label>
-
-      {mode === 'delivery' && (
-        <>
-          <label className="field"><span>Yetkazib berish manzili</span>
-            <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ko‘cha, uy, mo‘ljal" /></label>
-          <button className={'locbtn' + (loc ? ' ok' : '')} onClick={getLoc} disabled={locBusy}>
-            {loc ? '✓ Lokatsiya olindi' : locBusy ? 'Aniqlanmoqda…' : '📍 Lokatsiyamni yuborish'}
-          </button>
-        </>
-      )}
-
+      <label className="field"><span>Ismingiz</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ism" autoComplete="name" /></label>
+      <label className="field"><span>Telefon raqam</span><input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998 90 123 45 67" inputMode="tel" autoComplete="tel" /></label>
+      {mode === 'delivery' && (<>
+        <label className="field"><span>Manzil</span><textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Ko‘cha, uy, mo‘ljal" /></label>
+        <button className={'locbtn' + (loc ? ' ok' : '')} onClick={getLoc} disabled={locBusy}>
+          <Icon n={loc ? 'check' : 'pin'} size={18} sw={1.8} />{loc ? 'Lokatsiya olindi' : locBusy ? 'Aniqlanmoqda…' : 'Lokatsiyamni yuborish'}
+        </button>
+      </>)}
       {mode === 'dinein' && (
-        <div className="field"><span>Necha kishi?</span>
+        <div className="field"><span>Necha kishi</span>
           <div className="stepper">
-            <button onClick={() => setGuests((g) => Math.max(1, g - 1))}>−</button>
+            <button onClick={() => setGuests((g) => Math.max(1, g - 1))}><Icon n="minus" size={18} sw={2} /></button>
             <b>{guests}</b>
-            <button onClick={() => setGuests((g) => Math.min(30, g + 1))}>+</button>
+            <button onClick={() => setGuests((g) => Math.min(30, g + 1))}><Icon n="plus" size={18} sw={2} /></button>
           </div>
         </div>
       )}
-
-      <div className="field"><span>{mode === 'dinein' ? 'Qachon kelasiz?' : mode === 'pickup' ? 'Qachon olib ketasiz?' : 'Qachonga yetkazilsin?'}</span>
+      <div className="field"><span>{mode === 'dinein' ? 'Qachon kelasiz' : mode === 'pickup' ? 'Qachon olib ketasiz' : 'Qachonga yetkazilsin'}</span>
         <div className="chips">
           {WHEN.filter((w) => mode !== 'dinein' || w.id !== 'asap').map((w) => (
             <button key={w.id} className={!clock && when === w.id ? 'on' : ''} onClick={() => { setWhen(w.id); setClock(''); }}>{w.label}</button>
@@ -117,45 +112,29 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user }) {
           <input type="time" className={clock ? 'on' : ''} value={clock} onChange={(e) => setClock(e.target.value)} aria-label="Aniq vaqt" />
         </div>
       </div>
-
       <div className="field"><span>To‘lov usuli</span>
         <div className="chips">
-          <button className={pay === 'cash' ? 'on' : ''} onClick={() => setPay('cash')}>💵 Naqd</button>
-          <button className={pay === 'card' ? 'on' : ''} onClick={() => setPay('card')}>💳 Karta</button>
+          <button className={pay === 'cash' ? 'on' : ''} onClick={() => setPay('cash')}><Icon n="cash" size={17} />Naqd</button>
+          <button className={pay === 'card' ? 'on' : ''} onClick={() => setPay('card')}><Icon n="card" size={17} />Karta</button>
         </div>
       </div>
-
-      <label className="field"><span>Izoh (ixtiyoriy)</span>
-        <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Masalan: achchiq bo‘lmasin" /></label>
-
+      <label className="field"><span>Izoh</span><input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Masalan: achchiq bo‘lmasin" /></label>
       <div className="sum">
-        <div><span>Taomlar</span><b>{money(sub)}</b></div>
+        <div><span>Taomlar</span><b><Num v={sub} /></b></div>
         {mode === 'delivery' && <div><span>Yetkazib berish</span><b>{fee ? money(fee) : 'Bepul'}</b></div>}
-        <div className="total"><span>Jami</span><b>{money(total)}</b></div>
+        <div className="total"><span>Jami</span><b><Num v={total} /></b></div>
       </div>
+      {!settings.acceptOrders && <div className="err">{settings.notice || 'Hozir buyurtma qabul qilinmaydi'}</div>}
       {err && <div className="err">{err}</div>}
-      <button className="cta wide" onClick={submit} disabled={busy}>{busy ? 'Yuborilmoqda…' : 'Buyurtma berish'}</button>
+      <button className="cta wide" onClick={submit} disabled={busy || !settings.acceptOrders}>{busy ? 'Yuborilmoqda…' : 'Buyurtma berish'}</button>
     </div>
   );
 }
 
-function orderText(o, id) {
-  const m = MODES.find((x) => x.id === o.mode);
-  const lines = [`🧾 Buyurtma #${id} — ${NAME}`, `${m.icon} ${m.name}`, '', ...o.items.map((i) => `• ${i.name} × ${i.qty} = ${money(i.price * i.qty)}`), '',
-    `Jami: ${money(o.total)}`, `Ism: ${o.name}`, `Tel: ${o.phone}`];
-  if (o.address) lines.push(`Manzil: ${o.address}`);
-  if (o.location) lines.push(`Lokatsiya: https://maps.google.com/?q=${o.location.lat},${o.location.lng}`);
-  if (o.guests) lines.push(`Mehmonlar: ${o.guests}`);
-  lines.push(`Vaqt: ${o.when === 'asap' ? 'imkon qadar tez' : /^\d+$/.test(o.when) ? o.when + ' daqiqada' : o.when}`);
-  lines.push(`To‘lov: ${o.pay === 'cash' ? 'naqd' : 'karta'}`);
-  if (o.comment) lines.push(`Izoh: ${o.comment}`);
-  return lines.join('\n');
-}
-
-function CartView({ lines, sub, change, mode, setMode, onNext, onMenu }) {
+function CartView({ lines, sub, change, mode, setMode, onNext, onMenu, settings }) {
   if (!lines.length) return (
     <div className="page"><PageHead small="Savat" title="Savat" em="bo‘sh" />
-      <Empty icon="🛒" title="Savatingiz bo‘sh" text="Menyudan mazali taomlarni tanlang." cta="Menyuga o‘tish" onCta={onMenu} /></div>
+      <Empty icon="cart" title="Savatingiz bo‘sh" text="Menyudan mazali taomlarni tanlang." cta="Menyuga o‘tish" onCta={onMenu} /></div>
   );
   return (
     <div className="page">
@@ -164,14 +143,15 @@ function CartView({ lines, sub, change, mode, setMode, onNext, onMenu }) {
       <div className="lines">
         {lines.map(({ it, q }) => (
           <div className="line" key={it.id}>
-            {imgs(it)[0] && <img src={src(imgs(it)[0])} alt="" />}
+            {imgsOf(it)[0] ? <Img src={imgSrc(imgsOf(it)[0])} alt="" /> : <span className="noimg"><Icon n="image" size={20} /></span>}
             <div className="line-info"><b>{it.name}</b><small>{money(it.price)}</small></div>
             <Qty q={q} onChange={(d) => change(it.id, d)} />
           </div>
         ))}
       </div>
-      <div className="sum"><div className="total"><span>Jami</span><b>{money(sub)}</b></div></div>
-      <button className="cta wide" onClick={onNext}>Buyurtmani rasmiylashtirish</button>
+      <div className="sum"><div className="total"><span>Jami</span><b><Num v={sub} /></b></div></div>
+      {!settings.acceptOrders && <div className="err">{settings.notice || 'Hozir buyurtma qabul qilinmaydi'}</div>}
+      <button className="cta wide" onClick={onNext} disabled={!settings.acceptOrders}>Buyurtmani rasmiylashtirish</button>
     </div>
   );
 }
@@ -180,17 +160,18 @@ function Done({ res, onClose }) {
   const m = MODES.find((x) => x.id === res.order.mode);
   return (
     <div className="done">
-      <div className="check">✓</div>
-      <h2>Buyurtma qabul qilindi!</h2>
-      <p className="muted">№ {res.id} · {m.icon} {m.name}</p>
-      <p>Tez orada operatorimiz <b>{res.order.phone}</b> raqamiga bog‘lanib tasdiqlaydi.</p>
-      <button className="ghost wide" onClick={() => callPhone(PHONE)}>📞 Restoranga qo‘ng‘iroq</button>
+      <div className="check"><svg viewBox="0 0 52 52" width="52" height="52" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path className="draw" pathLength="1" d="M14 27l8 8 16-17" /></svg></div>
+      <h2>Buyurtma qabul qilindi</h2>
+      <p className="muted">№ {res.id} · {m.name}</p>
+      <p>Tasdiqlanishi bilan Telegram orqali xabar beramiz.</p>
+      <button className="ghost wide" onClick={() => callPhone(PHONE)}><Icon n="phone" size={18} />Restoranga qo‘ng‘iroq</button>
       <button className="cta wide" onClick={onClose}>Buyurtmalarimni ko‘rish</button>
     </div>
   );
 }
 
 export default function App() {
+  const { cats: allCats, items, settings } = useMenuData();
   const { cart, change: rawChange, clear } = useCart();
   const [mode, setModeState] = useState(() => {
     const ok = (m) => MODES.some((x) => x.id === m);
@@ -201,52 +182,56 @@ export default function App() {
   const setMode = (m) => { setModeState(m); try { localStorage.setItem('lenzor-mode', m); } catch {} };
   const [tab, setTabState] = useState('menu');
   const [orders, setOrders] = useState(() => { try { return JSON.parse(localStorage.getItem('lenzor-orders') || '[]'); } catch { return []; } });
+  const [statuses, setStatuses] = useState({});
   const setTab = (t) => { setTabState(t); window.scrollTo({ top: 0 }); };
   const [detail, setDetail] = useState(null);
-  const [step, setStep] = useState(null); // null | cart | form | done
+  const [step, setStep] = useState(null); // null | form | done
   const [result, setResult] = useState(null);
-  const [active, setActive] = useState(CATEGORIES[0].id);
-  const [toast, setToast] = useState(null);
+  const [active, setActive] = useState('');
   const secRefs = useRef({});
   const menuRef = useRef(null);
 
   useEffect(initTelegram, []);
 
-  const change = (id, d) => {
-    rawChange(id, d);
-    if (d > 0) { const it = VISIBLE.find((i) => i.id === id); setToast({ k: Date.now(), t: it?.name }); }
-  };
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 1400); return () => clearTimeout(t); }, [toast]);
+  const change = (id, d, flyImg) => { rawChange(id, d); if (d > 0 && flyImg) flyToCart(flyImg); };
 
-  const lines = useMemo(() => VISIBLE.filter((i) => cart[i.id]).map((it) => ({ it, q: cart[it.id] })), [cart]);
+  const cats = allCats.filter((c) => items.some((i) => i.cat === c.id));
+  const lines = useMemo(() => items.filter((i) => cart[i.id]).map((it) => ({ it, q: cart[it.id] })), [cart, items]);
   const count = lines.reduce((s, l) => s + l.q, 0);
   const sub = lines.reduce((s, l) => s + l.q * l.it.price, 0);
-  const cats = CATEGORIES.filter((c) => VISIBLE.some((i) => i.cat === c.id));
-  const hits = VISIBLE.filter((i) => i.hit && imgs(i)[0]);
-  const slides = useMemo(() => ['sazan.jpg', 'chuponcha.jpg', 'kofte.jpg', 'qovurma-manti.jpg'], []);
-  useReveal(cats.length + tab);
+  const hits = items.filter((i) => i.hit && imgsOf(i)[0]);
+  const slides = useMemo(() => {
+    const pick = items.filter((i) => imgsOf(i)[0]).map((i) => imgsOf(i)[0]);
+    const pref = ['sazan.jpg', 'chuponcha.jpg', 'kofte.jpg', 'qovurma-manti.jpg'].filter((x) => pick.includes(x));
+    return (pref.length >= 2 ? pref : pick).slice(0, 4);
+  }, [items]);
+  useReveal(cats.length + tab + items.length);
 
   useEffect(() => {
+    if (tab !== 'menu') return;
     const onScroll = () => {
       let cur = cats[0]?.id;
-      for (const c of cats) {
-        const el = secRefs.current[c.id];
-        if (el && el.getBoundingClientRect().top <= 130) cur = c.id;
-      }
-      setActive(cur);
+      for (const c of cats) { const el = secRefs.current[c.id]; if (el && el.getBoundingClientRect().top <= 130) cur = c.id; }
+      setActive(cur || '');
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener('scroll', onScroll);
-  }, [cats.length]);
+  }, [cats.length, tab]);
+
+  // buyurtma holatlari serverdan
+  useEffect(() => {
+    if (tab !== 'orders' || !API_URL || !tg?.initData || !orders.length) return;
+    let off = false;
+    const load = () => fetch(base() + '/api/orders/status', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Init-Data': tg.initData }, body: JSON.stringify({ ids: orders.map((o) => o.id) }) })
+      .then((r) => r.json()).then((j) => { if (!off && j.statuses) setStatuses(j.statuses); }).catch(() => {});
+    load(); const t = setInterval(load, 15000);
+    return () => { off = true; clearInterval(t); };
+  }, [tab, orders.length]);
 
   const goCat = (id) => { haptic(); secRefs.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-
   const closeAll = useCallback(() => { setDetail(null); setStep(null); }, []);
-  const goBack = useCallback(() => {
-    if (detail) setDetail(null);
-    else closeAll();
-  }, [detail, step, closeAll]);
+  const goBack = useCallback(() => { if (detail) setDetail(null); else closeAll(); }, [detail, closeAll]);
   const open = !!(detail || step);
   useEffect(() => {
     const b = tg?.BackButton;
@@ -257,80 +242,72 @@ export default function App() {
   }, [open, goBack]);
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
 
-  let n = 0;
   const reorder = (o) => {
-    o.order.items.forEach((i) => { if (i.id && VISIBLE.some((v) => v.id === i.id)) rawChange(i.id, i.qty); });
+    o.order.items.forEach((i) => { if (i.id && items.some((v) => v.id === i.id)) rawChange(i.id, i.qty); });
     setTab('cart');
   };
+  const openDetail = (it, el) => { const r = el?.getBoundingClientRect?.(); setDetail({ it, origin: r ? { top: r.top, left: r.left, right: r.right, bottom: r.bottom } : null }); };
+
+  let n = 0;
   return (
     <div className="app">
       <Splash />
       {tab === 'menu' && (<>
-      <Hero slides={slides} onScrollDown={() => menuRef.current?.scrollIntoView({ behavior: 'smooth' })} />
-
-      <section className="order-mode rv" ref={menuRef}>
-        <div className="sec-title"><small>Buyurtma</small><h2>Qanday <em>xohlaysiz?</em></h2></div>
-        <ModeSwitch mode={mode} setMode={setMode} />
-      </section>
-
-      <Signature items={hits} cart={cart} change={change} open={setDetail} />
-
-      <Tabs cats={cats} active={active} onGo={goCat} />
-
-      <main>
-        {cats.map((c, ci) => (
-          <section key={c.id} ref={(el) => (secRefs.current[c.id] = el)} className="cat">
-            <div className="cat-head rv">
-              <span className="num">{String(ci + 1).padStart(2, '0')}</span>
-              <h2>{c.name}</h2>
-              <i className="rule" />
+        <Hero slides={slides} onScrollDown={() => menuRef.current?.scrollIntoView({ behavior: 'smooth' })} />
+        <section className="order-mode rv" ref={menuRef}>
+          {!settings.acceptOrders && <div className="closed"><Icon n="clock" size={18} />{settings.notice || 'Hozir buyurtma qabul qilinmaydi'}</div>}
+          <div className="sec-title"><small>Buyurtma</small><h2>Qanday <em>xohlaysiz</em></h2></div>
+          <ModeSwitch mode={mode} setMode={setMode} />
+        </section>
+        <Signature items={hits} cart={cart} change={change} open={openDetail} />
+        <Tabs cats={cats} active={active} onGo={goCat} />
+        <main>
+          {cats.map((c, ci) => (
+            <section key={c.id} ref={(el) => (secRefs.current[c.id] = el)} className="cat">
+              <div className="cat-head rv"><span className="num">{String(ci + 1).padStart(2, '0')}</span><h2>{c.name}</h2><i className="rule" /></div>
+              <div className="dishes">
+                {items.filter((i) => i.cat === c.id).map((it) => <Dish key={it.id} it={it} q={cart[it.id]} change={change} open={openDetail} n={n++} />)}
+              </div>
+            </section>
+          ))}
+          <footer className="foot rv">
+            <Logo size={54} />
+            <b>{NAME}</b><span>{TAGLINE}</span>
+            <div className="foot-actions">
+              <button onClick={() => callPhone(PHONE)}><Icon n="phone" size={16} />{PHONE_VIEW}</button>
+              <button onClick={() => openLink(MAP_URL)}><Icon n="pin" size={16} />Xarita</button>
             </div>
-            <div className="dishes">
-              {VISIBLE.filter((i) => i.cat === c.id).map((it) => (
-                <Dish key={it.id} it={it} q={cart[it.id]} change={change} open={setDetail} n={n++} />
-              ))}
-            </div>
-          </section>
-        ))}
-        <footer className="foot rv">
-          <img src="./logo.svg" alt="" width="56" height="56" />
-          <b>{NAME}</b>
-          <span>{TAGLINE}</span>
-          <div className="foot-actions">
-            <button onClick={() => callPhone(PHONE)}>📞 {PHONE_VIEW}</button>
-            <button onClick={() => openLink(MAP_URL)}>📍 Xaritada ochish</button>
-          </div>
-          <small>Yoqimli ishtaha!</small>
-        </footer>
-      </main>
+          </footer>
+        </main>
       </>)}
 
-      {tab === 'cart' && <CartView lines={lines} sub={sub} change={change} mode={mode} setMode={setMode} onNext={() => setStep('form')} onMenu={() => setTab('menu')} />}
-      {tab === 'orders' && <OrdersPage orders={orders} onReorder={reorder} onMenu={() => setTab('menu')} />}
-      {tab === 'info' && <InfoPage onMenu={() => setTab('menu')} />}
+      <div key={tab} className="tabpage">
+        {tab === 'cart' && <CartView lines={lines} sub={sub} change={change} mode={mode} setMode={setMode} settings={settings} onNext={() => setStep('form')} onMenu={() => setTab('menu')} />}
+        {tab === 'orders' && <OrdersPage orders={orders} statuses={statuses} onReorder={reorder} onMenu={() => setTab('menu')} />}
+        {tab === 'info' && <InfoPage settings={settings} onMenu={() => setTab('menu')} />}
+      </div>
 
-      {toast && !open && tab === 'menu' && <div className="toast" key={toast.k}>✓ {toast.t} — savatga qo‘shildi</div>}
       {count > 0 && !open && tab === 'menu' && (
         <button className="cartbar" onClick={() => setTab('cart')}>
           <span className="cb-count" key={count}>{count}</span>
           <span className="cb-label">Savatni ko‘rish</span>
-          <b>{money(sub)}</b>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><path d="M9 6l6 6-6 6" /></svg>
+          <b><Num v={sub} /></b>
+          <Icon n="chevR" size={18} sw={2} />
         </button>
       )}
       {!open && <TabBar tab={tab} setTab={setTab} count={count} />}
 
-      {detail && <Detail it={detail} q={cart[detail.id]} change={change} onClose={() => setDetail(null)} />}
+      {detail && <Detail it={detail.it} origin={detail.origin} q={cart[detail.it.id]} change={change} onClose={() => setDetail(null)} />}
       {step && (
         <Sheet onClose={closeAll} tall>
           <div key={step} className="step">
-          {step === 'form' && <Checkout lines={lines} sub={sub} mode={mode} setMode={setMode} user={tg?.initDataUnsafe?.user}
-            onBack={closeAll} onDone={(r) => {
-              const rec = { id: r.id, ts: Date.now(), order: r.order };
-              setOrders((o) => { const n2 = [rec, ...o].slice(0, 30); try { localStorage.setItem('lenzor-orders', JSON.stringify(n2)); } catch {} return n2; });
-              setResult(r); clear(); setStep('done');
-            }} />}
-          {step === 'done' && result && <Done res={result} onClose={() => { closeAll(); setTab('orders'); }} />}
+            {step === 'form' && <Checkout lines={lines} sub={sub} mode={mode} setMode={setMode} settings={settings} user={tg?.initDataUnsafe?.user}
+              onBack={closeAll} onDone={(r) => {
+                const rec = { id: r.id, ts: Date.now(), order: r.order };
+                setOrders((o) => { const n2 = [rec, ...o].slice(0, 30); try { localStorage.setItem('lenzor-orders', JSON.stringify(n2)); } catch {} return n2; });
+                setResult(r); clear(); setStep('done');
+              }} />}
+            {step === 'done' && result && <Done res={result} onClose={() => { closeAll(); setTab('orders'); }} />}
           </div>
         </Sheet>
       )}

@@ -58,3 +58,15 @@ Bot tokeni **hech qachon** kodga yoki GitHub ga yozilmaydi — faqat serverda ma
 
 - Buyurtma faqat Telegram ichidan qabul qilinadi: server `initData` imzosini bot tokeni bilan tekshiradi.
 - Narxlar mijoz tomondan keladi — shuning uchun operator buyurtmani telefon orqali tasdiqlaydi.
+
+## Admin panel
+
+Ochish: botga `/admin` yozing yoki `…/admin.html` manzilini oching. Parol bir marta so‘raladi va qurilmada saqlanadi.
+Parol Cloudflare Worker'da `ADMIN_PASSWORD` maxfiy qiymati sifatida turadi (almashtirish: `npx wrangler secret put ADMIN_PASSWORD` — hamma qurilmalardan qayta kirish talab qilinadi).
+
+- **Buyurtmalar:** tasdiqlash, bekor qilish, yo‘lga chiqdi/tayyor, bajarildi (mijozga Telegram'da xabar boradi).
+- **Menyu:** taom qo‘shish/o‘chirish/tahrirlash, 10 tagacha rasm, yashirish, Hit/Yangi belgilari.
+- **Kategoriyalar:** qo‘shish, nomini o‘zgartirish, tartibi, o‘chirish.
+- **Sozlamalar:** buyurtma qabul qilishni to‘xtatish, yetkazish narxi, minimal buyurtma, bildirishnomalar.
+
+Ma'lumotlar Cloudflare KV (`DB`) da, rasmlar ham shu yerda (`/api/img/<id>`), brauzerda 1280px gacha siqiladi.

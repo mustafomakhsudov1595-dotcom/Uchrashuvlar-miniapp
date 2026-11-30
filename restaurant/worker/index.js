@@ -11,8 +11,8 @@ const clip = (s, n) => String(s ?? '').slice(0, n);
 
 const cors = (env) => ({
   'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Init-Data',
 });
 const json = (env, obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', ...cors(env) } });
@@ -58,36 +58,190 @@ function orderMessage(o, id, user) {
   return L.join('\n');
 }
 
+// ---------- Ma'lumotlar (KV) ----------
+const kget = (env, k) => env.DB.get(k, 'json');
+const kput = (env, k, v) => env.DB.put(k, JSON.stringify(v));
+const DEFAULT_SETTINGS = { acceptOrders: true, deliveryFee: 0, minDelivery: 0, notice: '' };
+const getSettings = async (env) => ({ ...DEFAULT_SETTINGS, ...((await kget(env, 'settings')) || {}) });
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+const STATUS = {
+  new: 'Yangi', confirmed: 'Tasdiqlandi', delivering: "Yo'lda", ready: 'Tayyor', done: 'Bajarildi', cancelled: 'Bekor qilindi',
+};
+const CUSTOMER_MSG = {
+  confirmed: '✅ Buyurtmangiz tasdiqlandi. Tayyorlashni boshladik.',
+  delivering: "🛵 Buyurtmangiz yo'lga chiqdi!",
+  ready: '🍽️ Buyurtmangiz tayyor.',
+  done: '🙏 Rahmat! Yoqimli ishtaha.',
+  cancelled: "❌ Afsus, buyurtmangiz bekor qilindi. Savollar bo'lsa, restoranga qo'ng'iroq qiling.",
+};
+
+async function adminToken(env) {
+  return hex(await hmac(`${env.ADMIN_PASSWORD}|${env.BOT_TOKEN}`, 'sazan-admin-v1'));
+}
+async function isAdmin(request, env) {
+  const h = request.headers.get('Authorization') || '';
+  if (!env.ADMIN_PASSWORD || !h.startsWith('Bearer ')) return false;
+  const t = await adminToken(env);
+  const x = h.slice(7);
+  let d = x.length ^ t.length;
+  for (let i = 0; i < t.length; i++) d |= (x.charCodeAt(i) || 0) ^ t.charCodeAt(i);
+  return d === 0;
+}
+async function adminChats(env) {
+  const ids = ((await kget(env, 'admins')) || []).map((a) => a.id);
+  if (env.ADMIN_CHAT_ID) ids.push(env.ADMIN_CHAT_ID);
+  return [...new Set(ids)];
+}
+
+function sanitizeMenu(b) {
+  const cats = (Array.isArray(b.categories) ? b.categories : []).slice(0, 30).map((c) => ({ id: clip(c.id, 40), name: clip(c.name, 40) })).filter((c) => c.id && c.name);
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 400).map((i) => ({
+    id: clip(i.id, 40), cat: clip(i.cat, 40), name: clip(i.name, 80), desc: clip(i.desc, 400), size: clip(i.size, 40),
+    price: Math.max(0, Math.round(Number(i.price) || 0)),
+    images: (Array.isArray(i.images) ? i.images : []).slice(0, 10).map((x) => clip(x, 100)).filter(Boolean),
+    hit: !!i.hit, isNew: !!i.isNew, hidden: !!i.hidden,
+  })).filter((i) => i.id && i.name);
+  return { categories: cats, items };
+}
+
+async function saveOrder(env, o) {
+  await kput(env, `o:${o.id}`, o);
+  await env.DB.put(`oi:${String(9e12 - o.ts).padStart(13, '0')}:${o.id}`, '', { expirationTtl: 60 * 60 * 24 * 60 });
+}
+async function listOrders(env, limit = 80) {
+  const l = await env.DB.list({ prefix: 'oi:', limit });
+  const ids = l.keys.map((k) => k.name.split(':')[2]);
+  const all = await Promise.all(ids.map((id) => kget(env, `o:${id}`)));
+  return all.filter(Boolean);
+}
+
+const adminKeyboard = (id, o) => ({ inline_keyboard: o.status === 'new'
+  ? [[{ text: '✅ Tasdiqlash', callback_data: `st:${id}:confirmed` }, { text: '❌ Bekor qilish', callback_data: `st:${id}:cancelled` }]]
+  : o.status === 'confirmed'
+    ? [[{ text: o.mode === 'delivery' ? "🛵 Yo'lga chiqdi" : '🍽️ Tayyor', callback_data: `st:${id}:${o.mode === 'delivery' ? 'delivering' : 'ready'}` }, { text: '❌ Bekor', callback_data: `st:${id}:cancelled` }]]
+    : o.status === 'delivering' || o.status === 'ready' ? [[{ text: '✔️ Bajarildi', callback_data: `st:${id}:done` }]] : [] });
+
+async function setStatus(env, id, status) {
+  if (!STATUS[status]) return null;
+  const o = await kget(env, `o:${id}`);
+  if (!o) return null;
+  o.status = status; o.updated = Date.now();
+  await kput(env, `o:${id}`, o);
+  if (o.userId && CUSTOMER_MSG[status]) await tgApi(env, 'sendMessage', { chat_id: o.userId, text: `${CUSTOMER_MSG[status]}\n\nBuyurtma #${o.id}` });
+  return o;
+}
+
 async function handleOrder(request, env) {
   let o;
   try { o = await request.json(); } catch { return json(env, { ok: false, error: 'Noto‘g‘ri so‘rov' }, 400); }
   const user = await verifyInitData(o.initData, env.BOT_TOKEN);
   if (!user && env.ALLOW_UNSIGNED !== '1') return json(env, { ok: false, error: 'Buyurtmani faqat Telegram ichidan bering' }, 403);
+  const settings = await getSettings(env);
+  if (!settings.acceptOrders) return json(env, { ok: false, error: settings.notice || 'Hozir buyurtma qabul qilinmaydi' }, 403);
 
   if (!Array.isArray(o.items) || !o.items.length || o.items.length > 50) return json(env, { ok: false, error: 'Savat bo‘sh' }, 400);
+  const menu = await kget(env, 'menu');
+  const price = (i) => { const m = menu?.items?.find((x) => x.id === i.id && !x.hidden); return m ? m.price : Math.max(0, Number(i.price) || 0); };
+  const mode = MODES[o.mode] ? o.mode : 'delivery';
   const clean = {
-    mode: MODES[o.mode] ? o.mode : 'delivery',
-    name: clip(o.name, 80), phone: clip(o.phone, 30), address: clip(o.address, 300), comment: clip(o.comment, 300),
+    mode, name: clip(o.name, 80), phone: clip(o.phone, 30), address: clip(o.address, 300), comment: clip(o.comment, 300),
     when: clip(o.when, 10), pay: o.pay === 'card' ? 'card' : 'cash',
-    guests: o.mode === 'dinein' ? Math.min(30, Math.max(1, Number(o.guests) || 1)) : undefined,
-    fee: Math.max(0, Number(o.fee) || 0),
-    items: o.items.map((i) => ({ name: clip(i.name, 80), qty: Math.min(99, Math.max(1, Number(i.qty) || 1)), price: Math.max(0, Number(i.price) || 0) })),
+    guests: mode === 'dinein' ? Math.min(30, Math.max(1, Number(o.guests) || 1)) : undefined,
+    fee: mode === 'delivery' ? settings.deliveryFee : 0,
+    items: o.items.map((i) => ({ id: clip(i.id, 40), name: clip(i.name, 80), qty: Math.min(99, Math.max(1, Number(i.qty) || 1)), price: price(i) })),
   };
-  clean.total = clean.items.reduce((s, i) => s + i.price * i.qty, 0) + clean.fee;
-  const id = Date.now().toString(36).slice(-5).toUpperCase();
+  const sub = clean.items.reduce((s, i) => s + i.price * i.qty, 0);
+  if (mode === 'delivery' && settings.minDelivery && sub < settings.minDelivery) return json(env, { ok: false, error: `Minimal buyurtma ${money(settings.minDelivery)}` }, 400);
+  clean.total = sub + clean.fee;
+  const loc = o.location && Number.isFinite(o.location.lat) && Number.isFinite(o.location.lng) ? { lat: o.location.lat, lng: o.location.lng } : null;
+  const order = { ...clean, id: rid().slice(0, 6).toUpperCase(), ts: Date.now(), status: 'new', userId: user?.id || null, username: user?.username || '', location: loc };
+  await saveOrder(env, order);
 
-  const text = orderMessage(clean, id, user);
-  const sent = await tgApi(env, 'sendMessage', { chat_id: env.ADMIN_CHAT_ID, text, parse_mode: 'HTML' });
-  if (!sent.ok) return json(env, { ok: false, error: 'Restoranga yuborib bo‘lmadi' }, 502);
-  const loc = o.location;
-  if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
-    await tgApi(env, 'sendLocation', { chat_id: env.ADMIN_CHAT_ID, latitude: loc.lat, longitude: loc.lng });
+  const text = orderMessage(clean, order.id, user);
+  for (const chat of await adminChats(env)) {
+    await tgApi(env, 'sendMessage', { chat_id: chat, text, parse_mode: 'HTML', reply_markup: adminKeyboard(order.id, order) });
+    if (loc) await tgApi(env, 'sendLocation', { chat_id: chat, latitude: loc.lat, longitude: loc.lng });
   }
   if (user?.id) {
     await tgApi(env, 'sendMessage', { chat_id: user.id, parse_mode: 'HTML',
-      text: `✅ Buyurtmangiz qabul qilindi!\n\n${text.split('\n').slice(1).join('\n')}\n\nTez orada siz bilan bog'lanamiz.` });
+      text: `Buyurtmangiz qabul qilindi. Tasdiqlanishi bilan xabar beramiz.\n\n${text.split('\n').slice(1).join('\n')}` });
   }
-  return json(env, { ok: true, id });
+  return json(env, { ok: true, id: order.id });
+}
+
+// ---------- API ----------
+async function handleApi(request, env, url) {
+  const path = url.pathname;
+  const m = request.method;
+  const bad = (e, s = 400) => json(env, { ok: false, error: e }, s);
+
+  if (path === '/api/menu' && m === 'GET') {
+    const menu = await kget(env, 'menu');
+    return json(env, { menu, settings: await getSettings(env) });
+  }
+  if (path.startsWith('/api/img/') && m === 'GET') {
+    const { value, metadata } = await env.DB.getWithMetadata(`img:${path.slice(9)}`, { type: 'arrayBuffer' });
+    if (!value) return new Response('Not found', { status: 404, headers: cors(env) });
+    return new Response(value, { headers: { 'Content-Type': metadata?.ct || 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', ...cors(env) } });
+  }
+  if (path === '/api/orders/status' && m === 'POST') {
+    const user = await verifyInitData(request.headers.get('X-Init-Data'), env.BOT_TOKEN);
+    if (!user) return json(env, { ok: true, statuses: {} });
+    const { ids } = await request.json().catch(() => ({ ids: [] }));
+    const out = {};
+    for (const id of (ids || []).slice(0, 30)) { const o = await kget(env, `o:${clip(id, 10)}`); if (o && o.userId === user.id) out[o.id] = o.status; }
+    return json(env, { ok: true, statuses: out });
+  }
+  if (path === '/api/admin/login' && m === 'POST') {
+    const { password } = await request.json().catch(() => ({}));
+    if (!env.ADMIN_PASSWORD || password !== env.ADMIN_PASSWORD) { await new Promise((r) => setTimeout(r, 700)); return bad('Parol noto‘g‘ri', 401); }
+    return json(env, { ok: true, token: await adminToken(env) });
+  }
+  if (path.startsWith('/api/admin/')) {
+    if (!(await isAdmin(request, env))) return bad('Ruxsat yo‘q', 401);
+    const sub = path.slice(11);
+    if (sub === 'me' && m === 'GET') {
+      const user = await verifyInitData(request.headers.get('X-Init-Data'), env.BOT_TOKEN);
+      const admins = (await kget(env, 'admins')) || [];
+      return json(env, { ok: true, inTelegram: !!user, notify: !!user && admins.some((a) => a.id === user.id) });
+    }
+    if (sub === 'notify' && m === 'POST') {
+      const user = await verifyInitData(request.headers.get('X-Init-Data'), env.BOT_TOKEN);
+      if (!user) return bad('Telegram ichida oching');
+      const { on } = await request.json().catch(() => ({}));
+      let admins = ((await kget(env, 'admins')) || []).filter((a) => a.id !== user.id);
+      if (on) admins.push({ id: user.id, name: user.first_name || '' });
+      await kput(env, 'admins', admins);
+      if (on) await tgApi(env, 'sendMessage', { chat_id: user.id, text: '🔔 Yangi buyurtmalar haqida shu yerga xabar keladi.' });
+      return json(env, { ok: true, notify: !!on });
+    }
+    if (sub === 'menu' && m === 'PUT') { const b = sanitizeMenu(await request.json().catch(() => ({}))); await kput(env, 'menu', b); return json(env, { ok: true, menu: b }); }
+    if (sub === 'settings' && m === 'PUT') {
+      const b = await request.json().catch(() => ({}));
+      const st = { acceptOrders: b.acceptOrders !== false, deliveryFee: Math.max(0, Math.round(Number(b.deliveryFee) || 0)), minDelivery: Math.max(0, Math.round(Number(b.minDelivery) || 0)), notice: clip(b.notice, 200) };
+      await kput(env, 'settings', st);
+      return json(env, { ok: true, settings: st });
+    }
+    if (sub === 'upload' && m === 'POST') {
+      const ct = request.headers.get('Content-Type') || '';
+      if (!/^image\/(jpeg|png|webp)$/.test(ct)) return bad('Faqat rasm (jpg/png/webp)');
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength > 2_500_000) return bad('Rasm juda katta');
+      const id = rid() + rid();
+      await env.DB.put(`img:${id}`, buf, { metadata: { ct } });
+      return json(env, { ok: true, id: `u:${id}` });
+    }
+    if (sub.startsWith('img/') && m === 'DELETE') { await env.DB.delete(`img:${sub.slice(4)}`); return json(env, { ok: true }); }
+    if (sub === 'orders' && m === 'GET') return json(env, { ok: true, orders: await listOrders(env) });
+    const st = sub.match(/^orders\/([A-Za-z0-9]+)\/status$/);
+    if (st && m === 'POST') {
+      const { status } = await request.json().catch(() => ({}));
+      const o = await setStatus(env, st[1], status);
+      return o ? json(env, { ok: true, order: o }) : bad('Topilmadi', 404);
+    }
+  }
+  return bad('Topilmadi', 404);
 }
 
 const greet = () => {
@@ -125,6 +279,15 @@ async function handleWebhook(request, env) {
   const upd = await request.json().catch(() => null);
   if (upd?.callback_query) {
     const q = upd.callback_query;
+    const sm = (q.data || '').match(/^st:([A-Za-z0-9]+):(\w+)$/);
+    if (sm) {
+      const admins = ((await kget(env, 'admins')) || []).map((a) => a.id);
+      if (!admins.includes(q.from.id) && String(q.from.id) !== String(env.ADMIN_CHAT_ID)) { await tgApi(env, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Ruxsat yo‘q' }); return new Response('ok'); }
+      const o = await setStatus(env, sm[1], sm[2]);
+      await tgApi(env, 'answerCallbackQuery', { callback_query_id: q.id, text: o ? STATUS[o.status] : 'Topilmadi' });
+      if (o && q.message) await tgApi(env, 'editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: adminKeyboard(o.id, o) });
+      return new Response('ok');
+    }
     await tgApi(env, 'answerCallbackQuery', { callback_query_id: q.id });
     if (q.data === 'contact' && q.message?.chat) {
       await tgApi(env, 'sendMessage', { chat_id: q.message.chat.id, parse_mode: 'HTML',
@@ -138,6 +301,8 @@ async function handleWebhook(request, env) {
   const text = (m.text || '').trim();
   const cmd = text.split(/[\s@]/)[0];
   if (cmd === '/start' || cmd === '/menu') await sendWelcome(env, m.chat.id, m.from);
+  else if (cmd === '/admin') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: 'Admin panel (parol kerak):',
+    reply_markup: { inline_keyboard: [[{ text: 'Admin panelni ochish', web_app: { url: `${env.WEBAPP_URL}admin.html` } }]] } });
   else if (cmd === '/id') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `Chat ID: ${m.chat.id}` });
   else if (cmd === '/location') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, text: `📍 Manzil: ${env.MAP_URL || ''}`, reply_markup: keyboard(env) });
   else if (cmd === '/contact' || cmd === '/help') await tgApi(env, 'sendMessage', { chat_id: m.chat.id, parse_mode: 'HTML', reply_markup: keyboard(env),
@@ -167,6 +332,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors(env) });
     if (url.pathname === '/order' && request.method === 'POST') return handleOrder(request, env);
+    if (url.pathname.startsWith('/api/')) return handleApi(request, env, url);
     if (url.pathname === '/webhook' && request.method === 'POST') {
       if (env.WEBHOOK_SECRET && request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET) return new Response('Forbidden', { status: 403 });
       return handleWebhook(request, env);
