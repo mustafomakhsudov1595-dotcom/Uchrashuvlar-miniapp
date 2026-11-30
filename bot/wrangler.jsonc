@@ -1,0 +1,10 @@
+{
+  "name": "yardim-bot",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-27",
+  "vars": {
+    "APP_URL": "https://yardim-uz.uchrashuvlar-mini-app.workers.dev",
+    "MAP_URL": "https://maps.app.goo.gl/tzqWoBi4dZL6nsNR8",
+    "STICKERS_URL": "https://t.me/addstickers/yardimuz"
+  }
+}
