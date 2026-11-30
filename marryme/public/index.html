@@ -12,20 +12,89 @@
 </head>
 <body>
 <div id="splash" aria-hidden="true">
+  <canvas id="spc"></canvas>
+  <div class="sp-sweep"></div>
   <div class="sp-in">
-    <div class="sp-ring">💍</div>
-    <h1 class="sp-t"><span style="--i:0">M</span><span style="--i:1">a</span><span style="--i:2">r</span><span style="--i:3">r</span><span style="--i:4">y</span><span class="gap"></span><span style="--i:6">M</span><span style="--i:7">e</span></h1>
+    <div class="sp-ring" id="spring">💍</div>
+    <h1 class="sp-t" id="spt">Marry Me</h1>
     <div class="sp-line"></div>
     <div class="sp-sub">UZB</div>
     <div class="sp-tag">Unutilmas taklif</div>
   </div>
-  <div class="sp-fx" id="spfx"></div>
+  <div class="sp-glint" id="spg"></div>
 </div>
+<div id="spedge"></div>
 <script>
-(function(){var s=document.getElementById('splash'),f=document.getElementById('spfx');
-for(var i=0;i<16;i++){var e=document.createElement('i'),a=i/16*6.283,d=70+Math.random()*90;e.style.cssText='--x:'+Math.cos(a)*d+'px;--y:'+Math.sin(a)*d+'px;animation-delay:'+(0.5+Math.random()*0.5)+'s';f.appendChild(e)}
-var gone=false;function out(){if(gone)return;gone=true;s.classList.add('out');setTimeout(function(){s.remove()},700)}
-setTimeout(out,2700);s.addEventListener('click',out);})();
+(function(){
+var S=document.getElementById('splash'),E=document.getElementById('spedge');
+if(matchMedia('(prefers-reduced-motion:reduce)').matches){S.remove();E.remove();return}
+document.body.classList.add('pre');
+var cv=document.getElementById('spc'),ctx=cv.getContext('2d'),T=document.getElementById('spt'),R=document.getElementById('spring'),G=document.getElementById('spg');
+var W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';ctx.scale(dpr,dpr);
+function spr(c){var k=document.createElement('canvas');k.width=k.height=32;var g=k.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.28,c);r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,32,32);return k}
+var SP={gold:spr('rgba(248,205,110,.85)'),rose:spr('rgba(255,110,155,.8)'),white:spr('rgba(255,246,222,.9)')};
+var rnd=Math.random,clamp=function(v,a,b){return Math.max(a,Math.min(b,v))};
+var stars=[];for(var i=0;i<70;i++)stars.push({x:rnd()*W,y:rnd()*H,s:1+rnd()*2.4,p:rnd()*6.28,f:.002+rnd()*.004});
+var parts=[],fw=[],petals=[],cx=W/2,cy=H*.46;
+function build(){
+  var cs=getComputedStyle(T),r=T.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;
+  var ow=Math.ceil(r.width+40),oh=Math.ceil(r.height+40),o=document.createElement('canvas');o.width=ow;o.height=oh;var g=o.getContext('2d');
+  g.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText('Marry Me',ow/2,oh/2+r.height*.04);
+  var d=g.getImageData(0,0,ow,oh).data,gap=W<400?3:2,ox=cx-ow/2,oy=cy-oh/2,pts=[];
+  for(var y=0;y<oh;y+=gap)for(var x=0;x<ow;x+=gap)if(d[(y*ow+x)*4+3]>140)pts.push([ox+x,oy+y]);
+  while(pts.length>1900)pts.splice((rnd()*pts.length)|0,1);
+  var M=Math.max(W,H)*.75;
+  pts.forEach(function(p){var a=rnd()*6.28,rd=(.45+rnd()*.9)*M;parts.push({tx:p[0],ty:p[1],sx:Math.cos(a)*rd,sy:Math.sin(a)*rd,d:rnd()*450,du:800+rnd()*350,sw:(rnd()-.5)*5,ph:rnd()*6.28,s:3+rnd()*3.2,k:rnd()<.14?'rose':rnd()<.25?'white':'gold'})});
+  for(var i=0;i<28;i++)petals.push({x:rnd()*W,y:-30-rnd()*H*.5,vy:.5+rnd()*.7,sw:14+rnd()*26,ph:rnd()*6.28,r:rnd()*6.28,vr:(rnd()-.5)*.06,s:6+rnd()*6,a:.55+rnd()*.35,c:['255,120,160','255,160,190','248,215,140'][i%3],at:2400+rnd()*900});
+}
+function burst(x,y,col){for(var i=0;i<54;i++){var a=i/54*6.283+rnd()*.3,v=1.2+rnd()*2.6;fw.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:0,m:900+rnd()*600,k:col||(rnd()<.7?'gold':'white'),s:7+rnd()*5})}}
+var t0=0,last=0,revealAt=3300,revealStart=-1,done=false,flags={},DUR=800;
+function ease3(u){return 1-Math.pow(1-u,3)}function eio(u){return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2}
+function setIris(r){
+  var m='radial-gradient(circle at '+cx+'px '+cy+'px,transparent '+r+'px,#000 '+(r+36)+'px)';S.style.webkitMaskImage=S.style.maskImage=m;
+  E.style.background='radial-gradient(circle at '+cx+'px '+cy+'px,transparent '+Math.max(0,r-4)+'px,rgba(255,244,205,.95) '+(r+10)+'px,rgba(226,182,90,.45) '+(r+34)+'px,transparent '+(r+80)+'px)';
+}
+function finish(){if(done)return;done=true;S.remove();E.remove();document.body.classList.remove('pre')}
+function frame(now){
+  if(done)return;if(!t0){t0=now;last=now}
+  var t=now-t0,dt=Math.min(40,now-last);last=now;
+  ctx.clearRect(0,0,W,H);ctx.globalCompositeOperation='lighter';
+  var sa=clamp(t/600,0,1)*(revealStart<0?1:1-clamp((now-revealStart)/DUR,0,1));
+  stars.forEach(function(s){ctx.globalAlpha=sa*(.25+.55*Math.abs(Math.sin(t*s.f+s.p)));var z=s.s*3;ctx.drawImage(SP.white,s.x-z,s.y-z,z*2,z*2)});
+  var ga=t<2100?1:t<2900?1-.55*(t-2100)/800:.45;if(revealStart>=0)ga*=1-clamp((now-revealStart)/DUR,0,1);
+  for(var i=0;i<parts.length;i++){var p=parts[i],u=clamp((t-600-p.d)/p.du,0,1);if(u<=0)continue;
+    var e=ease3(u),an=(1-e)*p.sw,dx=p.sx*(1-e),dy=p.sy*(1-e),c=Math.cos(an),s=Math.sin(an);
+    var x=p.tx+dx*c-dy*s,y=p.ty+dx*s+dy*c;if(u>=1){x+=Math.sin(t*.003+p.ph)*.7;y+=Math.cos(t*.0027+p.ph)*.7}
+    ctx.globalAlpha=ga*(u<1?.25+.75*u:.55+.45*Math.abs(Math.sin(t*.004+p.ph)));var z=p.s*(u<1?.7+.3*u:1);ctx.drawImage(SP[p.k],x-z,y-z,z*2,z*2)}
+  if(t>500&&!flags.ring){flags.ring=1;R.classList.add('show')}
+  if(t>1800&&!flags.txt){flags.txt=1;T.classList.add('show')}
+  if(t>2100&&!flags.ln){flags.ln=1;S.classList.add('l2')}
+  if(t>2300&&!flags.gl){flags.gl=1;var rr=R.getBoundingClientRect();G.style.left=(rr.left+rr.width*.5)+'px';G.style.top=(rr.top+rr.height*.22)+'px';G.classList.add('go')}
+  if(t>2500&&!flags.f1){flags.f1=1;burst(W*.2,H*.22)}
+  if(t>2750&&!flags.f2){flags.f2=1;burst(W*.82,H*.2,'rose')}
+  if(t>3000&&!flags.f3){flags.f3=1;burst(W*.5,H*.14)}
+  for(i=fw.length-1;i>=0;i--){var f=fw[i];f.l+=dt;f.x+=f.vx*dt/16;f.y+=f.vy*dt/16;f.vy+=.035*dt/16;f.vx*=.992;var a=1-f.l/f.m;if(a<=0){fw.splice(i,1);continue}ctx.globalAlpha=a*ga2();var z=f.s*(.6+.4*a);ctx.drawImage(SP[f.k],f.x-z,f.y-z,z*2,z*2)}
+  function ga2(){return revealStart<0?1:1-clamp((now-revealStart)/DUR,0,1)}
+  ctx.globalCompositeOperation='source-over';
+  petals.forEach(function(p){if(t<p.at)return;p.y+=p.vy*dt/16*1.3;p.r+=p.vr*dt/16;var x=p.x+Math.sin(t*.0014+p.ph)*p.sw;if(p.y>H+20)return;
+    ctx.globalAlpha=p.a*ga2();ctx.save();ctx.translate(x,p.y);ctx.rotate(p.r);ctx.scale(1,.55+.45*Math.abs(Math.sin(t*.002+p.ph)));ctx.fillStyle='rgba('+p.c+',1)';ctx.beginPath();ctx.ellipse(0,0,p.s*.55,p.s,0,0,6.283);ctx.fill();ctx.restore()});
+  ctx.globalAlpha=1;
+  if(revealStart<0&&t>=revealAt){revealStart=now;document.body.classList.remove('pre')}
+  if(revealStart>=0){
+    var u=clamp((now-revealStart)/DUR,0,1),r=eio(u)*Math.hypot(W,H)*.78;setIris(r);
+    var inn=S.querySelector('.sp-in');inn.style.opacity=1-clamp(u*2.2,0,1);inn.style.transform='translate(-50%,-50%) scale('+(1+u*.3)+')';
+    if(u>=1)return finish();
+  }
+  requestAnimationFrame(frame);
+}
+function skip(){if(revealStart<0){var t=performance.now()-t0;if(t<revealAt)revealAt=t}}
+S.addEventListener('click',skip);
+var go=function(){build();requestAnimationFrame(frame)};
+var fontP=document.fonts&&document.fonts.load?document.fonts.load('700 60px "Playfair Display"'):Promise.resolve();
+Promise.race([fontP,new Promise(function(r){setTimeout(r,700)})]).then(go,go);
+setTimeout(finish,7500);
+})();
 </script>
 <div class="bokeh"></div>
 <section class="hero">
