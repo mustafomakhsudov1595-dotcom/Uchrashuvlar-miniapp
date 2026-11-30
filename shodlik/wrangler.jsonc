@@ -2,5 +2,6 @@
   "name": "shodlik-market",
   "main": "worker/index.js",
   "compatibility_date": "2025-01-01",
-  "assets": { "directory": "./dist", "run_worker_first": ["/webhook"] }
+  "assets": { "directory": "./dist", "run_worker_first": ["/webhook", "/api/*"] },
+  "kv_namespaces": [{ "binding": "KV", "id": "0e93e30648b84697846409a7f2cf3093" }]
 }
