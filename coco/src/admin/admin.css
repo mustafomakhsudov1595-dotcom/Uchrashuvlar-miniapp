@@ -118,3 +118,5 @@ select.input.mini.pick { flex: 1; min-width: 180px; }
 
 .crow2 { grid-template-columns: 62px 14px 1fr 44px; align-items: start; } .cname { display: flex; flex-direction: column; gap: 5px; min-height: 50px; justify-content: center; } .cname b { color: var(--brand); } .cname select.input.mini { width: 100%; }
 select.input.pick-full { width: 100%; margin-top: 6px; }
+
+.rvrow { align-items: center; gap: 8px; } .rvrow.off { opacity: .5; } .stars.ro { display: inline-flex; gap: 2px; vertical-align: -2px; } .stars.ro svg { color: #dccdc0; } .stars.ro svg.on { color: #f3a712; fill: #f3a712; }

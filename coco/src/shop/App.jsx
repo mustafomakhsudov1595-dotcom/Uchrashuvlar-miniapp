@@ -197,6 +197,8 @@ export default function App({ introOpen }) {
               ))}
             </div>
 
+            <Reviews data={data.reviews} />
+
             <section className="bespoke rv">
               <div className="bespoke-txt">
                 <span className="kicker">Maxsus buyurtma</span>
@@ -242,6 +244,24 @@ export default function App({ introOpen }) {
                       <b className="lt">{money(unit(p, opt) * qty)}</b>
                     </div>
                   ))}
+                  {(() => {
+                    const sug = products.filter((p) => !lines.some((l) => l.p.id === p.id) && p.badge !== 'Tugagan').slice(0, 8);
+                    return sug.length > 0 && (
+                      <div className="upsell">
+                        <div className="kicker">Yana qo'shing</div>
+                        <div className="up-row">
+                          {sug.map((p) => (
+                            <div key={p.id} className="up-card" onClick={(e) => openProduct(p, e)}>
+                              <img src={thumbOf(p.images[0])} alt="" loading="lazy" />
+                              <b>{p.name}</b>
+                              <span>{money(fromPrice(p))}</span>
+                              <button aria-label="Qo'shish" onClick={(e) => { e.stopPropagation(); if (p.options?.length || p.kind === 'set') return openProduct(p, e); add(p); setToast("Savatga qo'shildi"); }}><Icon n="plus" size={16} sw={2.8} /></button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="sum"><span>Jami</span><b>{money(total)}</b></div>
                   {!st.open && <div className="notice closed"><Icon n="clock" size={18} /><span>Hozir buyurtmalar qabul qilinmayapti</span></div>}
                   <button className="btn block" disabled={!st.open} onClick={() => setCheckout(true)}>Buyurtma berish <Icon n="right" size={18} sw={2.6} /></button>
@@ -284,15 +304,49 @@ export default function App({ introOpen }) {
       {checkout && <Checkout lines={lines} total={total} settings={st} card={shop.card} close={() => setCheckout(false)} onDone={(id, card) => { notify(); setCart({}); setCheckout(false); setTab('menu'); setDone({ id, card }); }} />}
       {done && (
         <div className="sheet-bg" onClick={() => setDone(null)}>
+          <Confetti />
           <div className="sheet done" onClick={(e) => e.stopPropagation()}>
             <div className="okmark"><Icon n="check" size={38} sw={3} /></div>
             <h2 className="serif">Buyurtma qabul qilindi!</h2>
             <p className="muted">{done.id ? <>Buyurtma raqami: <b>#{done.id}</b>. </> : null}{done.card ? "To'lovingiz tekshirilmoqda — admin tasdiqlagach buyurtma qabul qilinadi va sizga xabar beramiz." : "Tez orada siz bilan bog'lanamiz."}</p>
-            <button className="btn block" onClick={() => setDone(null)}>Yaxshi</button>
+            {IN_TG && <button className="btn block" onClick={() => { setDone(null); setTab('orders'); }}>Buyurtmani kuzatish</button>}
+            <button className={'btn block' + (IN_TG ? ' ghost' : '')} style={IN_TG ? { marginTop: 10 } : undefined} onClick={() => setDone(null)}>Yaxshi</button>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+const CONF = ['#d12a3c', '#3b1710', '#dcc08f', '#f08aa0', '#b8935a', '#ef4a5c'];
+function Confetti() {
+  const bits = useMemo(() => Array.from({ length: 44 }, (_, i) => ({
+    c: CONF[i % CONF.length], x: Math.round((Math.random() - 0.5) * 360), y: -(160 + Math.round(Math.random() * 380)), r: Math.round(Math.random() * 720 - 360), d: Math.round(Math.random() * 250), w: 5 + Math.round(Math.random() * 4), h: 14 + Math.round(Math.random() * 10),
+  })), []);
+  return <div className="confetti" aria-hidden="true">{bits.map((b, i) => <i key={i} style={{ background: b.c, width: b.w, height: b.h, '--x': b.x + 'px', '--y': b.y + 'px', '--r': b.r + 'deg', animationDelay: b.d + 'ms' }} />)}</div>;
+}
+
+function Reviews({ data }) {
+  if (!data || !data.count) return null;
+  return (
+    <section className="reviews rv">
+      <span className="kicker">Mijozlar fikri</span>
+      <div className="rv-top">
+        <div className="rv-avg"><b>{data.avg.toFixed(1)}</b><span className="stars ro">{[1, 2, 3, 4, 5].map((n) => <Icon key={n} n="star" size={18} sw={1.6} className={n <= Math.round(data.avg) ? 'on' : ''} />)}</span></div>
+        <div className="rv-count">{data.count} ta baho</div>
+      </div>
+      {data.items.length > 0 && (
+        <div className="rv-list">
+          {data.items.map((r, k) => (
+            <figure key={k} className="rv-card">
+              <span className="stars ro">{[1, 2, 3, 4, 5].map((n) => <Icon key={n} n="star" size={15} sw={1.6} className={n <= r.rating ? 'on' : ''} />)}</span>
+              <blockquote>«{r.text}»</blockquote>
+              <figcaption>{r.name}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

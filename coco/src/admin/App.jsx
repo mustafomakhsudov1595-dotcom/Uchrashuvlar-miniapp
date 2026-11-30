@@ -521,6 +521,7 @@ function Settings({ say }) {
 
       {!initData && <button className="btn block danger" style={{ marginBottom: 14 }} onClick={() => { setWebToken(''); location.reload(); }}>Chiqish</button>}
       <Staff say={say} />
+      <ReviewsAdmin say={say} />
       <Promos say={say} />
 
       <div className="card box">
@@ -652,6 +653,31 @@ function ContentsEditor({ f, setF, d }) {
       {rows.length > 0 && separate > 0 && (
         <p className="save-hint">Alohida sotib olinsa: <b>{money(separate)}</b>{price > 0 && separate > price && <> · mijoz <b>{money(separate - price)}</b> tejaydi</>}{price > 0 && price >= separate && <> · <span style={{ color: 'var(--warn)' }}>set narxi alohida narxdan arzon emas</span></>}</p>
       )}
+    </div>
+  );
+}
+
+/* ---------------- Mijozlar fikri (boshliq boshqaradi) ---------------- */
+function ReviewsAdmin({ say }) {
+  const [list, setList] = useState([]);
+  const load = () => api('/admin/reviews').then(setList).catch(() => {});
+  useEffect(() => { load(); }, []); // eslint-disable-line
+  const avg = list.length ? (list.reduce((t, r) => t + r.rating, 0) / list.length).toFixed(1) : '—';
+  return (
+    <div className="card box">
+      <h3><Icon n="star" size={18} /> Mijozlar fikri</h3>
+      <p className="muted small" style={{ marginTop: -6 }}>O'rtacha baho: <b>{avg}</b> · jami {list.length} ta. Saytda faqat matni bor va ko'rinadigan fikrlar chiqadi.</p>
+      {!list.length && <p className="muted small">Hozircha baho yo'q. Buyurtma «Topshirildi» bo'lganda mijozga baholash so'rovi yuboriladi.</p>}
+      {list.slice(0, 30).map((r) => (
+        <div key={r.id} className={'rowb rvrow' + (r.visible ? '' : ' off')}>
+          <div className="grow">
+            <b>{r.name}</b> <span className="stars ro">{[1, 2, 3, 4, 5].map((n) => <Icon key={n} n="star" size={13} sw={1.6} className={n <= r.rating ? 'on' : ''} />)}</span> <span className="muted small">#{r.order_id}</span>
+            {r.text && <div className="small">«{r.text}»</div>}
+          </div>
+          <label className="switch" title={r.visible ? "Saytda ko'rinadi" : 'Yashirin'}><input type="checkbox" checked={!!r.visible} onChange={async (e) => { await api('/admin/reviews/' + r.id, { method: 'PUT', body: { visible: e.target.checked } }); load(); }} /><i /></label>
+          <button className="btn sm danger" onClick={async () => { if (await confirmDialog("Fikr o'chirilsinmi?")) { await api('/admin/reviews/' + r.id, { method: 'DELETE' }); load(); } }}><Icon n="trash" size={14} /></button>
+        </div>
+      ))}
     </div>
   );
 }

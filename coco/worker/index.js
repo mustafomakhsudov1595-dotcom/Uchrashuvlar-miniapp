@@ -171,6 +171,15 @@ async function onMessage(env, m, sql) {
   const inv = /^\/start\s+inv_(\w+)/.exec(text);
   if (inv) return acceptInvite(env, sql, m, inv[1]);
   const myRole = roleOf(env, sql, id);
+  if (text && !text.startsWith('/') && m.chat?.type === 'private') {
+    const pend = sql.exec("SELECT id FROM reviews WHERE user_id = ? AND text = '' AND created_at > ? ORDER BY id DESC LIMIT 1", id, new Date(Date.now() - 30 * 60000).toISOString()).toArray()[0];
+    if (pend) {
+      sql.exec('UPDATE reviews SET text = ? WHERE id = ?', text.slice(0, 400), pend.id);
+      const rv = sql.exec('SELECT order_id, name, rating FROM reviews WHERE id = ?', pend.id).toArray()[0];
+      await Promise.allSettled([say(env, m.chat.id, 'Fikringiz uchun katta rahmat! 💛'), notifyReview(env, sql, rv.order_id, rv.name, rv.rating, text.slice(0, 400))]);
+      return;
+    }
+  }
   if (text.startsWith('/rol')) return say(env, m.chat.id, myRole ? `Sizning rolingiz: <b>${ROLE_NAME[myRole]}</b>` : 'Sizda xodim roli yo\'q — siz oddiy mijozsiz.');
   if (text.startsWith('/hisobot') || text.startsWith('/stat')) {
     if (myRole !== 'boss') return say(env, m.chat.id, 'Bu buyruq faqat boshliq uchun.');
@@ -346,6 +355,7 @@ async function afterStatusChange(env, sql, before, status, byRole, byName) {
   if (status === 'cancelled' && before.status === 'confirmed' || (status === 'cancelled' && before.status === 'ready')) {
     for (const id of [...staffOf(sql, 'seller'), ...(o.delivery === 'delivery' ? staffOf(sql, 'courier') : [])]) jobs.push(say(env, id, `❌ Buyurtma <b>#${o.id}</b> bekor qilindi.`));
   }
+  if (status === 'delivered' && before.user_id) jobs.push(sendRatePrompt(env, before.user_id, o.id));
   if (byRole && byRole !== 'boss') {
     const who = `${ROLE_NAME[byRole]}${byName ? ' ' + esc(byName) : ''}`;
     for (const id of bosses) jobs.push(say(env, id, `${status === 'ready' ? '🎂' : '✅'} #${o.id} — <b>${esc(STATUSES[status])}</b> (${who})`));
@@ -355,7 +365,34 @@ async function afterStatusChange(env, sql, before, status, byRole, byName) {
 }
 
 // Telegram'dagi tugmalar (boshliq, sotuvchi, dastavchik)
+async function notifyReview(env, sql, orderId, name, rating, text) {
+  const stars = '⭐'.repeat(rating);
+  const msg = `${rating <= 3 ? '⚠️' : '💬'} Yangi baho: ${stars} — <b>${esc(name)}</b> (#${orderId})${text ? `\n«${esc(text)}»` : ''}`;
+  await Promise.allSettled(allAdmins(env, sql).map((id) => say(env, id, msg)));
+}
+async function sendRatePrompt(env, userId, orderId) {
+  const row = [1, 2, 3, 4, 5].map((n) => ({ text: '⭐'.repeat(n), callback_data: `r:${orderId}:${n}` }));
+  await say(env, userId, `Buyurtma <b>#${orderId}</b> qanday bo'ldi? Iltimos, baholang 🙏`, { reply_markup: { inline_keyboard: [row.slice(0, 3), row.slice(3)] } });
+}
+async function onRateCallback(env, q, sql) {
+  const m = /^r:(\d+):([1-5])$/.exec(q.data || '');
+  const answer = (text) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text });
+  if (!m) return answer('Xato');
+  const orderId = +m[1], rating = +m[2];
+  const row = sql.exec('SELECT * FROM orders WHERE id = ? AND user_id = ?', orderId, q.from.id).toArray()[0];
+  if (!row) return answer('Topilmadi');
+  if (sql.exec('SELECT 1 FROM reviews WHERE order_id = ?', orderId).toArray().length) return answer('Siz allaqachon baholagansiz 💛');
+  const name = (ord(row).name || q.from.first_name || 'Mijoz').split(' ')[0];
+  sql.exec('INSERT INTO reviews (order_id, user_id, name, rating, text, created_at) VALUES (?, ?, ?, ?, ?, ?)', orderId, q.from.id, name, rating, '', new Date().toISOString());
+  await Promise.allSettled([
+    answer('Rahmat! ' + '⭐'.repeat(rating)),
+    q.message && tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: `Rahmat! Bahoyingiz: ${'⭐'.repeat(rating)}\n\nFikringizni yozib qoldirmoqchi bo'lsangiz, shu yerga xabar yuboring (30 daqiqa ichida) ✍️`, parse_mode: 'HTML' }),
+    notifyReview(env, sql, orderId, name, rating, ''),
+  ]);
+}
+
 async function onCallback(env, q, sql) {
+  if ((q.data || '').startsWith('r:')) return onRateCallback(env, q, sql);
   if ((q.data || '').startsWith('j:')) return onJoinCallback(env, q, sql);
   const m = /^o:(\d+):(\w+)$/.exec(q.data || '');
   const answer = (text, alert = false) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: alert });
@@ -442,7 +479,16 @@ async function api(req, env, ctx, url, sql) {
       all('SELECT * FROM categories ORDER BY sort, id'),
       all('SELECT * FROM products WHERE active = 1 ORDER BY id'),
     ]);
-    return json({ shop: SHOP, settings: getSettings(sql), categories: c.map(cat), products: pr.map(prod) });
+    const agg = first('SELECT COUNT(*) n, AVG(rating) a FROM reviews WHERE visible = 1');
+    const reviews = { count: agg.n, avg: agg.n ? Math.round(agg.a * 10) / 10 : 0, items: all("SELECT name, rating, text, created_at FROM reviews WHERE visible = 1 AND text != '' ORDER BY id DESC LIMIT 12") };
+    return json({ shop: SHOP, settings: getSettings(sql), categories: c.map(cat), products: pr.map(prod), reviews });
+  }
+
+  // Kunlar bo'yicha band buyurtmalar soni (sana tanlagich uchun)
+  if (p === '/api/availability' && m === 'GET') {
+    const cnt = {};
+    for (const r of all("SELECT data FROM orders WHERE status != 'cancelled'")) { try { const d = tash(JSON.parse(r.data).date)?.date; if (d) cnt[d] = (cnt[d] || 0) + 1; } catch {} }
+    return json({ limit: getSettings(sql).dailyLimit, days: cnt });
   }
 
   if (p === '/api/admin/web-login' && m === 'POST') {
@@ -543,6 +589,21 @@ async function api(req, env, ctx, url, sql) {
     return pr.error ? json({ error: pr.error }, 400) : json({ code: pr.code, discount: pr.discount, label: pr.label });
   }
 
+  if (p === '/api/review' && m === 'POST') {
+    const b = await body();
+    const row = first('SELECT * FROM orders WHERE id = ? AND user_id = ?', Math.round(num(b.orderId)), u.id);
+    if (!row || row.status !== 'delivered') return json({ error: 'Faqat topshirilgan buyurtmani baholash mumkin' }, 400);
+    const rating = Math.round(num(b.rating));
+    if (rating < 1 || rating > 5) return json({ error: 'Bahoni tanlang' }, 400);
+    const text = clean(b.text, 400);
+    const ex = first('SELECT id FROM reviews WHERE order_id = ?', row.id);
+    if (ex) { if (text) run('UPDATE reviews SET text = ? WHERE id = ?', text, ex.id); return json({ ok: true }); }
+    const name = clean(ord(row).name, 40).split(' ')[0] || u.first_name || 'Mijoz';
+    run('INSERT INTO reviews (order_id, user_id, name, rating, text, created_at) VALUES (?, ?, ?, ?, ?, ?)', row.id, u.id, name, rating, text, new Date().toISOString());
+    ctx.waitUntil(notifyReview(env, sql, row.id, name, rating, text));
+    return json({ ok: true });
+  }
+
   let cm;
   if ((cm = p.match(/^\/api\/orders\/(\d+)\/cancel$/)) && m === 'POST') {
     const row = first('SELECT * FROM orders WHERE id = ? AND user_id = ?', +cm[1], u.id);
@@ -555,7 +616,8 @@ async function api(req, env, ctx, url, sql) {
 
   if (p === '/api/my-orders' && m === 'GET') {
     const r = await all('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 30', u.id);
-    return json(r.map(ord));
+    const rv = Object.fromEntries(all('SELECT order_id, rating, text FROM reviews WHERE user_id = ?', u.id).map((x) => [x.order_id, { rating: x.rating, text: x.text }]));
+    return json(r.map((x) => ({ ...ord(x), review: rv[x.id] || null })));
   }
 
   if (p === '/api/admin/login' && m === 'POST') {
@@ -606,6 +668,11 @@ async function api(req, env, ctx, url, sql) {
   }
 
   let mm;
+  if (p === '/api/admin/reviews' && m === 'GET') return json(all('SELECT * FROM reviews ORDER BY id DESC LIMIT 100'));
+  if ((mm = p.match(/^\/api\/admin\/reviews\/(\d+)$/))) {
+    if (m === 'PUT') { const b = await body(); run('UPDATE reviews SET visible = ? WHERE id = ?', b.visible ? 1 : 0, +mm[1]); return json({ ok: true }); }
+    if (m === 'DELETE') { run('DELETE FROM reviews WHERE id = ?', +mm[1]); return json({ ok: true }); }
+  }
   if (p === '/api/admin/staff' && m === 'GET') {
     return json({ staff: all('SELECT user_id, role, name, username, created_at FROM staff ORDER BY role, created_at'), bosses: allAdmins(env, sql).length, joinLink: `https://t.me/${await botUsername(env)}?start=xodim` });
   }
@@ -772,6 +839,7 @@ export class Store extends DurableObject {
       if (!cols.includes('serves')) this.sql.exec("ALTER TABLE products ADD COLUMN serves INTEGER NOT NULL DEFAULT 0");
       if (!cols.includes('labels')) this.sql.exec("ALTER TABLE products ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'");
       if (!cols.includes('badge')) this.sql.exec("ALTER TABLE products ADD COLUMN badge TEXT NOT NULL DEFAULT ''");
+      this.sql.exec('CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER UNIQUE, user_id INTEGER, name TEXT, rating INTEGER NOT NULL, text TEXT NOT NULL DEFAULT \'\', visible INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS staff (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL, name TEXT, username TEXT, created_at TEXT)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, role TEXT NOT NULL, created_at TEXT NOT NULL, used_by INTEGER)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS promos (code TEXT PRIMARY KEY, type TEXT NOT NULL, value INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, expires TEXT)');
@@ -867,7 +935,7 @@ export default {
     if (/^\/(api|uploads|webhook)\//.test(url.pathname)) {
       const stub = env.STORE.get(env.STORE.idFromName('main'));
       // Rasmlar va do'kon ma'lumoti Cloudflare'ning tezkor keshidan beriladi (Durable Object'ga har safar bormaydi)
-      const cacheable = req.method === 'GET' && (url.pathname.startsWith('/uploads/') || url.pathname === '/api/shop');
+      const cacheable = req.method === 'GET' && (url.pathname.startsWith('/uploads/') || url.pathname === '/api/shop' || url.pathname === '/api/availability');
       if (cacheable) {
         const cache = caches.default;
         const key = new Request(url.origin + url.pathname, { method: 'GET' });
@@ -877,6 +945,7 @@ export default {
         if (res.ok && !res.headers.get('x-fallback')) {
           const out = new Response(res.body, res);
           if (url.pathname === '/api/shop') out.headers.set('cache-control', 'public, max-age=15');
+          if (url.pathname === '/api/availability') out.headers.set('cache-control', 'public, max-age=30');
           ctx.waitUntil(cache.put(key, out.clone()));
           return out;
         }

@@ -354,3 +354,62 @@ input[type=datetime-local].input { appearance: none; -webkit-appearance: none; m
 .setbox-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; } .serves { font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; background: var(--brand); color: #fff; padding: 5px 12px; border-radius: 999px; }
 .setbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .setbox li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; color: var(--brand2); }
 .setbox .save-chip { margin-top: 14px; display: block; text-align: center; padding: 9px 12px; font-size: 13px; }
+
+/* ===== Buyurtma: bosqichlar ===== */
+.sheet.tall { display: flex; flex-direction: column; height: min(94dvh, 860px); max-height: 94dvh; overflow: hidden; }
+.co-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px 18px; }
+.co-steps { flex: 1; display: flex; align-items: center; gap: 6px; }
+.co-steps button { display: flex; align-items: center; gap: 7px; color: var(--muted); font-weight: 800; font-size: 12px; letter-spacing: .6px; text-transform: uppercase; padding: 8px 0; }
+.co-steps button + button::before { content: ''; width: 18px; height: 2px; border-radius: 2px; background: var(--line); margin-right: 4px; }
+.co-steps i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; background: var(--card); border: 1.5px solid var(--line); color: var(--muted); transition: all .3s var(--ease); }
+.co-steps .on { color: var(--brand); } .co-steps .on i { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 6px 14px rgba(209, 42, 60, .4); }
+.co-steps .done { color: var(--ok); } .co-steps .done i { background: var(--ok); border-color: transparent; color: #fff; }
+.co-steps button:disabled { cursor: default; }
+@media (max-width: 380px) { .co-steps span { display: none; } .co-steps .on span { display: inline; } }
+.co-x { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); color: var(--brand); flex: none; }
+.co-body { flex: 1; overflow-y: auto; padding: 6px 18px 16px; overscroll-behavior: contain; }
+.co-pane { animation: paneIn .4s var(--ease); } @keyframes paneIn { from { opacity: 0; transform: translateX(22px); } }
+.co-title { font-family: var(--serif); font-size: 34px; font-weight: 700; line-height: 1; color: var(--brand); margin: 6px 0 18px; }
+.co-foot { padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+.co-err { margin: 0 0 10px; font-size: 13.5px; }
+.btn.back { width: 54px; padding: 0; flex: none; }
+.co-sum { padding: 14px 16px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); margin-bottom: 16px; }
+.co-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; } .co-line em { font-style: normal; color: var(--muted); font-weight: 700; } .co-line b { white-space: nowrap; }
+.co-meta { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
+
+/* ===== Sana va vaqt tanlagich ===== */
+.dp-days { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 4px 18px 10px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.dp-days::-webkit-scrollbar { display: none; }
+.dp-days button { flex: none; width: 66px; padding: 10px 0 9px; display: flex; flex-direction: column; align-items: center; gap: 1px; border-radius: 22px; background: var(--card); border: 1.5px solid var(--line); scroll-snap-align: start; transition: all .25s var(--ease); }
+.dp-days small { font-size: 10.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); } .dp-days b { font-family: var(--serif); font-size: 28px; line-height: 1.05; color: var(--brand); } .dp-days span { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+.dp-days button.on { background: var(--brand); border-color: var(--brand); box-shadow: 0 10px 20px rgba(42, 20, 16, .3); } .dp-days button.on small, .dp-days button.on b, .dp-days button.on span { color: #fff; }
+.dp-days button:disabled { opacity: .38; cursor: not-allowed; } .dp-days button.full span { color: var(--accent); font-weight: 800; }
+.dp-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
+@media (min-width: 420px) { .dp-slots { grid-template-columns: repeat(5, 1fr); } }
+.dp-slots button { height: 44px; border-radius: 14px; background: var(--card); border: 1.5px solid var(--line); font-weight: 800; font-size: 14px; color: var(--brand); transition: all .2s; font-variant-numeric: tabular-nums; }
+.dp-slots button.on { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 8px 16px rgba(209, 42, 60, .35); } .dp-slots button:disabled { opacity: .3; text-decoration: line-through; }
+.dp-note { margin: 12px 2px 0; font-size: 12px; color: var(--muted); }
+
+/* ===== Konfetti ===== */
+.confetti { position: fixed; left: 50%; top: 52%; z-index: 95; pointer-events: none; }
+.confetti i { position: absolute; border-radius: 3px; opacity: 0; animation: burst 1.9s cubic-bezier(.12, .7, .3, 1) forwards; }
+@keyframes burst { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 520px)) rotate(var(--r)); } }
+
+/* ===== Baholash va fikrlar ===== */
+.stars { display: inline-flex; gap: 4px; } .stars button { color: #dccdc0; transition: transform .15s var(--ease), color .2s; } .stars button.on { color: #f3a712; } .stars button.on svg { fill: #f3a712; } .stars button:active { transform: scale(.85); }
+.stars.ro svg { color: #dccdc0; } .stars.ro svg.on { color: #f3a712; fill: #f3a712; }
+.ratebox { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; background: #fff8e6; border: 1px solid #f1dfae; margin-top: 4px; } .rb-q { font-weight: 800; color: var(--brand); } .ratebox .stars { gap: 8px; }
+.ratebox textarea.input { min-height: 64px; } .rate-thanks { padding: 12px 14px; border-radius: 16px; background: #e6f6ec; color: var(--ok); font-weight: 700; }
+.rate-done { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 16px; background: var(--bg); } .rate-done em { color: var(--muted); font-size: 13px; font-style: italic; }
+.reviews { padding: 54px 0 4px; display: flex; flex-direction: column; gap: 14px; }
+.rv-top { display: flex; align-items: flex-end; gap: 16px; } .rv-avg { display: flex; flex-direction: column; gap: 4px; } .rv-avg b { font-family: var(--serif); font-size: 64px; line-height: .9; color: var(--brand); font-weight: 700; } .rv-count { padding-bottom: 6px; color: var(--muted); font-weight: 700; }
+.rv-list { display: flex; gap: 12px; overflow-x: auto; margin: 0 -18px; padding: 4px 18px 14px; scroll-snap-type: x mandatory; scrollbar-width: none; } .rv-list::-webkit-scrollbar { display: none; }
+.rv-card { flex: 0 0 min(78vw, 300px); margin: 0; padding: 18px; border-radius: 24px; background: var(--card); border: 1px solid rgba(184, 147, 90, .35); box-shadow: var(--shadow); scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; }
+.rv-card blockquote { margin: 0; font-family: var(--serif); font-size: 19px; line-height: 1.25; color: var(--brand); font-style: italic; } .rv-card figcaption { font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+
+/* ===== Savatda "yana qo'shing" ===== */
+.upsell { margin: 18px 0 6px; } .up-row { display: flex; gap: 12px; overflow-x: auto; margin: 10px -16px 0; padding: 4px 16px 10px; scrollbar-width: none; } .up-row::-webkit-scrollbar { display: none; }
+.up-card { position: relative; flex: 0 0 132px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.up-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 999px 999px 18px 18px; box-shadow: 0 0 0 1px rgba(184, 147, 90, .4); } .up-card b { font-family: var(--serif); font-size: 16px; line-height: 1.1; color: var(--brand); margin-top: 6px; } .up-card span { font-size: 12.5px; color: var(--accent); font-weight: 800; }
+.up-card button { position: absolute; right: 6px; top: 98px; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--accent); display: grid; place-items: center; box-shadow: 0 6px 14px rgba(0, 0, 0, .25); }
+.dp-days { scroll-padding: 0 18px; }
