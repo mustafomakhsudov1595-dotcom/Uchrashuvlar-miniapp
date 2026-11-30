@@ -588,8 +588,17 @@ async function api(req, env, ctx, url, sql) {
     if (!ext) return json({ error: 'Faqat JPG, PNG yoki WEBP' }, 400);
     const buf = await req.arrayBuffer();
     if (buf.byteLength > 1_500_000) return json({ error: 'Rasm juda katta' }, 400);
-    const id = hex(crypto.getRandomValues(new Uint8Array(8))) + ext;
-    await run('INSERT INTO uploads (id, type, data) VALUES (?, ?, ?)', id, type, buf);
+    const forId = req.headers.get('x-thumb-for');
+    let id;
+    if (forId) { // kichik nusxa: asosiy rasm nomiga "_t" qo'shiladi (kartalar tez yuklansin)
+      if (!/^[a-f0-9]{16}\.(jpg|png|webp)$/.test(forId) || !first('SELECT 1 FROM uploads WHERE id = ?', forId)) return json({ error: 'asosiy rasm topilmadi' }, 400);
+      if (buf.byteLength > 400_000) return json({ error: 'Kichik nusxa juda katta' }, 400);
+      id = forId.replace(/(\.\w+)$/, '_t$1');
+      run('INSERT OR REPLACE INTO uploads (id, type, data) VALUES (?, ?, ?)', id, type, buf);
+    } else {
+      id = hex(crypto.getRandomValues(new Uint8Array(8))) + ext;
+      run('INSERT INTO uploads (id, type, data) VALUES (?, ?, ?)', id, type, buf);
+    }
     return json({ url: '/uploads/' + id });
   }
 
@@ -766,8 +775,13 @@ export class Store extends DurableObject {
         ctx.waitUntil(report(this.env, this.sql, url.pathname.slice(6)));
         res = new Response('ok');
       } else if (url.pathname.startsWith('/uploads/')) {
-        const r = this.sql.exec('SELECT type, data FROM uploads WHERE id = ?', url.pathname.slice(9)).toArray()[0];
-        res = r ? new Response(r.data, { headers: { 'content-type': r.type, 'cache-control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 });
+        const id = url.pathname.slice(9);
+        let r = this.sql.exec('SELECT type, data FROM uploads WHERE id = ?', id).toArray()[0];
+        let fallback = false;
+        if (!r && /_t\.\w+$/.test(id)) { r = this.sql.exec('SELECT type, data FROM uploads WHERE id = ?', id.replace('_t.', '.')).toArray()[0]; fallback = !!r; } // eski rasmlarda kichik nusxa yo'q
+        res = r
+          ? new Response(r.data, { headers: { 'content-type': r.type, 'cache-control': fallback ? 'public, max-age=300' : 'public, max-age=31536000, immutable', ...(fallback ? { 'x-fallback': '1' } : {}) } })
+          : new Response('Not found', { status: 404 });
       } else {
         res = await api(req, this.env, ctx, url, this.sql);
       }
@@ -825,12 +839,28 @@ export default {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', day: '2-digit' }).format(new Date());
     if (kind === 'evening' && day === '01') await stub.fetch('https://do/cron/monthly', { method: 'POST' });
   },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/webhook/') && (url.pathname !== '/webhook/' + env.WEBHOOK_SECRET || req.method !== 'POST'))
       return new Response('no', { status: 403 });
     if (/^\/(api|uploads|webhook)\//.test(url.pathname)) {
       const stub = env.STORE.get(env.STORE.idFromName('main'));
+      // Rasmlar va do'kon ma'lumoti Cloudflare'ning tezkor keshidan beriladi (Durable Object'ga har safar bormaydi)
+      const cacheable = req.method === 'GET' && (url.pathname.startsWith('/uploads/') || url.pathname === '/api/shop');
+      if (cacheable) {
+        const cache = caches.default;
+        const key = new Request(url.origin + url.pathname, { method: 'GET' });
+        const hit = await cache.match(key);
+        if (hit) return hit;
+        const res = await stub.fetch(req);
+        if (res.ok && !res.headers.get('x-fallback')) {
+          const out = new Response(res.body, res);
+          if (url.pathname === '/api/shop') out.headers.set('cache-control', 'public, max-age=15');
+          ctx.waitUntil(cache.put(key, out.clone()));
+          return out;
+        }
+        return res;
+      }
       return stub.fetch(req);
     }
     return env.ASSETS.fetch(req);

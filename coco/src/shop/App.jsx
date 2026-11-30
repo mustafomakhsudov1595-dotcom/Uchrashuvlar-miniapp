@@ -3,6 +3,7 @@ import { api, money } from '../shared/api.js';
 import { openExternal, haptic, notify, onBack, initData } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
 import { Checkout, Orders } from './flows.jsx';
+import { thumbOf } from '../shared/img.js';
 
 const IN_TG = !!initData;
 const loadCache = () => { try { return JSON.parse(localStorage.getItem('coco-shop-cache')); } catch { return null; } };
@@ -150,7 +151,7 @@ export default function App({ introOpen }) {
               {shown.map((p) => (
                 <article key={p.id} className={'pcard rv' + (p.badge === 'Tugagan' ? ' soldout' : '')} onClick={(e) => openProduct(p, e)}>
                   <div className="arch">
-                    <img src={p.images[0]} alt={p.name} loading="lazy" />
+                    <img src={thumbOf(p.images[0])} alt={p.name} loading="lazy" decoding="async" />
                     {p.badge && <span className={'ribbon b-' + p.badge}>{p.badge}</span>}
                     <button className={'heart' + (favs.includes(p.id) ? ' on' : '')} aria-label="Saralangan" onClick={(e) => { e.stopPropagation(); toggleFav(p); }}><Icon n="heart" size={17} sw={2.2} /></button>
                     {p.badge !== 'Tugagan' && (
@@ -204,7 +205,7 @@ export default function App({ introOpen }) {
                 <>
                   {lines.map(({ k, p, opt, qty }) => (
                     <div key={k} className="line">
-                      <img src={p.images[0]} alt="" />
+                      <img src={thumbOf(p.images[0])} alt="" decoding="async" />
                       <div className="grow">
                         <h3>{p.name}</h3>
                         <div className="muted small">{p.options?.length ? p.options[opt].label + ' · ' : ''}{money(unit(p, opt))}</div>
@@ -371,7 +372,7 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
   return (
     <div className={'pdp' + (shown ? ' in' : '')} style={{ clipPath: `circle(${shown ? '200%' : '0px'} at ${origin.x}px ${origin.y}px)` }}>
       <div className="pdp-img" onTouchStart={(e) => setX0(e.touches[0].clientX)} onTouchEnd={swipe}>
-        {p.images.map((u, k) => <img key={u} src={u} alt={p.name} className={k === i ? 'on' : ''} loading={k < 2 ? 'eager' : 'lazy'} onClick={() => setZoom(true)} />)}
+        {p.images.map((u, k) => <img key={u} src={Math.abs(k - i) <= 1 ? u : undefined} alt={p.name} className={k === i ? 'on' : ''} decoding="async" onClick={() => setZoom(true)} />)}
         <div className="pdp-bar">
           <button onClick={close} aria-label="Orqaga"><Icon n="left" size={22} sw={2.4} /></button>
           <button className={fav ? 'on' : ''} onClick={toggleFav} aria-label="Saralangan"><Icon n="heart" size={19} sw={2.2} /></button>
@@ -389,7 +390,7 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
       {p.images.length > 1 && (
         <div className="pdp-thumbs" ref={thumbsRef}>
           {p.images.map((u, k) => (
-            <button key={u} data-k={k} className={k === i ? 'on' : ''} onClick={() => setI(k)}><img src={u} alt="" loading="lazy" />{p.labels?.[k] && <span>{p.labels[k]}</span>}</button>
+            <button key={u} data-k={k} className={k === i ? 'on' : ''} onClick={() => setI(k)}><img src={thumbOf(u)} alt="" loading="lazy" decoding="async" />{p.labels?.[k] && <span>{p.labels[k]}</span>}</button>
           ))}
         </div>
       )}

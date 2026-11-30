@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { api, money, setWebToken } from '../shared/api.js';
 import { confirmDialog, notify, haptic, initData } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
-import { shrink } from '../shared/img.js';
+import { prepareImage, thumbOf, pool } from '../shared/img.js';
 
 const DAY = 86400000;
 const MAX_IMG = 200; // amalda cheksiz
@@ -247,7 +247,7 @@ function Products({ d, reload, say }) {
       {d.products.map((p) => (
         <div key={p.id} className={'card prow' + (p.active ? '' : ' off')}>
           <button className="prow-main" onClick={() => setEdit(p)}>
-            <img src={p.images[0]} alt="" />
+            <img src={thumbOf(p.images[0])} alt="" loading="lazy" />
             <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{p.options?.length ? 'dan ' : ''}{money(p.options?.length ? Math.min(...p.options.map((o) => o.price)) : p.price)}</b>{p.badge && <span className={'st bdg b-' + p.badge}>{p.badge}</span>}</div>
           </button>
           <label className="switch" title={p.active ? "Ko'rinadi" : 'Yashirin'}>
@@ -288,23 +288,29 @@ function ProductForm({ p, d, close, done }) {
     files = files.filter((x) => x && (x.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(x.name || '')));
     if (!files.length) return;
     setBusy(true); setErr('');
-    const urls = []; let lastErr = '', failed = 0;
     const room = MAX_IMG - f.images.length;
     const list = files.slice(0, Math.max(0, room));
     const skipped = files.length - list.length;
-    for (let i = 0; i < list.length; i++) {
-      setProg(`Rasm ${i + 1}/${list.length} tayyorlanmoqda…`);
+    let done = 0, failed = 0, lastErr = '';
+    const tick = () => setProg(`Yuklanmoqda: ${done}/${list.length}…`);
+    tick();
+    const up = async (body, type, headers = {}) => { // tarmoq uzilsa bir marta qayta urinadi
+      for (let t = 0; t < 2; t++) {
+        try { return await api('/admin/upload', { method: 'POST', body, raw: true, headers: { 'content-type': type || 'image/jpeg', ...headers } }); }
+        catch (er) { if (t === 1 || er.message !== 'Failed to fetch') throw er; }
+      }
+    };
+    // 3 ta rasm parallel: tayyorlash va yuklash bir vaqtda ketadi
+    const results = await pool(list, 3, async (file) => {
       try {
-        const blob = await shrink(list[i]);
-        setProg(`Rasm ${i + 1}/${list.length} yuklanmoqda…`);
-        let r;
-        for (let t = 0; t < 2; t++) { // tarmoq uzilsa bir marta qayta urinadi
-          try { r = await api('/admin/upload', { method: 'POST', body: blob, raw: true, headers: { 'content-type': blob.type || 'image/jpeg' } }); break; }
-          catch (er) { if (t === 1 || er.message !== 'Failed to fetch') throw er; }
-        }
-        urls.push(r.url);
-      } catch (er) { lastErr = `${list[i].name || 'rasm'}: ${er.message || 'yuklanmadi'}`; failed++; }
-    }
+        const { main, thumb } = await prepareImage(file);
+        const r = await up(main, main.type);
+        if (thumb) { try { await up(thumb, 'image/jpeg', { 'x-thumb-for': r.url.slice(9) }); } catch { /* kichik nusxa bo'lmasa ham asl rasm ishlaydi */ } }
+        done++; tick();
+        return r.url;
+      } catch (er) { done++; failed++; lastErr = `${file.name || 'rasm'}: ${er.message || 'yuklanmadi'}`; tick(); return null; }
+    });
+    const urls = results.filter(Boolean); // tanlangan tartibda
     if (urls.length) setF((x) => ({ ...x, images: [...x.images, ...urls], labels: [...x.labels, ...urls.map(() => '')] }));
     const notes = [];
     if (skipped > 0) notes.push(`Bir mahsulotga ${MAX_IMG} tagacha rasm qo'shiladi — ${skipped} ta rasm qo'shilmadi`);
@@ -346,7 +352,7 @@ function ProductForm({ p, d, close, done }) {
           onDrop={(e) => { e.preventDefault(); setDrag(false); uploadFiles([...e.dataTransfer.files]); }}>
           {f.images.map((u, i) => (
             <div key={u} className={'imgcard' + (i === 0 ? ' main' : '')}>
-              <div className="ic-pic"><img src={u} alt="" />{i === 0 && <span className="ic-main">Asosiy</span>}
+              <div className="ic-pic"><img src={thumbOf(u)} alt="" />{i === 0 && <span className="ic-main">Asosiy</span>}
                 <button className="ic-x" aria-label="O'chirish" onClick={() => setF({ ...f, images: f.images.filter((_, k) => k !== i), labels: f.labels.filter((_, k) => k !== i) })}><Icon n="x" size={12} sw={3} /></button>
               </div>
               <select className="ic-sel" value={f.labels[i] || ''} onChange={(e) => setF({ ...f, labels: f.labels.map((l, k) => (k === i ? e.target.value : l)) })}>
