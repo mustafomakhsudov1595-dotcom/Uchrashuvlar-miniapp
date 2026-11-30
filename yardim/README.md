@@ -14,3 +14,6 @@ npm run build    # dist/
 ```
 
 Telegramga ulash: `dist` ni https manzilga joylang (GitHub Pages — workflow tayyor), so'ng @BotFather → Bot Settings → Menu Button → shu havola.
+
+Cloudflare: `npm run build && npx wrangler deploy` (CLOUDFLARE_API_TOKEN va CLOUDFLARE_ACCOUNT_ID muhit o‘zgaruvchilari bilan; token repoga yozilmaydi).
+Hozirgi havola: https://yardim-uz.uchrashuvlar-mini-app.workers.dev
