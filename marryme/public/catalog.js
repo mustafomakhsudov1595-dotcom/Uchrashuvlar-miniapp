@@ -85,6 +85,21 @@ export const CATALOG = [
   },
 ];
 
+// Kategoriyalar (mini ilovadagi tablar)
+export const GROUPS = [
+  { id: 'place', title: 'Joy va bezak', icon: '💐', sub: 'Lokatsiya va oformleniya', keys: ['location', 'decor'] },
+  { id: 'media', title: 'Foto va video', icon: '📸', sub: 'Eng go‘zal lahzalar', keys: ['photo', 'video', 'drone'] },
+  { id: 'music', title: 'Musiqa', icon: '🎻', sub: 'Skripka, xonanda, ovoz', keys: ['violin', 'singers', 'sound'] },
+  { id: 'fx', title: 'Effektlar', icon: '🎆', sub: 'Salyut va svet shou', keys: ['fireworks', 'lights'] },
+];
+
+// Tayyor to'plamlar (bir bosishda tanlanadi, keyin o'zgartirish mumkin)
+export const PACKAGES = [
+  { id: 'classic', name: 'Klassik', tag: 'Boshlash uchun', icon: '🤍', sel: { location: 'tashkent', decor: 'd1', photo: 'p1', violin: 1 } },
+  { id: 'romantic', name: 'Romantik', tag: 'Eng ommabop', icon: '💖', hot: true, sel: { location: 'tashkent', decor: 'd3', photo: 'p2', video: 'v2', violin: 2, fireworks: 's2', lights: 'l1' } },
+  { id: 'lux', name: 'Lux', tag: 'To‘liq premium', icon: '👑', sel: { location: 'tashkent', decor: 'd5', photo: 'p3', video: 'v3', drone: true, violin: 4, fireworks: 's3', lights: 'l4', sound: true } },
+];
+
 /** selection -> { items:[{key,label,amount,from?,negotiable?}], total, hasFrom, hasNegotiable } */
 export function computePrice(sel) {
   const items = [];
