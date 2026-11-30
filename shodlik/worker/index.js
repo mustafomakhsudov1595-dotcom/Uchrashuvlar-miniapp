@@ -126,7 +126,7 @@ async function handle(env, msg, origin) {
     return tg(env, 'sendMessage', { chat_id: chat, text: '⛔ Noto‘g‘ri kod.' });
   }
   if (text.startsWith('/start')) {
-    await tg(env, 'sendPhoto', { chat_id: chat, photo: origin + '/bot-logo.jpg', parse_mode: 'HTML', reply_markup: replyKb(app),
+    await tg(env, 'sendPhoto', { chat_id: chat, photo: origin + '/banner.jpg', parse_mode: 'HTML', reply_markup: replyKb(app),
       caption: `Assalomu alaykum, <b>${name}</b>! 👋\n\n<b>${SHOP_NAME} market</b>ga xush kelibsiz! 🛍\n\n✨ Yog', ichimlik, shirinlik, yangi non va boshqa kundalik mahsulotlar — qulay narxlarda.\n\n🛒 <b>Qanday buyurtma beriladi?</b>\n1️⃣ «Do'kon» tugmasini bosing\n2️⃣ Mahsulotlarni savatga qo'shing\n3️⃣ Manzilingizni yozing — tamom!\n\n📞 ${PHONE}` });
     return tg(env, 'sendMessage', { chat_id: chat, text: 'Boshlash uchun pastdagi tugmani bosing 👇', reply_markup: inlineApp(app) });
   }

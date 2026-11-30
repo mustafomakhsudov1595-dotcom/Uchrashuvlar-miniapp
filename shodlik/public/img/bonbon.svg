@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<defs>
+<radialGradient id="a" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ff8fa3"/><stop offset="1" stop-color="#d11a44"/></radialGradient>
+<radialGradient id="b" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#e07b12"/></radialGradient>
+<radialGradient id="g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#b8f08a"/><stop offset="1" stop-color="#3a9b2a"/></radialGradient>
+<filter id="s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#000" flood-opacity=".28"/></filter>
+</defs>
+<g filter="url(#s)">
+<g transform="translate(150 150) rotate(-18)" color="#e0204f"><path d="M-62 0 -112 -34 -98 0 -112 34z" fill="#e0204f"/><path d="M62 0 112 -34 98 0 112 34z" fill="#e0204f"/><circle r="64" fill="url(#a)"/><path d="M-40 -34c20-22 56-22 80 0" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".55"/></g>
+<g transform="translate(262 238) rotate(14) scale(.92)"><path d="M-62 0 -112 -34 -98 0 -112 34z" fill="#e8861a"/><path d="M62 0 112 -34 98 0 112 34z" fill="#e8861a"/><circle r="64" fill="url(#b)"/><path d="M-40 -34c20-22 56-22 80 0" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".55"/></g>
+<g transform="translate(138 285) rotate(-6) scale(.78)"><path d="M-62 0 -112 -34 -98 0 -112 34z" fill="#3a9b2a"/><path d="M62 0 112 -34 98 0 112 34z" fill="#3a9b2a"/><circle r="64" fill="url(#g)"/><path d="M-40 -34c20-22 56-22 80 0" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".55"/></g>
+</g></svg>
