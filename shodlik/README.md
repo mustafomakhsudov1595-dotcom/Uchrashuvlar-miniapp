@@ -15,3 +15,7 @@ Deploy: `main` ga merge qilinsa GitHub Pages'ga chiqadi → `https://<user>.gith
 Keyin @BotFather → `/mybots` → bot → Bot Settings → Menu Button → shu havola.
 
 Bot tokenini hech qachon repoga yozmang.
+
+## Admin (bot orqali)
+Botga `/admin <PIN>` yuboring, so'ng: `/mahsulotlar`, `/narx ID NARX`, `/aksiya ID ESKI_NARX`, `/aksiyaoff ID`, `/yashir ID`, `/korsat ID`, `/yangi`, `/stat`, `/admin_yordam`.
+`src/products.js` dagi `confirmed: true` bo'lmagan mahsulotlar narxi TAXMINIY — tekshiring.

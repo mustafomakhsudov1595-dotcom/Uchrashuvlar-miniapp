@@ -281,3 +281,56 @@ button:active{transition:transform .12s}
 @media (min-width:600px){.slide{flex-basis:calc(100% - 0px)}.sphoto{height:220px}.slide.prod h2{font-size:30px}.slide{min-height:260px}}
 @media (min-width:1000px){.slide{flex-basis:calc(50% - 6px)}.slides{padding-left:24px;padding-right:24px}}
 @media (prefers-reduced-motion:reduce){.card{opacity:1;transform:none}.splash{display:none}}
+
+/* ===== v4: yangi kartochka, tasvirlar, bo'limlar ===== */
+.thumb{aspect-ratio:1/1;background:none}
+:is(.thumb,.dimg,.mthumb,.cimg) svg.art{position:absolute;inset:0;width:100%;height:100%;padding:7%;filter:drop-shadow(0 6px 8px rgba(0,0,0,.12))}
+:is(.thumb,.dimg,.mthumb,.cimg) .artg{transform-origin:50% 90%;animation:artfloat 5s ease-in-out infinite}
+@keyframes artfloat{50%{transform:translateY(-3px) rotate(.8deg)}}
+:is(.thumb,.dimg,.mthumb,.cimg) img.bgblur{position:absolute;inset:-25%;width:150%;height:150%;max-width:none;object-fit:cover;filter:blur(24px) saturate(1.35) brightness(1.05);opacity:.85;padding:0;transform:none}
+:is(.thumb,.dimg,.mthumb,.cimg) img.main.photo{position:absolute;inset:9%;width:82%;height:82%;object-fit:cover;border-radius:16px;padding:0;box-shadow:0 10px 26px rgba(0,0,0,.3);z-index:1}
+:is(.thumb,.dimg,.mthumb,.cimg) img.main.illus{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:8%;z-index:1;filter:drop-shadow(0 8px 10px rgba(0,0,0,.18))}
+.card:hover img.main{transform:none}
+.dimg{height:min(320px,44dvh);border-radius:24px}
+.mthumb{height:108px;border-radius:18px}.cimg{border-radius:16px}
+.badges{z-index:3}.heart{z-index:3}
+.ctrl{position:absolute;right:8px;bottom:8px;z-index:3}
+.addc{width:40px;height:40px;border-radius:50%;background:var(--card);color:var(--tint);font-size:27px;line-height:1;font-weight:400;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.28);transition:transform .15s}
+.addc:active{transform:scale(.85)}
+.ctrl .qty{background:var(--card);box-shadow:0 4px 14px rgba(0,0,0,.28);width:auto;padding:2px}
+.ctrl .qty button{width:34px;height:34px}
+.info{padding:10px 12px 13px;gap:3px;cursor:pointer}
+.info .price{flex-direction:row;align-items:baseline;gap:6px;margin:0}.info .price b{font-size:16px;letter-spacing:-.025em}
+.info .name{font-size:13.5px;font-weight:500;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.info .size{font-size:12px}
+.card{border-radius:20px}
+
+.catgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px 6px;padding:2px 14px 6px}
+.catgrid .cat{width:auto;gap:6px}.catgrid .cat .ci{width:56px;height:56px;font-size:26px;border-radius:15px}
+.catgrid .cat b{font-size:10.5px;line-height:1.15;font-weight:600}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 16px 4px;scrollbar-width:none;align-items:center}.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;padding:8px 14px;border-radius:999px;background:var(--fill);font-size:13.5px;font-weight:600;transition:.25s var(--ease)}
+.chips button.on{background:var(--text);color:var(--bg)}
+.chips select{flex:none;margin-left:auto;background:var(--fill);border:0;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;color:var(--tint);-webkit-appearance:none;appearance:none;outline:none}
+.sech{display:flex;align-items:center;justify-content:space-between;margin:22px 16px 10px}
+.sech .sec{display:flex;align-items:center;gap:8px;font-size:20px}
+.mi{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:16px}
+.all{color:var(--tint);font-weight:700;font-size:14px}
+.hrow{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 14px;scroll-snap-type:x proximity;scroll-padding-left:16px;scrollbar-width:none}.hrow::-webkit-scrollbar{display:none}
+.card.h{flex:0 0 152px;scroll-snap-align:start}
+.card.h .info .name{font-size:13px}
+.rq{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:10px 16px 0;scrollbar-width:none;font-size:13px;color:var(--muted)}.rq button{flex:none;background:var(--fill);padding:6px 12px;border-radius:999px;color:var(--text);font-weight:500}
+.listhead{margin:18px 16px 12px}
+.geo{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:13px;border-radius:14px;border:1.5px dashed var(--line);color:var(--tint);font-weight:700;font-size:15px}
+.geo.ok{border-style:solid;border-color:var(--green);color:var(--green);background:rgba(48,161,78,.08)}.geo .ic{width:20px;height:20px}
+.danger{background:rgba(255,59,48,.12)!important;color:#ff3b30!important}.oact{display:flex;gap:8px}
+.dact{display:flex;gap:8px}.rbtn{width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--muted)}.rbtn.on{color:var(--tint)}.rbtn .ic{width:21px;height:21px}.rbtn .hic{width:22px;height:22px}
+.chip.gold{background:rgba(227,178,92,.22);color:var(--gold)}.chip.grn{background:rgba(48,161,78,.16);color:var(--green)}
+.price em{font-style:normal;font-size:12px;font-weight:800;color:#fff;background:var(--tint);padding:2px 7px;border-radius:999px;margin-left:6px;align-self:center}
+.drow .price{flex-direction:row;align-items:baseline;gap:8px;flex-wrap:wrap}
+.fly svg{width:100%;height:100%}.fly{overflow:hidden}
+.large p{font-weight:600}
+@media (min-width:600px){.catgrid{grid-template-columns:repeat(10,1fr)}.card.h{flex-basis:178px}}
+@media (min-width:1000px){.card.h{flex-basis:200px}.hrow,.sech,.chips{padding-left:24px;padding-right:24px}.sech{margin-left:0;margin-right:0}.catgrid{padding:2px 24px 6px}}
+@media (max-width:359px){.catgrid{grid-template-columns:repeat(4,1fr)}.card.h{flex-basis:136px}}
+.floaties{right:16px;top:16px;bottom:auto}.floaties span{font-size:26px}
