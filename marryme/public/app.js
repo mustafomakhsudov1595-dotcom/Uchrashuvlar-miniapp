@@ -21,7 +21,7 @@ const AV = ['#e0517b,#7d2342', '#e2b65a,#8a5f17', '#8b6ce0,#3f2f84', '#2fa8b0,#1
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fmtDate = (s) => { const [y, m, d] = s.split('-').map(Number); return `${d} ${MON_L[m - 1]}, ${WD[new Date(y, m - 1, d).getDay()]}`; };
-const priceTxt = (i) => (i.negotiable ? 'kelishiladi' : (i.from ? 'dan ' : '') + money(i.amount));
+const priceTxt = (i) => (i.negotiable ? 'kelishiladi' : money(i.amount) + (i.from ? ' dan' : ''));
 const hap = (k = 'light') => tg?.HapticFeedback?.impactOccurred(k);
 const hapN = (k = 'success') => tg?.HapticFeedback?.notificationOccurred(k);
 
@@ -66,17 +66,17 @@ function closeSheet() {
 const cnt = (g) => visibleCats(g.id).filter((c) => { const v = sel[c.key]; return Array.isArray(v) ? v.length : !!v; }).length;
 
 function card(c, i) {
-  const optPrice = (o) => (o.negotiable ? 'kelishiladi' : o.price === 0 ? 'Bepul' : `${o.from ? 'dan ' : ''}${money(o.price)}`);
+  const optPrice = (o) => (o.negotiable ? 'kelishiladi' : o.price === 0 ? 'Bepul' : `${money(o.price)}${o.from ? ' dan' : ''}`);
   let body = '';
   if (c.type === 'single' && c.options.length === 3 && c.options.every((o) => o.price && !o.negotiable)) {
     body = `<div class="tiers">${c.options.map((o, k) => `<button class="tier ${k === 1 ? 'mid' : ''} ${sel[c.key] === o.id ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="ck">✓</span><span class="n">${esc(o.label.split('— ')[1] || o.label)}</span><b>${money(o.price)}</b></button>`).join('')}</div>`;
   } else if (c.type === 'single') {
     body = `<div class="opts">${c.options.map((o) => { const on = sel[c.key] === o.id; return `<button class="opt ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="l"><span class="rd">${on ? '✓' : ''}</span>${esc(o.label)}</span><b>${optPrice(o)}</b></button>`; }).join('')}</div>`;
   } else if (c.type === 'multi') {
-    body = `<div class="singers">${c.options.map((o, k) => { const on = (sel[c.key] || []).includes(o.id); const [a1, a2] = AV[k % AV.length].split(','); return `<button class="sg ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="tk2">✓</span><div class="av" style="--a1:${a1};--a2:${a2}">${esc(o.label[0])}</div><b>${esc(o.label)}</b><small>${o.negotiable ? 'narxi kelishiladi' : (o.from ? 'dan ' : '') + money(o.price)}</small></button>`; }).join('')}</div>`;
+    body = `<div class="singers">${c.options.map((o, k) => { const on = (sel[c.key] || []).includes(o.id); const [a1, a2] = AV[k % AV.length].split(','); return `<button class="sg ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="tk2">✓</span><div class="av" style="--a1:${a1};--a2:${a2}">${esc(o.label[0])}</div><b>${esc(o.label)}</b><small>${o.negotiable ? 'narxi kelishiladi' : money(o.price) + (o.from ? ' dan' : '')}</small></button>`; }).join('')}</div>`;
   } else if (c.type === 'toggle') {
     const on = !!sel[c.key];
-    body = `<div class="opts"><button class="opt ${on ? 'on' : ''}" data-act="toggle" data-key="${c.key}"><span class="l"><b style="font:700 18px var(--serif)">${c.negotiable ? 'kelishiladi' : (c.from ? 'dan ' : '') + money(c.price)}</b></span><span class="sw"></span></button></div>`;
+    body = `<div class="opts"><button class="opt ${on ? 'on' : ''}" data-act="toggle" data-key="${c.key}"><span class="l"><b style="font:700 18px var(--serif)">${c.negotiable ? 'kelishiladi' : money(c.price) + (c.from ? ' dan' : '')}</b></span><span class="sw"></span></button></div>`;
   } else if (c.type === 'qty') {
     body = `<div class="qty"><div class="pr"><b>${money(c.unit)}</b><small>1 ${esc(c.unitLabel)} uchun</small></div><div class="st2"><button data-act="dec" data-key="${c.key}" aria-label="kamaytirish">−</button><span class="n">${sel[c.key] || 0}</span><button data-act="inc" data-key="${c.key}" aria-label="ko‘paytirish">+</button></div></div>`;
   }
@@ -86,7 +86,7 @@ function pkgCard(p) {
   const pr = computePrice(p.sel);
   const icons = Object.keys(p.sel).map((k) => CATALOG.find((c) => c.key === k)?.icon).filter(Boolean);
   return `<button class="pk t-${p.id} ${activePkg === p.id ? 'act' : ''}" data-act="pkg" data-id="${p.id}">${p.hot ? '<span class="flag">TOP</span>' : ''}<span class="ic">${p.icon}</span><span class="nm">${p.name}</span><span class="tg">${p.tag}</span>
-    <div class="inc">${icons.map((e) => `<span>${esc(e)}</span>`).join('')}</div><div class="pr"><small>dan</small><b>${money(pr.total)}</b></div><div class="pick"><span>${activePkg === p.id ? '✓ Tanlandi' : 'Tanlash'}</span><span>→</span></div></button>`;
+    <div class="inc">${icons.map((e) => `<span>${esc(e)}</span>`).join('')}</div><div class="pr"><b>${money(pr.total)}</b><small>dan</small></div><div class="pick"><span>${activePkg === p.id ? '✓ Tanlandi' : 'Tanlash'}</span><span>→</span></div></button>`;
 }
 function renderBuild(animate = false) {
   const gi = GROUPS.findIndex((x) => x.id === group), g = GROUPS[gi];

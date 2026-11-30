@@ -55,7 +55,7 @@ function bookingCard(b) {
     <div class="who"><b>${esc(b.name)}</b><span>${p.wd}${b.time ? ' · ⏰ ' + esc(b.time) : ''}${b.guests ? ' · 👥 ' + b.guests : ''}</span></div><span class="badge s-${b.status}">${STATUS[b.status]}</span></div>
     <div class="bk-b"><div class="contact"><a class="cbtn" href="tel:${esc(b.phone)}">📞 ${esc(b.phone)}</a><a class="cbtn" href="${tgLink}">✈️ Telegram</a></div>
     <div class="price-row" data-a="tog" data-id="${b.id}"><div><small>${b.price.items.length} ta xizmat ${open ? '▴' : '▾'}</small><strong>${money(b.price.total)}${b.price.hasFrom ? ' dan' : ''}</strong></div><small>${open ? 'yopish' : 'ko‘rish'}</small></div>
-    ${open ? `<div class="items">${b.price.items.map((i) => `<div><span>${esc(i.label)}</span><span>${i.negotiable ? 'kelishiladi' : (i.from ? 'dan ' : '') + money(i.amount)}</span></div>`).join('')}</div>` : ''}
+    ${open ? `<div class="items">${b.price.items.map((i) => `<div><span>${esc(i.label)}</span><span>${i.negotiable ? 'kelishiladi' : money(i.amount) + (i.from ? ' dan' : '')}</span></div>`).join('')}</div>` : ''}
     ${b.comment ? `<p class="note">💬 ${esc(b.comment)}</p>` : ''}${b.adminNote ? `<p class="note">📝 ${esc(b.adminNote)}</p>` : ''}
     ${acts}<div style="text-align:center"><button class="lnk" data-a="del" data-id="${b.id}">O‘chirib tashlash</button></div></div></section>`;
 }
@@ -111,7 +111,7 @@ async function bookingAction(a, id) {
 /* ---------- Narxlar va xizmatlar ---------- */
 const rid = () => Math.random().toString(36).slice(2, 8);
 const mode = (o) => (o.negotiable ? 'neg' : o.from ? 'from' : 'exact');
-const priceLabel = (o) => (o.negotiable ? 'kelishiladi' : (o.from ? 'dan ' : '') + money(o.price));
+const priceLabel = (o) => (o.negotiable ? 'kelishiladi' : money(o.price) + (o.from ? ' dan' : ''));
 function summary(c) {
   if (c.type === 'toggle') return priceLabel(c);
   if (c.type === 'qty') return `${money(c.unit)} / ${c.unitLabel}`;

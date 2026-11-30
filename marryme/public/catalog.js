@@ -7,7 +7,7 @@ export const PHONE_RAW = '998991906699';
 export const CATALOG = [
   {
     key: 'location', group: 'place', title: 'Marry Me joyi (lokatsiya)', icon: '📍', type: 'single',
-    hint: 'Narx joy turiga qarab "dan" boshlanadi — aniq narxni administrator tasdiqlaydi',
+    hint: 'Toshkentda 300$ dan, shahar tashqarisida 400$ dan boshlanadi. Aniq narxni administrator tasdiqlaydi',
     options: [
       { id: 'tashkent', label: 'Toshkent shahrida', price: 300, from: true },
       { id: 'outside', label: 'Shahar tashqarisida', price: 400, from: true },
