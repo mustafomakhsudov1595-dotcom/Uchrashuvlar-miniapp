@@ -2,12 +2,12 @@
 // Rasmlar — Telegram'dagi @yardimuz stiker to'plamidan (public/img/).
 // price — DEMO narx (so'mda). Haqiqiy narxlarni shu yerda almashtiring.
 export const CATEGORIES = [
-  { id: 'all', name: 'Hammasi' },
-  { id: 'spine', name: 'Qadd va bo‘yin' },
-  { id: 'back', name: 'Bel va qorin' },
-  { id: 'joints', name: 'Bo‘g‘imlar' },
-  { id: 'kids', name: 'Bolalar' },
-  { id: 'other', name: 'Boshqa' },
+  { id: 'all', name: 'Hammasi', emoji: '✨' },
+  { id: 'spine', name: 'Qadd va bo‘yin', emoji: '🧍', desc: 'Qadd to‘g‘rilagichlar, ortopedik yoqalar', cover: 'p5.webp' },
+  { id: 'back', name: 'Bel va qorin', emoji: '🩹', desc: 'Bel kamarlari, bandajlar, korsetlar', cover: 'p28.webp' },
+  { id: 'joints', name: 'Bo‘g‘imlar', emoji: '🦵', desc: 'Tizza, bilak, to‘piq, valgus shinalar', cover: 'p24.webp' },
+  { id: 'kids', name: 'Bolalar', emoji: '👶', desc: 'Bolalar uchun maxsus mahsulotlar', cover: 'p3.webp' },
+  { id: 'other', name: 'Boshqa', emoji: '💆', desc: 'Massajyorlar va qo‘shimcha buyumlar', cover: 'p8.webp' },
 ];
 
 export const PRODUCTS = [
