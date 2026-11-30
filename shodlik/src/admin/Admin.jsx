@@ -112,13 +112,18 @@ const resize = (file) => new Promise((res) => {
   im.onerror = () => res(null); im.src = url;
 });
 
-function ProductEditor({ p, onClose, onSaved }) {
+// Rasm bo'lmasa kategoriyaga mos qadoq avtomatik tanlanadi (qo'lda tanlash shart emas)
+const DEFART = { oil: ['bottle', '#ffd84d'], drink: ['bottle', '#ff9a3c'], sweet: ['bar', '#7a4a2a'], bread: ['loaf'], grocery: ['bag', '#e2c36b'], dairy: ['carton', '#cfe3ff'], meat: ['meat'], fruit: ['fruit', '#ff7a5a', null, 'apple'], tea: ['tea', '#3b6b3a'], home: ['box', '#3a8fe8'] };
+const defArt = (cat, name, size) => { const [t, c1 = '#c9ad6a', , l] = DEFART[cat] || ['box']; return [t, c1, darken(c1), l || name.slice(0, 10), size || '']; };
+const lastCat = () => { try { return localStorage.getItem('adm-cat') || ''; } catch { return ''; } };
+
+function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const isNew = !p; const builtin = p && !p.custom;
-  const [f, setF] = useState(() => ({ name: p?.name || '', cat: p?.cat || 'grocery', size: p?.size || '', price: p?.price || '', oldPrice: p?.oldPrice || '', desc: p?.desc || '', hidden: !!p?.hidden, artType: p?.art?.[0] || 'box', color: p?.art?.[1] || '#d9a441' }));
+  const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false });
+  const [f, setF] = useState(() => (isNew ? blank(initCat || lastCat() || 'grocery') : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const file = useRef(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const file = useRef(null); const nameRef = useRef(null);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const art = [f.artType, f.color, darken(f.color), f.name.slice(0, 10), f.size];
   const addFiles = async (e) => {
     const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return; setBusy(true);
     const out = []; for (const x of fl) { const d = await resize(x); if (d) out.push({ url: d, src: d }); }
@@ -126,50 +131,77 @@ function ProductEditor({ p, onClose, onSaved }) {
   };
   const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
   const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
-  const save = async () => {
+  const save = async (again) => {
     setBusy(true); setErr('');
-    const r = await api('product', { id: p?.id || 0, name: f.name, cat: f.cat, size: f.size, desc: f.desc, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden, images: imgs.map((i) => i.url), art: imgs.length ? null : art });
-    if (r.ok) { notify(); onSaved(); } else { setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : r.status === 413 ? "Rasmlar juda katta, kamroq rasm tanlang" : "Saqlanmadi, qayta urinib ko'ring"); notify('error'); }
+    const body = { id: p?.id || 0, name: f.name.trim(), cat: f.cat, size: f.size, desc: f.desc, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden, images: imgs.map((i) => i.url) };
+    if (isNew && !imgs.length) body.art = defArt(f.cat, f.name.trim(), f.size);
+    const r = await api('product', body);
+    if (r.ok) {
+      notify();
+      if (isNew) { try { localStorage.setItem('adm-cat', f.cat); } catch {} }
+      if (again) { onAdded(); setFlash(`✓ «${body.name}» qo'shildi`); setF(blank(f.cat)); setImgs([]); setTimeout(() => setFlash(''), 2200); setTimeout(() => nameRef.current?.focus(), 50); }
+      else onSaved();
+    } else { setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : r.status === 413 ? 'Rasmlar juda katta, kamroq rasm tanlang' : "Saqlanmadi, qayta urinib ko'ring"); notify('error'); }
     setBusy(false);
   };
   const ask = (t, go) => (tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go());
   const del = () => ask("Mahsulot o'chirilsinmi?", async () => { const r = await api('delete', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
   const reset = () => ask("Barcha o'zgarishlar bekor qilinib, asl holatga qaytarilsinmi?", async () => { const r = await api('reset', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
-  return (
-    <Sheet onClose={onClose}>
-      <h2 className="etitle">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
-      {builtin && <p className="muted small left">{p.confirmed ? '✓ Narx tasdiqlangan' : '⚠️ Taxminiy narx — tekshirib to‘g‘rilang'}</p>}
-      <div className="panel list form">
-        <label>Nomi<input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Kungaboqar yog'i" /></label>
-        <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
-        <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>
-        <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} placeholder="0" /></label>
-        <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>
-        <label>Tavsif<input value={f.desc} onChange={(e) => set('desc', e.target.value)} placeholder="Qisqa ta'rif" /></label>
-        <label>Ilovada ko'rinsin<Switch on={!f.hidden} onChange={(v) => set('hidden', !v)} /></label>
-      </div>
+  const ok = f.price && f.name.trim() && !busy;
 
-      <h3 className="sub">Rasmlar <span className="cnt">{imgs.length}/{MAXIMG}</span></h3>
+  const Photos = (
+    <>
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={addFiles} />
       <div className="igrid">
+        {imgs.length < MAXIMG && <button className="iadd" disabled={busy} onClick={() => file.current.click()}>{busy ? '…' : '📷'}<small>{busy ? 'Yuklanmoqda' : "Rasm qo'shish"}</small></button>}
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
             <img src={im.src} alt="" />
             <button className="ix" onClick={() => remove(i)} aria-label="O'chirish">✕</button>
             {i === 0 ? <em>Asosiy</em> : <button className="ifirst" onClick={() => main(i)} aria-label="Asosiy qilish">★</button>}
           </div>))}
-        {imgs.length < MAXIMG && <button className="iadd" disabled={busy} onClick={() => file.current.click()}>{busy ? '…' : '＋'}<small>Rasm qo'shish</small></button>}
       </div>
-      <p className="muted small left">Birinchi rasm — asosiy. ★ bosib boshqasini asosiy qilishingiz mumkin. Telefon galereyasidan bir nechta rasm tanlang.</p>
-      {imgs.length === 0 && <div className="picker">
-        <div className="pprev" style={{ background: tint({ cat: f.cat }) }}><ProductArt a={art} /></div>
-        <div className="pctl"><small className="muted">Rasm yo'q — chizilgan qadoq ko'rinadi:</small>
-          <select value={f.artType} onChange={(e) => set('artType', e.target.value)}>{ART_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          <label className="colr">Rang <input type="color" value={f.color} onChange={(e) => set('color', e.target.value)} /></label></div>
-      </div>}
+    </>
+  );
 
+  if (isNew) return (
+    <Sheet onClose={onClose}>
+      <h2 className="etitle">Tez qo'shish</h2>
+      {flash && <div className="okflash">{flash}</div>}
+      <div className="qcats">{CATEGORIES.map((c) => (
+        <button key={c.id} className={f.cat === c.id ? 'on' : ''} onClick={() => { set('cat', c.id); haptic(); }}>
+          <span style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span><small>{c.name}</small></button>))}</div>
+      <div className="panel list form">
+        <label>Nomi<input ref={nameRef} value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Mahsulot nomi" /></label>
+        <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} placeholder="0" onKeyDown={(e) => e.key === 'Enter' && ok && save(true)} /></label>
+        <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="Ixtiyoriy: 1 litr, 500 g" /></label>
+      </div>
+      <h3 className="sub">Rasm <span className="cnt">ixtiyoriy · {imgs.length}/{MAXIMG}</span></h3>
+      {Photos}
       {err && <div className="err">{err}</div>}
-      <button className="cta" disabled={busy || !f.price || !f.name.trim()} onClick={save}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      <button className="cta" disabled={!ok} onClick={() => save(false)}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      <button className="cta ghost" disabled={!ok} onClick={() => save(true)}>＋ Saqlash va yana qo'shish</button>
+    </Sheet>
+  );
+
+  return (
+    <Sheet onClose={onClose}>
+      <h2 className="etitle">Tahrirlash</h2>
+      {builtin && <p className="muted small left">{p.confirmed ? '✓ Narx tasdiqlangan' : '⚠️ Taxminiy narx — tekshirib to‘g‘rilang'}</p>}
+      <div className="panel list form">
+        <label>Nomi<input value={f.name} onChange={(e) => set('name', e.target.value)} /></label>
+        <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
+        <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>
+        <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} /></label>
+        <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>
+        <label>Tavsif<input value={f.desc} onChange={(e) => set('desc', e.target.value)} placeholder="Qisqa ta'rif" /></label>
+        <label>Ilovada ko'rinsin<Switch on={!f.hidden} onChange={(v) => set('hidden', !v)} /></label>
+      </div>
+      <h3 className="sub">Rasmlar <span className="cnt">{imgs.length}/{MAXIMG}</span></h3>
+      {Photos}
+      <p className="muted small left">Birinchi rasm — asosiy. ★ bosib boshqasini asosiy qilishingiz mumkin.</p>
+      {err && <div className="err">{err}</div>}
+      <button className="cta" disabled={!ok} onClick={() => save(false)}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
       {p?.custom && <button className="link dngt" onClick={del}>Mahsulotni o'chirish</button>}
       {builtin && <button className="link dngt" onClick={reset}>Asl holatiga qaytarish</button>}
     </Sheet>
@@ -206,7 +238,8 @@ function Products() {
               <div className="ameta"><div className="aname">{p.name}{p.custom && <em>yangi</em>}</div><div className="asub">{p.size} · <b>{fmt(p.price)}</b>{p.oldPrice ? <s> {fmt(p.oldPrice)}</s> : null}{!p.custom && !p.confirmed ? ' ⚠️' : ''}</div></div></button>
             <Switch on={!p.hidden} onChange={(v) => toggle(p, v)} />
           </div>))}</div>)}
-      {edit !== undefined && <ProductEditor p={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} />}
+      <button className="fab" onClick={() => { setEdit(null); haptic(); }} aria-label="Yangi mahsulot">＋<span>Mahsulot</span></button>
+      {edit !== undefined && <ProductEditor p={edit} initCat={cat} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} onAdded={load} />}
     </div>
   );
 }
