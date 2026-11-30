@@ -7,7 +7,7 @@ const tg = window.Telegram?.WebApp;
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ' + CURRENCY;
 const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
 const notify = (t = 'success') => { try { tg?.HapticFeedback?.notificationOccurred(t); } catch {} };
-const img = (f) => `./img/${f}`;
+const img = (f) => (f.startsWith('/') ? f : `./img/${f}`);
 const openLink = (u) => (tg?.openLink ? tg.openLink(u) : window.open(u, '_blank'));
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -22,9 +22,9 @@ const catOf = (id) => CATEGORIES.find((c) => c.id === id);
 
 /* ---- jonli katalog (bot orqali narx o'zgartirilsa shu yerga tushadi) ---- */
 const CATALOG = [...PRODUCTS];
-const applyOverrides = (o = {}) => {
+const applyOverrides = (o = {}, custom = []) => {
   CATALOG.length = 0;
-  PRODUCTS.forEach((p) => { const x = o[p.id] || {}; if (!x.hidden) CATALOG.push({ ...p, ...(x.price ? { price: x.price } : {}), oldPrice: x.oldPrice || undefined }); });
+  [...PRODUCTS, ...custom].forEach((p) => { const x = o[p.id] || {}; if (!x.hidden) CATALOG.push({ ...p, ...(x.price ? { price: x.price } : {}), oldPrice: x.oldPrice || undefined }); });
 };
 
 const Icon = ({ n }) => {
@@ -498,7 +498,7 @@ export default function App() {
   const first = useRef(true);
   const TITLES = { home: "Do'kon", cart: 'Savat', orders: 'Buyurtmalar', info: "Ma'lumot" };
 
-  useEffect(() => { fetch('/api/catalog').then((r) => r.json()).then((o) => { applyOverrides(o.overrides || {}); setVer((v) => v + 1); }).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/catalog').then((r) => r.json()).then((o) => { applyOverrides(o.overrides || {}, o.custom || []); setVer((v) => v + 1); }).catch(() => {}); }, []);
   const setTheme = (t) => {
     setThemeS(t);
     const dark = t === 'auto' ? (tg ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) : t === 'dark';

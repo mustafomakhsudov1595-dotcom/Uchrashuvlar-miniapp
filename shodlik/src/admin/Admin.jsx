@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CATEGORIES } from '../products.js';
+import ProductArt from '../art.jsx';
+
+const tg = window.Telegram?.WebApp;
+const fmt = (n) => String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m';
+const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
+const notify = (t = 'success') => { try { tg?.HapticFeedback?.notificationOccurred(t); } catch {} };
+const catOf = (id) => CATEGORIES.find((c) => c.id === id);
+const tint = (p) => { const c = catOf(p.cat)?.c || ['#ddd', '#ccc']; return `linear-gradient(160deg,${c[0]}40,${c[1]}26)`; };
+const imgSrc = (f) => (f.startsWith('/') ? f : `./../img/${f}`);
+
+async function api(path, body) {
+  try {
+    const r = await fetch('/api/admin/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, ...j };
+  } catch { return { ok: false, status: 0 }; }
+}
+
+const STATUS = { new: ['🆕', 'Yangi'], accepted: ['✅', 'Qabul'], delivering: ['🚚', "Yo'lda"], done: ['🎉', 'Yakun'], cancelled: ['❌', 'Bekor'] };
+const NEXT = { new: [['accepted', '✅ Qabul qilish'], ['cancelled', '❌ Bekor']], accepted: [['delivering', "🚚 Yo'lda / tayyor"], ['cancelled', '❌ Bekor']], delivering: [['done', '🎉 Yakunlash']], done: [], cancelled: [['new', '↩️ Qaytarish']] };
+const WHEN = { asap: 'Imkon qadar tez', evening: 'Bugun kechqurun', tomorrow: 'Ertaga' };
+const ART_TYPES = [['bottle', 'Shisha'], ['carton', 'Karton (sharbat/sut)'], ['bag', 'Qop (un, yorma)'], ['box', 'Quti'], ['can', 'Banka'], ['tin', 'Past banka'], ['jar', 'Idish (banka)'], ['cup', 'Stakan'], ['bar', 'Shokolad'], ['tea', 'Choy qutisi'], ['pump', 'Dozatorli shisha'], ['loaf', 'Non'], ['eggs', 'Tuxum']];
+const darken = (hex, k = 0.72) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.round(v * k)); return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => f(v).toString(16).padStart(2, '0')).join(''); };
+
+const Thumb = ({ p }) => (
+  <div className="athumb" style={{ background: tint(p) }}>
+    {p.art ? <ProductArt a={p.art} /> : <img src={imgSrc(p.img)} alt="" />}
+  </div>
+);
+
+function Seg({ value, options, onChange }) {
+  const i = Math.max(0, options.findIndex((o) => o[0] === value));
+  return (
+    <div className="seg" style={{ '--n': options.length, '--i': i }}>
+      <span className="thumbseg" />
+      {options.map(([v, label]) => <button key={v} className={v === value ? 'on' : ''} onClick={() => { haptic(); onChange(v); }}>{label}</button>)}
+    </div>
+  );
+}
+function Sheet({ onClose, children }) {
+  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}><i className="grip" /><button className="close" onClick={onClose}>✕</button>{children}</div>
+    </div>
+  );
+}
+const Switch = ({ on, onChange }) => <button className={'switch' + (on ? ' on' : '')} onClick={() => { haptic(); onChange(!on); }} role="switch" aria-checked={on}><i /></button>;
+
+/* ---------- Kirish (parol faqat bir marta) ---------- */
+function Login({ onDone }) {
+  const [pin, setPin] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setErr('');
+    const r = await api('login', { pin });
+    if (r.ok) { notify(); onDone(); } else { notify('error'); setErr(r.status === 429 ? "Juda ko'p urinish. 1 soatdan keyin qayta urinib ko'ring." : r.status === 0 ? 'Internet xatosi' : "Parol noto'g'ri yoki allaqachon ishlatilgan."); }
+    setBusy(false);
+  };
+  return (
+    <div className="login">
+      <div className="lock">🔐</div>
+      <h1>Admin kirish</h1>
+      <p className="muted">Parolni <b>bir marta</b> kiriting. Keyin Telegram akkauntingiz admin sifatida eslab qolinadi va parol boshqa so'ralmaydi.</p>
+      <input type="password" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pin && go()} placeholder="Parol yoki taklif kodi" autoComplete="off" />
+      {err && <div className="err">{err}</div>}
+      <button className="cta" disabled={!pin || busy} onClick={go}>{busy ? 'Tekshirilmoqda…' : 'Kirish'}</button>
+    </div>
+  );
+}
+
+/* ---------- Buyurtmalar ---------- */
+const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'hozir' : m < 60 ? m + ' daq oldin' : m < 1440 ? Math.round(m / 60) + ' soat oldin' : new Date(ts).toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' }); };
+function Orders() {
+  const [orders, setOrders] = useState(null); const [f, setF] = useState('active'); const [busy, setBusy] = useState('');
+  const load = useCallback(async () => { const r = await api('orders'); if (r.ok) setOrders(r.orders); }, []);
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+  const set = async (id, status) => { setBusy(id); const r = await api('status', { id, status }); if (r.ok) { notify(); await load(); } else notify('error'); setBusy(''); };
+  const FILTERS = [['active', 'Faol'], ['new', '🆕 Yangi'], ['done', '🎉 Yakun'], ['cancelled', '❌ Bekor'], ['all', 'Hammasi']];
+  const list = (orders || []).filter((o) => f === 'all' || (f === 'active' ? ['new', 'accepted', 'delivering'].includes(o.status) : o.status === f));
+  const cnt = (orders || []).filter((o) => o.status === 'new').length;
+  return (
+    <div className="page">
+      <div className="large inpage"><h1>Buyurtmalar</h1>{cnt > 0 && <span className="newbadge">{cnt} yangi</span>}</div>
+      <div className="chips nopad">{FILTERS.map(([id, l]) => <button key={id} className={f === id ? 'on' : ''} onClick={() => setF(id)}>{l}</button>)}</div>
+      {orders === null ? [0, 1].map((k) => <div key={k} className="panel order-card skel"><i /><i /><i /></div>)
+        : list.length === 0 ? <div className="empty"><div className="bounce">📭</div><b>Buyurtma yo'q</b><span>Yangi buyurtmalar shu yerda paydo bo'ladi</span></div>
+          : list.map((o) => (
+            <div className={'panel order-card a' + (o.status === 'new' ? ' hot' : '')} key={o.id}>
+              <div className="ohead"><b>#{o.id}</b><span className={'st ' + o.status}>{STATUS[o.status][0]} {STATUS[o.status][1]}</span></div>
+              <div className="odate">{ago(o.ts)} · {o.type === 'pickup' ? '🏪 Olib ketish' : '🚚 ' + WHEN[o.when || 'asap']} · {o.pay === 'card' ? '💳 Karta' : '💵 Naqd'}</div>
+              <div className="cust"><b>{o.name}</b>{o.username && <span>@{o.username}</span>}
+                <a href={'tel:' + o.phone}>📞 {o.phone}</a>
+                {o.type === 'delivery' && <div className="addr">📍 {o.address || 'Manzil yo\'q'}{o.geo && <a href={`https://maps.google.com/?q=${o.geo.lat},${o.geo.lon}`} target="_blank" rel="noreferrer"> · 🗺 Xarita</a>}</div>}
+                {o.note && <div className="addr">💬 {o.note}</div>}</div>
+              <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}</ul>
+              <div className="ofoot"><b>{fmt(o.total)}</b></div>
+              {NEXT[o.status].length > 0 && <div className="acts">{NEXT[o.status].map(([s, l]) => <button key={s} disabled={busy === o.id} className={'abtn' + (s === 'cancelled' ? ' dng' : '')} onClick={() => set(o.id, s)}>{l}</button>)}</div>}
+            </div>))}
+    </div>
+  );
+}
+
+/* ---------- Mahsulotlar (kategoriyalar bo'yicha) ---------- */
+function ProductEditor({ p, onClose, onSaved }) {
+  const isNew = !p; const builtin = p && !p.custom;
+  const [f, setF] = useState(() => ({ name: p?.name || '', cat: p?.cat || 'grocery', size: p?.size || '', price: p?.price || '', oldPrice: p?.oldPrice || '', desc: p?.desc || '', hidden: !!p?.hidden,
+    artType: p?.art?.[0] || 'box', color: p?.art?.[1] || '#d9a441', imgData: '', preview: p?.img ? imgSrc(p.img) : '' }));
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const file = useRef(null);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const art = [f.artType, f.color, darken(f.color), f.name.slice(0, 10), f.size];
+  const pick = (e) => {
+    const fl = e.target.files?.[0]; if (!fl) return; const im = new Image(); const url = URL.createObjectURL(fl);
+    im.onload = () => { const s = Math.min(1, 640 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', 0.82); set('imgData', d); set('preview', d); URL.revokeObjectURL(url); };
+    im.src = url;
+  };
+  const save = async () => {
+    setBusy(true); setErr('');
+    const body = builtin ? { id: p.id, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden }
+      : { id: p?.id || 0, name: f.name, cat: f.cat, size: f.size, price: Number(f.price), desc: f.desc, art, imgData: f.imgData };
+    const r = await api('product', body);
+    if (r.ok) { notify(); onSaved(); } else { setErr(r.error === 'invalid' ? 'Nom va narxni to\'ldiring' : 'Saqlanmadi, qayta urinib ko\'ring'); notify('error'); }
+    setBusy(false);
+  };
+  const del = async () => { const go = async () => { const r = await api('delete', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } }; tg?.showConfirm ? tg.showConfirm("Mahsulot o'chirilsinmi?", (ok) => ok && go()) : window.confirm("Mahsulot o'chirilsinmi?") && go(); };
+  return (
+    <Sheet onClose={onClose}>
+      <h2 className="etitle">{isNew ? 'Yangi mahsulot' : p.name}</h2>
+      {builtin && <p className="muted small left">{p.confirmed ? '✓ Narx tasdiqlangan' : '⚠️ Taxminiy narx — tekshirib to‘g‘rilang'}</p>}
+      <div className="panel list form">
+        {!builtin && <label>Nomi<input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Kungaboqar yog'i" /></label>}
+        {!builtin && <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>}
+        {!builtin && <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>}
+        <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} placeholder="0" /></label>
+        {builtin && <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>}
+        {!builtin && <label>Tavsif<input value={f.desc} onChange={(e) => set('desc', e.target.value)} placeholder="Qisqa ta'rif" /></label>}
+        {builtin && <label>Ilovada ko'rinsin<Switch on={!f.hidden} onChange={(v) => set('hidden', !v)} /></label>}
+      </div>
+      {!builtin && <>
+        <h3 className="sub">Rasm</h3>
+        <div className="picker">
+          <div className="pprev" style={{ background: tint({ cat: f.cat }) }}>{f.preview ? <img src={f.preview} alt="" /> : <ProductArt a={art} />}</div>
+          <div className="pctl">
+            <input ref={file} type="file" accept="image/*" hidden onChange={pick} />
+            <button className="abtn" onClick={() => file.current.click()}>📷 Rasm yuklash</button>
+            {f.preview && <button className="abtn dng" onClick={() => { set('preview', ''); set('imgData', ''); }}>Rasmni olib tashlash</button>}
+            {!f.preview && <>
+              <select value={f.artType} onChange={(e) => set('artType', e.target.value)}>{ART_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <label className="colr">Rang <input type="color" value={f.color} onChange={(e) => set('color', e.target.value)} /></label></>}
+          </div>
+        </div>
+      </>}
+      {err && <div className="err">{err}</div>}
+      <button className="cta" disabled={busy || !f.price} onClick={save}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      {p?.custom && <button className="link dngt" onClick={del}>Mahsulotni o'chirish</button>}
+    </Sheet>
+  );
+}
+
+function Products() {
+  const [list, setList] = useState(null); const [cat, setCat] = useState(null); const [q, setQ] = useState(''); const [edit, setEdit] = useState(undefined);
+  const load = useCallback(async () => { const r = await api('catalog'); if (r.ok) setList(r.products); }, []);
+  useEffect(() => { load(); }, [load]);
+  const toggle = async (p, show) => { setList((l) => l.map((x) => (x.id === p.id ? { ...x, hidden: !show } : x))); const r = await api('product', { id: p.id, hidden: !show }); if (!r.ok) load(); };
+  if (!list) return <div className="page"><div className="large inpage"><h1>Mahsulotlar</h1></div>{[0, 1, 2].map((k) => <div key={k} className="panel order-card skel"><i /><i /></div>)}</div>;
+  const total = list.length, hidden = list.filter((p) => p.hidden).length, est = list.filter((p) => !p.custom && !p.confirmed).length;
+  const ql = q.trim().toLowerCase();
+  const shown = list.filter((p) => (ql ? p.name.toLowerCase().includes(ql) : p.cat === cat));
+  const showList = ql || cat;
+  return (
+    <div className="page">
+      <div className="large inpage"><h1>{cat && !ql ? catOf(cat)?.name : 'Mahsulotlar'}</h1>{cat && !ql ? <button className="link sm" onClick={() => setCat(null)}>‹ Kategoriyalar</button> : <button className="gbtn small" onClick={() => setEdit(null)}>＋ Yangi</button>}</div>
+      <div className="search"><span>🔍</span><input placeholder="Mahsulot qidirish…" value={q} onChange={(e) => setQ(e.target.value)} />{q && <button onClick={() => setQ('')}>✕</button>}</div>
+      {!showList && <>
+        <div className="sumrow"><div><b>{total}</b><span>mahsulot</span></div><div><b>{hidden}</b><span>yashirin</span></div><div className={est ? 'warn' : ''}><b>{est}</b><span>taxminiy narx</span></div></div>
+        <div className="tiles">
+          {CATEGORIES.map((c) => { const items = list.filter((p) => p.cat === c.id); const h = items.filter((p) => p.hidden).length; return (
+            <button key={c.id} className="tile" onClick={() => { setCat(c.id); haptic(); }}>
+              <span className="ci" style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span>
+              <b>{c.name}</b><small>{items.length} ta{h ? ` · ${h} yashirin` : ''}</small>
+            </button>); })}
+        </div></>}
+      {showList && (shown.length === 0 ? <div className="empty"><div>🔎</div><b>Topilmadi</b></div> :
+        <div className="panel list">{shown.map((p) => (
+          <div className={'arow' + (p.hidden ? ' off' : '')} key={p.id}>
+            <button className="aleft" onClick={() => setEdit(p)}><Thumb p={p} />
+              <div className="ameta"><div className="aname">{p.name}{p.custom && <em>yangi</em>}</div><div className="asub">{p.size} · <b>{fmt(p.price)}</b>{p.oldPrice ? <s> {fmt(p.oldPrice)}</s> : null}{!p.custom && !p.confirmed ? ' ⚠️' : ''}</div></div></button>
+            <Switch on={!p.hidden} onChange={(v) => toggle(p, v)} />
+          </div>))}</div>)}
+      {edit !== undefined && <ProductEditor p={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} />}
+    </div>
+  );
+}
+
+/* ---------- Statistika ---------- */
+function Stats() {
+  const [s, setS] = useState(null);
+  useEffect(() => { api('stats').then((r) => r.ok && setS(r)); }, []);
+  if (!s) return <div className="page"><div className="large inpage"><h1>Statistika</h1></div><div className="panel order-card skel"><i /><i /><i /></div></div>;
+  const t = s.per[0]; const max = Math.max(1, ...s.per.map((d) => d.sum)); const wk = s.per.reduce((a, d) => ({ n: a.n + d.ok, sum: a.sum + d.sum }), { n: 0, sum: 0 });
+  const day = (d) => new Date(d).toLocaleDateString('uz-UZ', { weekday: 'short' });
+  return (
+    <div className="page">
+      <div className="large inpage"><h1>Statistika</h1></div>
+      <div className="kpis">
+        <div className="kpi big"><span>Bugun tushum</span><b>{fmt(t.sum)}</b><small>{t.ok} ta buyurtma{t.cancelled ? ` · ${t.cancelled} bekor` : ''}</small></div>
+        <div className="kpi"><span>7 kun</span><b>{fmt(wk.sum)}</b><small>{wk.n} ta</small></div>
+        <div className="kpi"><span>O'rtacha chek</span><b>{fmt(wk.n ? Math.round(wk.sum / wk.n) : 0)}</b><small>7 kun</small></div>
+      </div>
+      <h3 className="sub">Oxirgi 7 kun</h3>
+      <div className="panel bars">{[...s.per].reverse().map((d) => <div key={d.d} className="bar"><i style={{ height: Math.max(4, (d.sum / max) * 100) + '%' }} title={fmt(d.sum)} /><small>{day(d.d)}</small><em>{d.ok}</em></div>)}</div>
+      <h3 className="sub">Bugungi holat</h3>
+      <div className="panel"><div className="chips2">{Object.entries(STATUS).map(([k, [e, l]]) => <span key={k} className={'st ' + k}>{e} {l}: <b>{s.by[k] || 0}</b></span>)}</div></div>
+      <h3 className="sub">Eng ko'p sotilgan (7 kun)</h3>
+      <div className="panel">{s.top.length === 0 ? <p className="muted small">Hali ma'lumot yo'q</p> : s.top.map(([n, q], i) => <div className="toprow" key={n}><i>{i + 1}</i><span>{n}</span><b>{q} ta</b></div>)}</div>
+    </div>
+  );
+}
+
+/* ---------- Sozlamalar ---------- */
+function Settings() {
+  const [code, setCode] = useState(''); const [busy, setBusy] = useState(false);
+  const gen = async () => { setBusy(true); const r = await api('invite', {}); if (r.ok) { setCode(r.code); notify(); } setBusy(false); };
+  return (
+    <div className="page">
+      <div className="large inpage"><h1>Sozlamalar</h1></div>
+      <h3 className="sub">Yangi admin qo'shish</h3>
+      <div className="panel pad">
+        <p className="muted">Hodim qo'shish uchun bir martalik kod yarating. Kod 24 soat ishlaydi va bir marta ishlatiladi. Hodim botga <b>/admin KOD</b> deb yozadi (yoki shu ilovada kod kiritadi).</p>
+        {code && <div className="codebox" onClick={() => { try { navigator.clipboard.writeText(code); } catch {} notify(); }}>{code}<small>nusxalash uchun bosing</small></div>}
+        <button className="cta" disabled={busy} onClick={gen}>{code ? 'Yangi kod' : 'Kod yaratish'}</button>
+      </div>
+      <h3 className="sub">Havolalar</h3>
+      <div className="panel contact">
+        <button onClick={() => (location.href = '../')}><span>🛒</span><div><b>Do'kon ilovasi</b><small>Mijozlar ko'radigan ko'rinish</small></div><i>›</i></button>
+      </div>
+      <p className="muted small center">Shodlik market · Admin</p>
+    </div>
+  );
+}
+
+/* ---------- Asosiy ---------- */
+export default function Admin() {
+  const [state, setState] = useState('load'); const [tab, setTab] = useState('orders');
+  const check = useCallback(async () => {
+    if (!tg?.initData) return setState('notg');
+    const r = await api('me'); setState(r.ok ? (r.admin ? 'ok' : 'login') : 'login');
+  }, []);
+  useEffect(() => { check(); }, [check]);
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
+  if (state === 'load') return <div className="center-screen"><div className="spinner" /></div>;
+  if (state === 'notg') return <div className="center-screen"><div className="lock">🤖</div><h2>Telegram ichida oching</h2><p className="muted">Admin panel faqat Telegram bot orqali ishlaydi: @Shodlikmarket_bot</p></div>;
+  if (state === 'login') return <Login onDone={() => setState('ok')} />;
+  const TABS = [['orders', '📦', 'Buyurtma'], ['products', '🏷', 'Mahsulot'], ['stats', '📊', 'Statistika'], ['settings', '⚙️', 'Sozlama']];
+  return (
+    <div className="app admin">
+      <main key={tab} className="view">
+        {tab === 'orders' && <Orders />}{tab === 'products' && <Products />}{tab === 'stats' && <Stats />}{tab === 'settings' && <Settings />}
+      </main>
+      <nav className="nav"><div className="navin" style={{ '--i': TABS.findIndex((t) => t[0] === tab) }}><span className="navpill" />
+        {TABS.map(([id, ic, l]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); haptic(); }}><span className="emo">{ic}</span><small>{l}</small></button>)}
+      </div></nav>
+    </div>
+  );
+}

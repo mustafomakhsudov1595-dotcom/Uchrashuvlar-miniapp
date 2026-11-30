@@ -57,8 +57,35 @@ const adminKb = (o) => ({ inline_keyboard: [
 
 const getAdmins = async (env) => JSON.parse((await env.KV.get('admins')) || '[]');
 const getOvr = async (env) => JSON.parse((await env.KV.get('ovr')) || '{}');
-const getCatalog = async (env) => { const o = await getOvr(env); return PRODUCTS.map((p) => ({ ...p, ...(o[p.id]?.price ? { price: o[p.id].price } : {}), oldPrice: o[p.id]?.oldPrice, hidden: !!o[p.id]?.hidden })); };
+const getCustom = async (env) => JSON.parse((await env.KV.get('custom')) || '[]');
+const getCatalog = async (env) => { const o = await getOvr(env); const all = [...PRODUCTS, ...(await getCustom(env))]; return all.map((p) => ({ ...p, ...(o[p.id]?.price ? { price: o[p.id].price } : {}), oldPrice: o[p.id]?.oldPrice, hidden: !!o[p.id]?.hidden })); };
 const tashkent = (ts) => new Date(ts + 5 * 3600 * 1000).toISOString().slice(0, 10);
+
+async function setStatus(env, id, st) {
+  const o = JSON.parse((await env.KV.get('o:' + id)) || 'null'); if (!o || !STATUS[st]) return null;
+  o.status = st; await env.KV.put('o:' + id, JSON.stringify(o));
+  for (const [c, m] of o.adminMsgs || []) await tg(env, 'editMessageText', { chat_id: c, message_id: m, parse_mode: 'HTML', text: orderText(o, true), reply_markup: adminKb(o) });
+  await tg(env, 'sendMessage', { chat_id: o.uid, parse_mode: 'HTML', text: `📦 <b>Buyurtma #${o.id}</b>\n${STATUS[st].t}\n\n${STATUS[st].u}` });
+  return o;
+}
+
+// Admin kiritish: asosiy parol BIR MARTA ishlaydi (keyin kuyadi); keyingi adminlar — bir martalik taklif kodi bilan.
+// Admin bo'lgach Telegram ID eslab qolinadi — parol boshqa so'ralmaydi.
+async function registerAdmin(env, uid, code, origin) {
+  const tries = Number((await env.KV.get('try:' + uid)) || 0);
+  if (tries >= 5) return { ok: false, reason: 'locked' };
+  code = String(code || '').trim(); let good = false;
+  if (code && env.ADMIN_PIN && code === env.ADMIN_PIN && !(await env.KV.get('pin_used'))) { good = true; await env.KV.put('pin_used', String(uid)); }
+  else if (code && /^[A-Z0-9]{8}$/i.test(code)) { const inv = await env.KV.get('inv:' + code.toUpperCase()); if (inv) { good = true; await env.KV.delete('inv:' + code.toUpperCase()); } }
+  if (!good) { await env.KV.put('try:' + uid, String(tries + 1), { expirationTtl: 3600 }); return { ok: false, reason: 'bad' }; }
+  const a = await getAdmins(env); if (!a.includes(uid)) a.push(uid); await env.KV.put('admins', JSON.stringify(a));
+  await tg(env, 'setMyCommands', { scope: { type: 'chat', chat_id: uid }, commands: [
+    { command: 'yangi', description: 'Yangi buyurtmalar' }, { command: 'stat', description: 'Bugungi statistika' }, { command: 'mahsulotlar', description: 'Mahsulot ID va narxlari' },
+    { command: 'admin_yordam', description: 'Admin buyruqlari' }, { command: 'start', description: 'Boshlash' }, { command: 'narxlar', description: 'Narxlar ro‘yxati' }] });
+  await tg(env, 'setChatMenuButton', { chat_id: uid, menu_button: { type: 'web_app', text: '🛠 Admin', web_app: { url: origin + '/admin/' } } });
+  await tg(env, 'sendMessage', { chat_id: uid, parse_mode: 'HTML', text: '✅ <b>Siz admin sifatida ulandingiz.</b>\n\nEndi parol boshqa so‘ralmaydi. Menyudagi «🛠 Admin» tugmasi orqali admin panelni oching: buyurtmalar, kategoriyalar bo‘yicha mahsulotlar va statistika.\n\nYangi buyurtmalar shu yerga ham keladi.', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: origin + '/admin/' } }]] } });
+  return { ok: true };
+}
 
 async function createOrder(env, user, b) {
   const items = []; const cat = await getCatalog(env);
@@ -89,9 +116,14 @@ async function createOrder(env, user, b) {
 const publicOrder = ({ id, items, total, status, ts, type, pay, address }) => ({ id, items, total, status, ts, type, pay, address });
 
 async function api(env, req, url) {
-  if (url.pathname === '/api/catalog') { const r = json({ overrides: await getOvr(env) }); r.headers.set('cache-control', 'public, max-age=20'); return r; }
+  if (url.pathname === '/api/catalog') { const r = json({ overrides: await getOvr(env), custom: await getCustom(env) }); r.headers.set('cache-control', 'public, max-age=20'); return r; }
+  if (url.pathname.startsWith('/api/img/')) {
+    const b64 = await env.KV.get('img:' + url.pathname.split('/').pop()); if (!b64) return new Response('', { status: 404 });
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return new Response(bin, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+  }
   const user = await verifyInit(env, req.headers.get('x-init-data'));
   if (!user) return json({ error: 'auth' }, 401);
+  if (url.pathname.startsWith('/api/admin/')) return adminApi(env, req, url, user);
   if (url.pathname === '/api/order' && req.method === 'POST') {
     const o = await createOrder(env, user, await req.json());
     return o ? json({ ok: true, order: publicOrder(o) }) : json({ error: 'invalid' }, 400);
@@ -113,6 +145,63 @@ async function api(env, req, url) {
   return json({ error: 'not found' }, 404);
 }
 
+// ---------- Admin API ----------
+const str = (v, n) => String(v ?? '').trim().slice(0, n);
+async function adminApi(env, req, url, user) {
+  const path = url.pathname.replace('/api/admin/', ''); const isAdmin = (await getAdmins(env)).includes(user.id);
+  if (path === 'me') return json({ admin: isAdmin, name: user.first_name || '' });
+  if (path === 'login' && req.method === 'POST') {
+    if (isAdmin) return json({ ok: true });
+    const r = await registerAdmin(env, user.id, (await req.json()).pin, url.origin); return json(r, r.ok ? 200 : r.reason === 'locked' ? 429 : 403);
+  }
+  if (!isAdmin) return json({ error: 'forbidden' }, 403);
+  const body = req.method === 'POST' ? await req.json() : {};
+
+  if (path === 'invite') { const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join(''); await env.KV.put('inv:' + code, '1', { expirationTtl: 86400 }); return json({ code }); }
+  if (path === 'catalog') return json({ products: await getCatalog(env) });
+  if (path === 'orders') {
+    const idx = JSON.parse((await env.KV.get('idx')) || '[]'); const out = [];
+    for (const i of idx.slice(0, 60)) { const o = JSON.parse((await env.KV.get('o:' + i)) || 'null'); if (o) { delete o.adminMsgs; out.push(o); } }
+    return json({ orders: out });
+  }
+  if (path === 'status' && req.method === 'POST') { const o = await setStatus(env, String(body.id), body.status); return o ? json({ ok: true, status: o.status }) : json({ error: 'not found' }, 404); }
+  if (path === 'stats') {
+    const idx = JSON.parse((await env.KV.get('idx')) || '[]'); const orders = [];
+    for (const i of idx.slice(0, 300)) { const o = JSON.parse((await env.KV.get('o:' + i)) || 'null'); if (o) orders.push(o); }
+    const days = Array.from({ length: 7 }, (_, k) => tashkent(Date.now() - k * 86400000)); const top = {};
+    const per = days.map((d) => { const t = orders.filter((o) => tashkent(o.ts) === d); const ok = t.filter((o) => o.status !== 'cancelled'); ok.forEach((o) => o.items.forEach((i) => { top[i.name] = (top[i.name] || 0) + i.q; }));
+      return { d, n: t.length, ok: ok.length, sum: ok.reduce((s, o) => s + o.total, 0), cancelled: t.length - ok.length }; });
+    const today = orders.filter((o) => tashkent(o.ts) === days[0]); const by = {}; today.forEach((o) => { by[o.status] = (by[o.status] || 0) + 1; });
+    return json({ per, by, top: Object.entries(top).sort((x, y) => y[1] - x[1]).slice(0, 5) });
+  }
+  if (path === 'product' && req.method === 'POST') {
+    const id = Number(body.id);
+    if (id && (id < 1000 || !body.name)) { // asosiy mahsulot (yoki faqat yashirish): narx/aksiya/yashirish
+      const ovr = await getOvr(env); const o = (ovr[id] = ovr[id] || {});
+      if (body.price !== undefined) { const n = Number(body.price) | 0; if (n > 0) o.price = n; }
+      if (body.oldPrice !== undefined) { const n = Number(body.oldPrice) | 0; if (n > 0) o.oldPrice = n; else delete o.oldPrice; }
+      if (body.hidden !== undefined) { if (body.hidden) o.hidden = true; else delete o.hidden; }
+      await env.KV.put('ovr', JSON.stringify(ovr)); return json({ ok: true });
+    }
+    const custom = await getCustom(env); let pid = id;
+    if (!pid) { pid = Math.max(999, ...custom.map((c) => c.id)) + 1; }
+    const old = custom.find((c) => c.id === pid);
+    const cat = CATEGORIES.some((c) => c.id === body.cat) ? body.cat : 'grocery'; const name = str(body.name, 80); const price = Number(body.price) | 0;
+    if (!name || price < 1) return json({ error: 'invalid' }, 400);
+    const prod = { id: pid, cat, name, size: str(body.size, 30), price, desc: str(body.desc, 300) || name, custom: true, confirmed: true, isNew: !old, ...(old?.isNew === false ? { isNew: false } : {}) };
+    if (typeof body.imgData === 'string' && body.imgData.startsWith('data:image/jpeg;base64,') && body.imgData.length < 700000) { await env.KV.put('img:' + pid, body.imgData.split(',')[1]); prod.img = `/api/img/${pid}?v=${Date.now()}`; }
+    else if (old?.img) prod.img = old.img;
+    if (!prod.img) prod.art = Array.isArray(body.art) && body.art.length ? body.art.slice(0, 5).map((x) => str(x, 30)) : ['box', '#c9ad6a', '#8a6f3a', name.slice(0, 10), prod.size];
+    const next = old ? custom.map((c) => (c.id === pid ? prod : c)) : [...custom, prod]; await env.KV.put('custom', JSON.stringify(next));
+    return json({ ok: true, product: prod });
+  }
+  if (path === 'delete' && req.method === 'POST') {
+    const id = Number(body.id); if (id < 1000) return json({ error: 'builtin' }, 400);
+    await env.KV.put('custom', JSON.stringify((await getCustom(env)).filter((c) => c.id !== id))); await env.KV.delete('img:' + id); return json({ ok: true });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 // ---------- Bot ----------
 async function priceParts(env) {
   const cat = (await getCatalog(env)).filter((p) => !p.hidden); const parts = []; let cur = '💰 <b>Narxlar ro‘yxati</b>\n';
@@ -124,10 +213,11 @@ async function priceParts(env) {
   parts.push(cur); return parts;
 }
 const inlineApp = (app) => ({ inline_keyboard: [[{ text: "🛒 Do'konni ochish", web_app: { url: app } }], [{ text: '📍 Lokatsiya', url: MAP_URL }]] });
-const replyKb = (app) => ({ resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Shodlik market', keyboard: [
+const replyKb = (app, admin) => ({ resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Shodlik market', keyboard: [
   [{ text: "🛒 Do'kon", web_app: { url: app } }, { text: '📦 Buyurtmalarim' }],
   [{ text: '💰 Narxlar' }, { text: '📍 Lokatsiya' }],
   [{ text: 'ℹ️ Biz haqimizda' }, { text: '📞 Aloqa' }],
+  ...(admin ? [[{ text: '🛠 Admin panel', web_app: { url: app + 'admin/' } }]] : []),
 ] });
 
 async function myOrders(env, chat, app) {
@@ -183,19 +273,15 @@ async function handle(env, msg, origin) {
   const raw = (msg.text || '').trim(); const text = raw.toLowerCase().split('@')[0];
 
   if (text === '/admin' || text.startsWith('/admin ')) {
-    if (env.ADMIN_PIN && raw.split(/\s+/)[1] === env.ADMIN_PIN) {
-      const a = await getAdmins(env); if (!a.includes(chat)) a.push(chat); await env.KV.put('admins', JSON.stringify(a));
-      await tg(env, 'setMyCommands', { scope: { type: 'chat', chat_id: chat }, commands: [
-        { command: 'yangi', description: 'Yangi buyurtmalar' }, { command: 'stat', description: 'Bugungi statistika' }, { command: 'mahsulotlar', description: 'Mahsulot ID va narxlari' },
-        { command: 'admin_yordam', description: 'Admin buyruqlari' }, { command: 'start', description: 'Boshlash' }, { command: 'narxlar', description: 'Narxlar ro‘yxati' }] });
-      return tg(env, 'sendMessage', { chat_id: chat, text: '✅ Siz admin sifatida ulandingiz. Endi yangi buyurtmalar shu yerga keladi.\n\nBuyruqlar uchun: /admin_yordam' });
-    }
-    return tg(env, 'sendMessage', { chat_id: chat, text: '⛔ Noto‘g‘ri kod.' });
+    if ((await getAdmins(env)).includes(chat)) return tg(env, 'sendMessage', { chat_id: chat, text: '✅ Siz allaqachon adminsiz — parol kerak emas.', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: origin + '/admin/' } }]] } });
+    const r = await registerAdmin(env, chat, raw.split(/\s+/)[1], origin);
+    if (r.ok) return;
+    return tg(env, 'sendMessage', { chat_id: chat, text: r.reason === 'locked' ? '⛔ Juda ko‘p urinish. 1 soatdan keyin qayta urinib ko‘ring.' : '⛔ Noto‘g‘ri yoki ishlatilgan kod.' });
   }
   const admins = await getAdmins(env);
   if (admins.includes(chat) && text.startsWith('/') && (await adminCmd(env, chat, raw, text))) return;
   if (text.startsWith('/start')) {
-    await tg(env, 'sendPhoto', { chat_id: chat, photo: origin + '/banner.jpg', parse_mode: 'HTML', reply_markup: replyKb(app),
+    await tg(env, 'sendPhoto', { chat_id: chat, photo: origin + '/banner.jpg', parse_mode: 'HTML', reply_markup: replyKb(app, (await getAdmins(env)).includes(chat)),
       caption: `Assalomu alaykum, <b>${name}</b>! 👋\n\n<b>${SHOP_NAME} market</b>ga xush kelibsiz! 🛍\n\n✨ Yog', ichimlik, shirinlik, yangi non va boshqa kundalik mahsulotlar — qulay narxlarda.\n\n🛒 <b>Qanday buyurtma beriladi?</b>\n1️⃣ «Do'kon» tugmasini bosing\n2️⃣ Mahsulotlarni savatga qo'shing\n3️⃣ Manzilingizni yozing — tamom!\n\n📞 ${PHONE}` });
     return tg(env, 'sendMessage', { chat_id: chat, text: 'Boshlash uchun pastdagi tugmani bosing 👇', reply_markup: inlineApp(app) });
   }
@@ -219,11 +305,8 @@ async function callback(env, cq) {
   const admins = await getAdmins(env);
   if (cq.data === 'noop') return tg(env, 'answerCallbackQuery', { callback_query_id: cq.id });
   if (!admins.includes(cq.from.id)) return tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Ruxsat yo‘q', show_alert: true });
-  const [, id, st] = cq.data.split(':'); const o = JSON.parse((await env.KV.get('o:' + id)) || 'null');
-  if (!o || !STATUS[st]) return tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Topilmadi' });
-  o.status = st; await env.KV.put('o:' + id, JSON.stringify(o));
-  for (const [c, m] of o.adminMsgs || []) await tg(env, 'editMessageText', { chat_id: c, message_id: m, parse_mode: 'HTML', text: orderText(o, true), reply_markup: adminKb(o) });
-  await tg(env, 'sendMessage', { chat_id: o.uid, parse_mode: 'HTML', text: `📦 <b>Buyurtma #${o.id}</b>\n${STATUS[st].t}\n\n${STATUS[st].u}` });
+  const [, id, st] = cq.data.split(':'); const o = await setStatus(env, id, st);
+  if (!o) return tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: 'Topilmadi' });
   return tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: STATUS[st].t });
 }
 
