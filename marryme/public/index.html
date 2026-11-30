@@ -2,22 +2,28 @@
 <html lang="uz">
 <head>
 <meta charset="UTF-8" />
-<meta name="theme-color" content="#0f0a0d" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Marry Me</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0b070a" />
+<title>Marry Me Uzb</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/app.css" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/client.css" />
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-<header class="hero hero-img">
-  <div class="hero-bg"></div>
-  <p class="tagline">Hamma narsani o‘zingiz tanlang — yakuniy narx lahzada hisoblanadi</p>
-  <nav class="tabs"><button data-tab="build" class="on">Tanlash</button><button data-tab="my">Bronlarim</button></nav>
-</header>
+<div class="bokeh"></div>
+<section class="hero">
+  <div class="hero-img"></div>
+  <div class="hero-fx" id="fx"></div>
+  <div class="hero-in">
+    <p class="hero-t">Sevgingiz hikoyasi <em>bir lahzadan</em> boshlanadi</p>
+    <div class="hero-cta"><button class="btn-gold" data-go="build">✨ Taklifni yig‘ish</button><a class="btn-glass" href="tel:+998991906699" aria-label="Qo‘ng‘iroq">📞</a></div>
+  </div>
+</section>
+<div class="ticker"><div class="tk" id="tk"></div></div>
+<div class="topbar"><nav class="seg" id="seg" data-t="build"><span class="pill"></span><button data-tab="build" class="on">Tanlash</button><button data-tab="my">Bronlarim</button></nav></div>
 <main id="main"></main>
-<div id="bar" class="bar" hidden></div>
+<div id="dock" class="dock" hidden></div>
 <div id="sheet" class="sheet" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <script type="module" src="/app.js"></script>
