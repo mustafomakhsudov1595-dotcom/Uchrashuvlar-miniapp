@@ -9,13 +9,21 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>.chips{display:flex;gap:6px;overflow:auto;padding:12px 14px 0}.chips button{flex:none;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font:600 13px inherit;font-family:inherit}.chips button.on{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.acts .btn{padding:10px 14px;font-size:14px}.btn.ok{background:var(--ok)}.btn.no{background:var(--bad)}.btn.sm{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 14px 0}.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.stats b{display:block;font-size:20px}.stats small{color:var(--mut)}</style>
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 14px 0}.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.stats b{display:block;font-size:20px}.stats small{color:var(--mut)}.ed-top{display:flex;gap:8px;align-items:center}.ed-top .ic{width:54px;text-align:center;flex:none}.ib{flex:none;width:42px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:17px}
+.ed-row{display:grid;grid-template-columns:1fr 86px 42px;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}.ed-row>div{grid-column:1/3;display:flex;gap:16px;order:3}.ed-row>.ib{grid-row:1;grid-column:3}.ed-row input[type=number]{padding:11px 8px}
+.ed-row label,.ed-opt{margin:0;display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--mut);white-space:nowrap}.ed-row input[type=checkbox]{width:18px;height:18px;padding:0}
+.ed-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}select{width:100%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;font:inherit}
+.savebar{position:fixed;left:0;right:0;bottom:0;z-index:9;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(21,14,18,.9);backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}.savebar .btn{flex:1}
+.hid{opacity:.55}.tagr{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--bad);color:#fff;margin-left:6px}
+</style>
 </head>
 <body style="padding-bottom:30px">
 <header class="hero hero-img hero-adm"><div class="hero-bg"></div><p class="tagline">🛠 Admin panel — bronlarni boshqarish</p></header>
+<div class="chips" id="atabs" hidden><button data-v="bookings" class="on">📋 Bronlar</button><button data-v="prices">💰 Narxlar va xizmatlar</button></div>
 <div class="stats" id="stats"></div>
 <div class="chips" id="chips"></div>
 <main id="main"></main>
+<div id="savebar" class="savebar" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <script type="module" src="/admin.js"></script>
 </body>

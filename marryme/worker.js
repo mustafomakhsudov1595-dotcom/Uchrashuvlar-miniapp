@@ -1,6 +1,6 @@
 // Cloudflare Workers varianti: statik fayllar (public/) + Durable Object (ma'lumot + API + Telegram webhook).
 import { DurableObject } from 'cloudflare:workers';
-import { computePrice, PHONE } from './public/catalog.js';
+import { computePrice, sanitizeCatalog, CATALOG, PHONE } from './public/catalog.js';
 
 export default {
   async fetch(request, env) {
@@ -44,6 +44,7 @@ export class Bookings extends DurableObject {
       this.db = (await state.storage.get('db')) || { seq: 0, bookings: [] };
       this.regAdmins = (await state.storage.get('admins')) || [];
       this.pend = (await state.storage.get('pend')) || {};
+      this.catalog = (await state.storage.get('catalog')) || CATALOG;
     });
   }
   save() { return this.ctx.storage.put('db', this.db); }
@@ -122,10 +123,11 @@ export class Bookings extends DurableObject {
   async api(req, url) {
     const route = url.pathname;
     if (route === '/api/busy') return json(200, this.db.bookings.filter((b) => b.status === 'confirmed').map((b) => b.date));
+    if (route === '/api/catalog') return json(200, this.catalog);
     const user = await this.verify(req.headers.get('x-init-data'));
     if (!user) return json(401, { error: 'Telegram orqali oching' });
     const admin = this.isAdmin(user.id);
-    const body = ['POST', 'PATCH'].includes(req.method) ? await req.json().catch(() => ({})) : {};
+    const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await req.json().catch(() => ({})) : {};
 
     if (route === '/api/me') return json(200, { id: user.id, admin });
     if (route === '/api/admin/login' && req.method === 'POST') {
@@ -149,7 +151,7 @@ export class Bookings extends DurableObject {
       return json(200, { ok: true });
     }
     if (route === '/api/bookings' && req.method === 'POST') {
-      const price = computePrice(body.selection);
+      const price = computePrice(body.selection, this.catalog);
       if (!price.items.length) return json(400, { error: 'Kamida bitta xizmat tanlang' });
       const date = clip(body.date, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < new Date().toISOString().slice(0, 10)) return json(400, { error: 'Sanani to‘g‘ri tanlang' });
@@ -177,6 +179,16 @@ export class Bookings extends DurableObject {
     }
     if (route.startsWith('/api/admin')) {
       if (!admin) return json(403, { error: 'Ruxsat yo‘q' });
+      if (route === '/api/admin/catalog' && req.method === 'PUT') {
+        const c = sanitizeCatalog(body.catalog);
+        if (!c) return json(400, { error: 'Katalog noto‘g‘ri to‘ldirilgan' });
+        this.catalog = c; await this.ctx.storage.put('catalog', c);
+        return json(200, c);
+      }
+      if (route === '/api/admin/catalog/reset' && req.method === 'POST') {
+        this.catalog = CATALOG; await this.ctx.storage.delete('catalog');
+        return json(200, CATALOG);
+      }
       if (route === '/api/admin/bookings' && req.method === 'GET') return json(200, [...this.db.bookings].sort((a, b) => b.id - a.id));
       const m = route.match(/^\/api\/admin\/bookings\/(\d+)$/);
       if (m && req.method === 'PATCH') {

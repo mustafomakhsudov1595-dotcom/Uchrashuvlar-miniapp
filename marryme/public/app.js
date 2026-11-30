@@ -1,4 +1,9 @@
-import { CATALOG, GROUPS, PACKAGES, computePrice, PHONE, PHONE_RAW } from '/catalog.js';
+import { CATALOG as DEFAULT_CAT, GROUPS as ALL_GROUPS, PACKAGES, computePrice as price0, PHONE, PHONE_RAW } from '/catalog.js';
+
+let CATALOG = DEFAULT_CAT; // server (admin tahrirlagan) katalogi bilan almashtiriladi
+const computePrice = (s) => price0(s, CATALOG);
+const visibleCats = (gid) => CATALOG.filter((c) => c.group === gid && !c.hidden);
+let GROUPS = ALL_GROUPS;
 
 const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
@@ -46,7 +51,7 @@ function renderCal() {
 
 let sel = {}, tab = 'build', group = GROUPS[0].id, busy = [], shownTotal = 0;
 
-const groupCount = (g) => g.keys.filter((k) => {
+const groupCount = (g) => visibleCats(g.id).map((c) => c.key).filter((k) => {
   const v = sel[k]; return Array.isArray(v) ? v.length : !!v;
 }).length;
 
@@ -58,7 +63,7 @@ function card(c) {
   } else if (c.type === 'single') {
     body = `<div class="opts">${c.options.map((o) => { const on = sel[c.key] === o.id; return `<button class="opt ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="l"><span class="chk">${on ? '✓' : ''}</span>${esc(o.label)}</span><b>${optPrice(o)}</b></button>`; }).join('')}</div>`;
   } else if (c.type === 'multi') {
-    body = `<div class="singers">${c.options.map((o, i) => { const on = (sel[c.key] || []).includes(o.id); return `<button class="sg ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="tick">✓</span><div class="av" style="background:linear-gradient(135deg,${AV[i % AV.length]})">${esc(o.label[0])}</div><b>${esc(o.label)}</b><small>narxi kelishiladi</small></button>`; }).join('')}</div>`;
+    body = `<div class="singers">${c.options.map((o, i) => { const on = (sel[c.key] || []).includes(o.id); return `<button class="sg ${on ? 'on' : ''}" data-act="pick" data-key="${c.key}" data-id="${o.id}"><span class="tick">✓</span><div class="av" style="background:linear-gradient(135deg,${AV[i % AV.length]})">${esc(o.label[0])}</div><b>${esc(o.label)}</b><small>${o.negotiable ? 'narxi kelishiladi' : (o.from ? 'dan ' : '') + money(o.price)}</small></button>`; }).join('')}</div>`;
   } else if (c.type === 'toggle') {
     const on = !!sel[c.key];
     body = `<div class="opts"><button class="opt ${on ? 'on' : ''}" data-act="toggle" data-key="${c.key}"><span class="l"><span class="chk">${on ? '✓' : ''}</span>${on ? 'Qo‘shildi' : 'Qo‘shish'}</span><b>${c.from ? 'dan ' : ''}${money(c.price)}</b></button></div>`;
@@ -79,7 +84,7 @@ function renderBuild(animate = false) {
     <div class="sec-t" style="margin-top:20px"><h2>O‘zingiz yig‘ing</h2></div>
     <div class="gtabs" id="gtabs">${GROUPS.map((x) => `<button class="gt ${x.id === group ? 'on' : ''}" data-act="grp" data-id="${x.id}">${x.icon} ${x.title}${groupCount(x) ? `<i>${groupCount(x)}</i>` : ''}</button>`).join('')}</div>
     <div class="${animate ? 'fade' : ''}"><div class="ghead"><h2>${g.icon} ${g.title}</h2><p>${g.sub}</p></div>
-    ${g.keys.map((k) => card(CATALOG.find((c) => c.key === k))).join('')}
+    ${visibleCats(g.id).map(card).join('') || '<div class="empty">Bu bo‘limda hozircha xizmat yo‘q</div>'}
     <div class="nextrow">${gi > 0 ? `<button class="btn ghost" data-act="grp" data-id="${GROUPS[gi - 1].id}">← Orqaga</button>` : ''}${gi < GROUPS.length - 1 ? `<button class="btn ghost" data-act="grp" data-id="${GROUPS[gi + 1].id}">${GROUPS[gi + 1].icon} Keyingi →</button>` : ''}</div></div>
     <p class="foot">Savol bormi? <a href="tel:${PHONE_RAW}">${PHONE}</a></p>`;
   $('#gtabs').scrollLeft = scrollKeep;
@@ -212,4 +217,6 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-setTab('build');
+fetch('/api/catalog').then((r) => r.json()).then((c) => { if (Array.isArray(c)) CATALOG = c; }).catch(() => {}).finally(() => {
+  GROUPS = ALL_GROUPS.filter((g) => visibleCats(g.id).length); group = GROUPS[0]?.id; setTab('build');
+});
