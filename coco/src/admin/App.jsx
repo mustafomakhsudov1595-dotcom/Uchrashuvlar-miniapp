@@ -192,7 +192,7 @@ function Orders({ d, reload, say }) {
           <div className="rowb"><b className="serif">#{o.id} · {o.name}</b><span className={'st ' + o.status}>{d.statuses[o.status]}</span></div>
           <div className="muted small">Buyurtma: {when(o.createdAt)}</div>
           {o.date && <div className="when"><Icon n="clock" size={16} /> Kerak: <b>{when(o.date)}</b></div>}
-          <div className="items">{o.items.map((i) => <div key={i.id + (i.option || '')} className="rowb"><span>{i.name}{i.option ? ` (${i.option})` : ''} × {i.qty}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
+          <div className="items">{o.items.map((i) => <div key={i.id + (i.option || '')} className="rowb"><span>{i.name}{i.option ? ` (${i.option})` : ''} × {i.qty}{i.set && i.contents?.length > 0 && <small className="setc">{i.contents.map((c) => `${c.qty * i.qty} ta ${c.name}`).join(' · ')}</small>}</span><span className="muted">{money(i.price * i.qty)}</span></div>)}</div>
           {o.discount > 0 && <div className="meta muted">Promokod {o.promo}: −{money(o.discount)}</div>}
           <div className={'paytag ' + (o.payment === 'card' ? (o.paid ? 'paid' : 'wait') : 'cash')}>
             <Icon n={o.payment === 'card' ? 'card' : 'cash'} size={16} />
@@ -227,28 +227,32 @@ function Catalog(props) {
   const [sub, setSub] = useState('products');
   return (
     <>
-      <div className="seg2">
+      <div className="seg2 three">
         <button className={sub === 'products' ? 'on' : ''} onClick={() => setSub('products')}>Mahsulotlar</button>
-        <button className={sub === 'cats' ? 'on' : ''} onClick={() => setSub('cats')}>Kategoriyalar</button>
+        <button className={sub === 'sets' ? 'on' : ''} onClick={() => setSub('sets')}>Setlar</button>
+        <button className={sub === 'cats' ? 'on' : ''} onClick={() => setSub('cats')}>Kategoriya</button>
       </div>
-      {sub === 'products' ? <Products {...props} /> : <Categories {...props} />}
+      {sub === 'cats' ? <Categories {...props} /> : <Products key={sub} kind={sub === 'sets' ? 'set' : 'product'} {...props} />}
     </>
   );
 }
 
 /* ---------------- Mahsulotlar ---------------- */
-function Products({ d, reload, say }) {
+function Products({ d, reload, say, kind = 'product' }) {
   const [edit, setEdit] = useState(null);
-  const blank = { name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], labels: [], active: true, options: [], badge: '' };
+  const isSet = kind === 'set';
+  const blank = { kind, name: '', price: '', description: '', categoryId: d.categories[0]?.id, images: [], labels: [], active: true, options: [], badge: '', contents: [], serves: '' };
+  const list = d.products.filter((p) => (p.kind || 'product') === kind);
   return (
     <>
-      <div className="row between"><h2 className="title">Mahsulotlar</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!d.categories.length}><Icon n="plus" size={16} sw={2.6} />Qo'shish</button></div>
-      {!d.categories.length && <p className="muted">Avval kategoriya yarating.</p>}
-      {d.products.map((p) => (
+      <div className="row between"><h2 className="title">{isSet ? 'Setlar' : 'Mahsulotlar'}</h2><button className="btn sm" onClick={() => setEdit(blank)} disabled={!isSet && !d.categories.length}><Icon n="plus" size={16} sw={2.6} />{isSet ? "Set qo'shish" : "Qo'shish"}</button></div>
+      {!isSet && !d.categories.length && <p className="muted">Avval kategoriya yarating.</p>}
+      {isSet && !list.length && <div className="empty"><div className="big"><Icon n="box" size={36} /></div><p>Hali set yo'q.<br />Botdagi mahsulotlardan set yig'ing: masalan, tort + shirinlik bitta chegirmali narxda.</p></div>}
+      {list.map((p) => (
         <div key={p.id} className={'card prow' + (p.active ? '' : ' off')}>
           <button className="prow-main" onClick={() => setEdit(p)}>
             <img src={thumbOf(p.images[0])} alt="" loading="lazy" />
-            <div className="grow"><h3>{p.name}</h3><div className="muted small">{d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{p.options?.length ? 'dan ' : ''}{money(p.options?.length ? Math.min(...p.options.map((o) => o.price)) : p.price)}</b>{p.badge && <span className={'st bdg b-' + p.badge}>{p.badge}</span>}</div>
+            <div className="grow"><h3>{p.name}</h3><div className="muted small">{isSet ? `${p.serves ? p.serves + ' kishilik · ' : ''}${(p.contents || []).length} ta tarkib` : d.categories.find((c) => c.id === p.categoryId)?.name}</div><b className="acc">{p.options?.length ? 'dan ' : ''}{money(p.options?.length ? Math.min(...p.options.map((o) => o.price)) : p.price)}</b>{p.badge && <span className={'st bdg b-' + p.badge}>{p.badge}</span>}</div>
           </button>
           <label className="switch" title={p.active ? "Ko'rinadi" : 'Yashirin'}>
             <input type="checkbox" checked={p.active} onChange={async (e) => { try { await api('/admin/products/' + p.id, { method: 'PUT', body: { active: e.target.checked } }); say(e.target.checked ? "Ko'rinadi" : 'Yashirildi'); reload(); } catch (er) { say(er.message); } }} />
@@ -267,6 +271,7 @@ function ProductForm({ p, d, close, done }) {
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const isNew = !p.id;
+  const isSet = f.kind === 'set';
   const setOpt = (k, patch) => setF((x) => ({ ...x, options: x.options.map((o, j) => (j === k ? { ...o, ...patch } : o)) }));
 
   const [prog, setProg] = useState('');
@@ -322,9 +327,10 @@ function ProductForm({ p, d, close, done }) {
   async function save() {
     if (!f.name.trim()) return setErr('Nom kiriting');
     if (!f.images.length) return setErr('Kamida bitta rasm qo\'ying');
+    if (isSet && !(f.contents || []).length) return setErr("Set tarkibiga kamida bitta mahsulot qo'shing");
     setBusy(true); setErr('');
     try {
-      const body = { ...f, price: Number(String(f.price).replace(/\D/g, '')), options: (f.options || []).map((o) => ({ label: o.label, price: Number(String(o.price).replace(/\D/g, '')) })) };
+      const body = { ...f, serves: Number(f.serves) || 0, contents: f.contents || [], price: Number(String(f.price).replace(/\D/g, '')), options: (f.options || []).map((o) => ({ label: o.label, price: Number(String(o.price).replace(/\D/g, '')) })) };
       await api(isNew ? '/admin/products' : '/admin/products/' + p.id, { method: isNew ? 'POST' : 'PUT', body });
       done('Saqlandi');
     } catch (e) { setErr(e.message); setBusy(false); }
@@ -332,7 +338,7 @@ function ProductForm({ p, d, close, done }) {
   async function dup() {
     setBusy(true); setErr('');
     try {
-      const body = { ...f, name: f.name + ' (nusxa)', price: Number(String(f.price).replace(/\D/g, '')), active: false };
+      const body = { ...f, name: f.name + (isSet ? ' (nusxa)' : ' (nusxa)'), price: Number(String(f.price).replace(/\D/g, '')), active: false };
       await api('/admin/products', { method: 'POST', body });
       done('Nusxa yaratildi (yashirin)');
     } catch (e) { setErr(e.message); setBusy(false); }
@@ -346,7 +352,7 @@ function ProductForm({ p, d, close, done }) {
     <div className="sheet-bg" onClick={close}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="grab" /><div className="pad">
-        <h2 className="title">{isNew ? 'Yangi mahsulot' : 'Tahrirlash'}</h2>
+        <h2 className="title">{isNew ? (isSet ? 'Yangi set' : 'Yangi mahsulot') : 'Tahrirlash'}</h2>
         <div className={'thumbs dz' + (drag ? ' over' : '')}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); uploadFiles([...e.dataTransfer.files]); }}>
@@ -377,6 +383,12 @@ function ProductForm({ p, d, close, done }) {
         <p className="muted small dzhint">Rasm soni cheklanmagan. Yon, tepa, past, kesim ko'rinishlarini qo'shib, har biriga belgi bering. Birinchi rasm — asosiy.</p>
         <label className="field"><span>Nomi</span><input className="input" value={f.name} onChange={set('name')} /></label>
         <label className="field"><span>{(f.options || []).length ? 'Asosiy narx (variant bo\'lsa shart emas)' : "Narxi (so'm)"}</span><input className="input" inputMode="numeric" value={f.price} onChange={set('price')} /></label>
+        {isSet && (
+          <>
+            <label className="field"><span>Necha kishilik (ixtiyoriy)</span><input className="input" inputMode="numeric" placeholder="Masalan: 3" value={f.serves || ''} onChange={(e) => setF({ ...f, serves: e.target.value.replace(/\D/g, '') })} /></label>
+            <ContentsEditor f={f} setF={setF} d={d} />
+          </>
+        )}
         <div className="field">
           <span>O'lcham / og'irlik variantlari (ixtiyoriy)</span>
           {(f.options || []).map((o, k) => (
@@ -392,10 +404,10 @@ function ProductForm({ p, d, close, done }) {
           <select className="input" value={f.badge || ''} onChange={set('badge')}>
             <option value="">Belgisiz</option><option>Yangi</option><option>Mashhur</option><option>Aksiya</option><option>Tugagan</option>
           </select></label>
-        <label className="field"><span>Kategoriya</span>
+        {!isSet && <label className="field"><span>Kategoriya</span>
           <select className="input" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: +e.target.value })}>
             {d.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select></label>
+          </select></label>}
         <label className="field"><span>Tavsif</span><textarea className="input" value={f.description} onChange={set('description')} /></label>
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Mijozlarga ko'rsatilsin</label>
         {prog && <p className="muted small" style={{ textAlign: 'center' }}>{prog}</p>}
@@ -596,6 +608,50 @@ function Staff({ say }) {
         <div><b>Sotuvchi</b><span>Nima tayyorlash kerak + mijoz raqami</span></div>
         <div><b>Dastavchik</b><span>Manzil/lokatsiya + mijoz raqami</span></div>
       </div>
+    </div>
+  );
+}
+
+/* ---------------- Set tarkibi muharriri (faqat botdagi mahsulotlardan) ---------------- */
+function ContentsEditor({ f, setF, d }) {
+  const rows = f.contents || [];
+  const prods = d.products.filter((p) => (p.kind || 'product') === 'product');
+  const prodOf = (id) => prods.find((p) => p.id === id);
+  const priceOf = (c) => { const p = prodOf(c.productId); if (!p) return 0; if (p.options?.length) return (p.options.find((o) => o.label === c.option) || p.options[0]).price; return p.price; };
+  const set = (k, patch) => setF((x) => ({ ...x, contents: x.contents.map((c, j) => (j === k ? { ...c, ...patch } : c)) }));
+  const separate = rows.reduce((t, c) => t + priceOf(c) * (Number(c.qty) || 1), 0);
+  const price = Number(String(f.price).replace(/\D/g, '')) || 0;
+  const label = (c) => { const p = prodOf(c.productId); return p ? p.name : c.name; };
+  return (
+    <div className="field contents-ed">
+      <span>Set tarkibida nima bor? (botdagi mahsulotlardan)</span>
+      {rows.map((c, k) => {
+        const p = prodOf(c.productId);
+        return (
+          <div key={k} className="crow2">
+            <input className="input qty-in" inputMode="numeric" value={c.qty} onChange={(e) => set(k, { qty: e.target.value.replace(/\D/g, '') })} aria-label="Soni" />
+            <span className="times">×</span>
+            <div className="cname"><b>{label(c)}</b>
+              {p?.options?.length > 0 && (
+                <select className="input mini" value={c.option || p.options[0].label} onChange={(e) => set(k, { option: e.target.value })}>
+                  {p.options.map((o) => <option key={o.label} value={o.label}>{o.label} — {money(o.price)}</option>)}
+                </select>
+              )}
+              {p && !p.options?.length && <small className="muted">{money(p.price)}</small>}
+            </div>
+            <button type="button" className="btn sm danger" onClick={() => setF({ ...f, contents: rows.filter((_, j) => j !== k) })}><Icon n="x" size={14} sw={2.6} /></button>
+          </div>
+        );
+      })}
+      {prods.length ? (
+        <select className="input pick-full" value="" onChange={(e) => { const p = prodOf(+e.target.value); if (p) setF({ ...f, contents: [...rows, { productId: p.id, qty: 1, option: p.options?.[0]?.label || '', name: p.name }] }); }}>
+          <option value="">+ Mahsulot qo'shish…</option>
+          {prods.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.options?.length ? 'dan ' + money(Math.min(...p.options.map((o) => o.price))) : money(p.price)}</option>)}
+        </select>
+      ) : <p className="muted small">Avval «Mahsulotlar» bo'limida mahsulot qo'shing, keyin ulardan set yig'iladi.</p>}
+      {rows.length > 0 && separate > 0 && (
+        <p className="save-hint">Alohida sotib olinsa: <b>{money(separate)}</b>{price > 0 && separate > price && <> · mijoz <b>{money(separate - price)}</b> tejaydi</>}{price > 0 && price >= separate && <> · <span style={{ color: 'var(--warn)' }}>set narxi alohida narxdan arzon emas</span></>}</p>
+      )}
     </div>
   );
 }

@@ -222,6 +222,8 @@ const fmtDate = (d) => {
   const [y, m, dd] = t.date.split('-');
   return `${dd}.${m}.${y} ${t.time}`;
 };
+// Set tarkibi: har bir buyurtma qatori ostida (sotuvchi nima tayyorlashini ko'radi)
+const setLines = (i) => (i.set && i.contents?.length ? '\n' + i.contents.map((c) => `   ◦ ${c.qty * i.qty} ta ${esc(c.name)}`).join('\n') : '');
 const NEXT = { new: ['confirmed', 'cancelled'], awaiting: ['confirmed', 'cancelled'], confirmed: ['ready', 'cancelled'], ready: ['delivered'], delivered: [], cancelled: [] };
 const btnLabel = (prev, st) => (prev === 'awaiting' ? { confirmed: "✅ To'lovni tasdiqlash", cancelled: '❌ Rad etish' }[st] : BTN[st]);
 const BTN = { confirmed: '✅ Tasdiqlash', ready: '🎂 Tayyor', delivered: '📦 Topshirildi', cancelled: '❌ Bekor qilish' };
@@ -251,7 +253,7 @@ function adminMarkup(env, id, status) {
   return { inline_keyboard: rows };
 }
 function orderText(o, head) {
-  const items = o.items.map((i) => `• ${esc(i.name)}${i.option ? ' (' + esc(i.option) + ')' : ''} × ${i.qty} = ${fmt(i.price * i.qty)}`).join('\n') + (o.fee ? `\n• Yetkazish: ${fmt(o.fee)}` : '') + (o.discount ? `\n• Promokod ${esc(o.promo)}: −${fmt(o.discount)}` : '');
+  const items = o.items.map((i) => `• ${esc(i.name)}${i.option ? ' (' + esc(i.option) + ')' : ''} × ${i.qty} = ${fmt(i.price * i.qty)}${setLines(i)}`).join('\n') + (o.fee ? `\n• Yetkazish: ${fmt(o.fee)}` : '') + (o.discount ? `\n• Promokod ${esc(o.promo)}: −${fmt(o.discount)}` : '');
   return (
     `${head} <b>#${o.id}</b> · ${esc(STATUSES[o.status] || '')}\n\n${items}\n\n💰 Jami: <b>${fmt(o.total)}</b>\n` +
     `${o.delivery === 'delivery' ? '🚚 Yetkazib berish' : '🏪 Olib ketish'}\n` +
@@ -277,7 +279,7 @@ async function notifyCancelled(env, o, ids) {
 }
 
 // ---------- Rollar bo'yicha xabarlar ----------
-const itemsPlain = (o) => o.items.map((i) => `• ${esc(i.name)}${i.option ? ' (' + esc(i.option) + ')' : ''} × <b>${i.qty}</b>`).join('\n');
+const itemsPlain = (o) => o.items.map((i) => `• ${esc(i.name)}${i.option ? ' (' + esc(i.option) + ')' : ''} × <b>${i.qty}</b>${setLines(i)}`).join('\n');
 const mapUrl = (o) => (o.geo ? `https://www.google.com/maps?q=${o.geo.lat},${o.geo.lng}` : '');
 // Sotuvchi: nima tayyorlash kerak + mijoz raqami (narx, to'lov, manzil yo'q)
 function sellerText(o, head) {
@@ -382,7 +384,7 @@ async function onCallback(env, q, sql) {
 
 /* ---------- DB helpers ---------- */
 const cat = (r) => ({ id: r.id, name: r.name, sort: r.sort });
-const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), labels: JSON.parse(r.labels || '[]'), options: parseOptions(r.options), badge: r.badge || '' });
+const prod = (r) => ({ id: r.id, categoryId: r.category_id, name: r.name, description: r.description || '', price: r.price, active: !!r.active, images: JSON.parse(r.images || '[]'), labels: JSON.parse(r.labels || '[]'), kind: r.kind || 'product', contents: parseContents(r.contents), serves: r.serves || 0, options: parseOptions(r.options), badge: r.badge || '' });
 const ord = (r) => ({ ...JSON.parse(r.data), id: r.id, userId: r.user_id, status: r.status, createdAt: r.created_at });
 // Brauzer (kompyuter/noutbuk) uchun admin sessiyasi: parol bilan kiriladi, 30 kunlik imzolangan token beriladi
 const webKey = (env) => new TextEncoder().encode(`${env.BOT_TOKEN}:web:${env.ADMIN_PASSWORD || ''}`);
@@ -401,6 +403,7 @@ const getSettings = (sql) => {
   const r = sql.exec("SELECT value FROM settings WHERE key = 'main'").toArray()[0];
   try { return { ...DEFAULTS, ...(r ? JSON.parse(r.value) : {}) }; } catch { return { ...DEFAULTS }; }
 };
+const parseContents = (raw) => { try { return JSON.parse(raw || '[]'); } catch { return []; } };
 const parseOptions = (raw) => { try { return JSON.parse(raw || '[]'); } catch { return []; } };
 const cleanOptions = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 8)
   .map((o) => ({ label: clean(o.label, 30), price: Math.max(0, Math.round(num(o.price))) })).filter((o) => o.label && o.price > 0);
@@ -429,7 +432,7 @@ async function api(req, env, ctx, url, sql) {
       if (r.badge === 'Tugagan') { soldOut = r.name; continue; }
       const opts = parseOptions(r.options);
       const opt = opts.length ? opts[Math.floor(num(it.opt, 0))] || opts[0] : null;
-      items.push({ id: r.id, name: r.name, option: opt?.label || '', price: opt ? opt.price : r.price, qty: Math.min(50, Math.max(1, Math.floor(num(it.qty, 1)))) });
+      items.push({ id: r.id, name: r.name, option: opt?.label || '', price: opt ? opt.price : r.price, qty: Math.min(50, Math.max(1, Math.floor(num(it.qty, 1)))), ...(r.kind === 'set' ? { set: true, serves: r.serves || 0, contents: parseContents(r.contents) } : {}) });
     }
     return { items, soldOut };
   };
@@ -687,6 +690,18 @@ async function api(req, env, ctx, url, sql) {
     }
   }
 
+  // Set tarkibi faqat botdagi mavjud mahsulotlardan yig'iladi (erkin matn yo'q)
+  const buildContents = (arr) => {
+    const out = [];
+    for (const c of (Array.isArray(arr) ? arr : []).slice(0, 40)) {
+      const r = first('SELECT id, name, options, kind FROM products WHERE id = ?', Math.round(num(c.productId)));
+      if (!r || r.kind === 'set') continue;
+      const opts = parseOptions(r.options);
+      const opt = opts.length ? opts.find((o) => o.label === c.option) || opts[0] : null;
+      out.push({ productId: r.id, qty: Math.min(99, Math.max(1, Math.round(num(c.qty, 1)))), option: opt?.label || '', name: r.name + (opt ? ` (${opt.label})` : '') });
+    }
+    return out;
+  };
   const fields = async (b, old = {}) => {
     const cid = num(b.categoryId);
     const okCat = cid && (await first('SELECT id FROM categories WHERE id = ?', cid));
@@ -696,6 +711,9 @@ async function api(req, env, ctx, url, sql) {
       description: b.description !== undefined ? clean(b.description, 1000) : old.description || '',
       price: Math.max(0, Math.round(num(b.price, old.price || 0))) || (cleanOptions(b.options)[0]?.price ?? 0),
       active: b.active !== undefined ? (b.active ? 1 : 0) : old.active ?? 1,
+      kind: b.kind === 'set' ? 'set' : b.kind === 'product' ? 'product' : old.kind || 'product',
+      contents: JSON.stringify(b.contents !== undefined ? buildContents(b.contents) : parseContents(old.contents)),
+      serves: b.serves !== undefined ? Math.min(99, Math.max(0, Math.round(num(b.serves)))) : old.serves || 0,
       options: JSON.stringify(b.options !== undefined ? cleanOptions(b.options) : parseOptions(old.options)),
       badge: b.badge !== undefined ? (['Yangi', 'Mashhur', 'Aksiya', 'Tugagan'].includes(b.badge) ? b.badge : '') : old.badge || '',
       ...(() => {
@@ -710,7 +728,7 @@ async function api(req, env, ctx, url, sql) {
   if (p === '/api/admin/products' && m === 'POST') {
     const f = await fields(await body());
     if (!f.name) return json({ error: 'Nom kerak' }, 400);
-    const r = await run('INSERT INTO products (category_id, name, description, price, active, images, labels, options, badge) VALUES (?,?,?,?,?,?,?,?,?)', f.category_id, f.name, f.description, f.price, f.active, f.images, f.labels, f.options, f.badge);
+    const r = await run('INSERT INTO products (category_id, name, description, price, active, images, labels, options, badge, kind, contents, serves) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', f.category_id, f.name, f.description, f.price, f.active, f.images, f.labels, f.options, f.badge, f.kind, f.contents, f.serves);
     return json({ id: r });
   }
   if ((mm = p.match(/^\/api\/admin\/products\/(\d+)$/))) {
@@ -719,7 +737,7 @@ async function api(req, env, ctx, url, sql) {
     if (!old) return json({ error: 'topilmadi' }, 404);
     if (m === 'PUT') {
       const f = await fields(await body(), old);
-      await run('UPDATE products SET category_id=?, name=?, description=?, price=?, active=?, images=?, labels=?, options=?, badge=? WHERE id=?', f.category_id, f.name, f.description, f.price, f.active, f.images, f.labels, f.options, f.badge, id);
+      await run('UPDATE products SET category_id=?, name=?, description=?, price=?, active=?, images=?, labels=?, options=?, badge=?, kind=?, contents=?, serves=? WHERE id=?', f.category_id, f.name, f.description, f.price, f.active, f.images, f.labels, f.options, f.badge, f.kind, f.contents, f.serves, id);
       return json({ ok: true });
     }
     if (m === 'DELETE') { await run('DELETE FROM products WHERE id = ?', id); return json({ ok: true }); }
@@ -749,6 +767,9 @@ export class Store extends DurableObject {
       if (!has) this.sql.exec(SCHEMA);
       const cols = this.sql.exec('PRAGMA table_info(products)').toArray().map((c) => c.name);
       if (!cols.includes('options')) this.sql.exec("ALTER TABLE products ADD COLUMN options TEXT NOT NULL DEFAULT '[]'");
+      if (!cols.includes('kind')) this.sql.exec("ALTER TABLE products ADD COLUMN kind TEXT NOT NULL DEFAULT 'product'");
+      if (!cols.includes('contents')) this.sql.exec("ALTER TABLE products ADD COLUMN contents TEXT NOT NULL DEFAULT '[]'");
+      if (!cols.includes('serves')) this.sql.exec("ALTER TABLE products ADD COLUMN serves INTEGER NOT NULL DEFAULT 0");
       if (!cols.includes('labels')) this.sql.exec("ALTER TABLE products ADD COLUMN labels TEXT NOT NULL DEFAULT '[]'");
       if (!cols.includes('badge')) this.sql.exec("ALTER TABLE products ADD COLUMN badge TEXT NOT NULL DEFAULT ''");
       this.sql.exec('CREATE TABLE IF NOT EXISTS staff (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL, name TEXT, username TEXT, created_at TEXT)');

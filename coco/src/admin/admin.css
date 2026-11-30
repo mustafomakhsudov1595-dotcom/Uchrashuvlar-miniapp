@@ -109,3 +109,12 @@ a.btn { text-decoration: none; }
 .ic-sel { width: 100%; min-height: 34px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); font-size: 12px; font-weight: 700; padding: 0 6px; color: var(--brand); }
 .ic-ord { display: flex; gap: 5px; } .ic-ord button { flex: 1; height: 30px; border-radius: 10px; background: var(--bg); color: var(--brand); display: grid; place-items: center; } .ic-ord button:disabled { opacity: .3; }
 .thumbs { gap: 12px; } .thumb.add { width: 104px; height: 104px; }
+
+.crow2 { display: grid; grid-template-columns: 62px 14px 1fr 44px; gap: 6px; align-items: center; margin-bottom: 8px; } .crow2 .btn { height: 50px; padding: 0; } .crow2 .times { text-align: center; color: var(--muted); font-weight: 800; }
+.qty-in { text-align: center; padding: 12px 4px; font-weight: 800; }
+select.input.mini.pick { flex: 1; min-width: 180px; }
+.save-hint { margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; background: #e6f6ec; color: var(--ok); font-size: 13px; }
+.setc { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+
+.crow2 { grid-template-columns: 62px 14px 1fr 44px; align-items: start; } .cname { display: flex; flex-direction: column; gap: 5px; min-height: 50px; justify-content: center; } .cname b { color: var(--brand); } .cname select.input.mini { width: 100%; }
+select.input.pick-full { width: 100%; margin-top: 6px; }

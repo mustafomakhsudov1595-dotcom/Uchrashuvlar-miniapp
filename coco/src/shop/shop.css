@@ -322,3 +322,35 @@ input[type=datetime-local].input { appearance: none; -webkit-appearance: none; m
 .lb-x { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .92); display: grid; place-items: center; color: var(--brand); }
 .pdp-label.big { bottom: 26px; } .lightbox .pdp-count { bottom: 26px; }
 .pdp-img img:not(.on) { pointer-events: none; }
+
+/* ===== Setlar ===== */
+.sets-sec { margin-bottom: 8px; } .sets-sec .sec-head { padding-bottom: 10px; }
+.sets { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -18px; padding: 8px 18px 26px; scrollbar-width: none; }
+.sets::-webkit-scrollbar { display: none; }
+.setcard { flex: 0 0 min(84vw, 340px); scroll-snap-align: center; cursor: pointer; border-radius: 30px; background: var(--card); box-shadow: 0 18px 44px rgba(42, 20, 16, .14), 0 0 0 1px rgba(184, 147, 90, .35); overflow: hidden; display: flex; flex-direction: column; transition: transform .35s var(--ease), box-shadow .35s; }
+.setcard:active { transform: scale(.985); } .setcard:hover { transform: translateY(-5px); box-shadow: 0 28px 56px rgba(42, 20, 16, .2), 0 0 0 1px rgba(184, 147, 90, .6); }
+.sc-img { position: relative; aspect-ratio: 4 / 3; background: var(--blush); overflow: hidden; }
+.sc-img img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.1) contrast(1.05); transition: transform 1s var(--ease); } .setcard:hover .sc-img img { transform: scale(1.06); }
+.sc-img::after { content: ''; position: absolute; inset: auto 0 0 0; height: 40%; background: linear-gradient(transparent, rgba(24, 8, 5, .45)); pointer-events: none; }
+.sc-serves { position: absolute; z-index: 2; left: 14px; bottom: 14px; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--brand); background: rgba(251, 247, 241, .94); box-shadow: 0 6px 16px rgba(0, 0, 0, .2); }
+.setcard .ribbon { top: 16px; }
+.sc-body { position: relative; padding: 22px 20px 20px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+/* "chipta" ko'rinishi: nuqtali chiziq va yon yarimdoiralar */
+.sc-body::before { content: ''; position: absolute; left: 18px; right: 18px; top: 0; border-top: 2px dashed rgba(184, 147, 90, .5); }
+.sc-body::after { content: ''; position: absolute; left: -12px; right: -12px; top: -12px; height: 24px; background: radial-gradient(circle 12px at 0 12px, var(--bg) 11.5px, transparent 12px), radial-gradient(circle 12px at 100% 12px, var(--bg) 11.5px, transparent 12px); pointer-events: none; }
+.sc-body h3 { font-family: var(--serif); font-size: 27px; font-weight: 700; line-height: 1.02; color: var(--brand); }
+.sc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 14px; color: var(--brand2); }
+.sc-list li { display: flex; align-items: flex-start; gap: 9px; } .sc-list li svg, .setbox li svg { flex: none; margin-top: 2px; color: var(--ok); background: #dcf5e6; border-radius: 50%; padding: 2.5px; width: 19px; height: 19px; }
+.sc-list li.more { color: var(--muted); font-weight: 700; padding-left: 28px; font-size: 13px; }
+.sc-foot { margin-top: auto; padding-top: 6px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.sc-price { font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 30px; line-height: 1; color: var(--accent); } .sc-price small { font-family: 'Manrope', sans-serif; font-style: normal; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.save-chip { display: inline-block; margin-top: 7px; padding: 5px 11px; border-radius: 999px; background: #e6f6ec; color: var(--ok); font-weight: 800; font-size: 12px; }
+.save-chip s { color: var(--muted); font-weight: 600; } .save-chip.sm { font-size: 11.5px; }
+.plus.static { position: relative; right: auto; bottom: auto; flex: none; background: var(--grad); color: #fff; box-shadow: 0 10px 22px rgba(209, 42, 60, .4); } .plus.static:hover { background: var(--grad); }
+.setcard.soldout .sc-img img { filter: grayscale(.9) brightness(.9); }
+@media (min-width: 960px) { .sets { flex-wrap: wrap; overflow: visible; margin: 0; padding: 8px 0 26px; scroll-snap-type: none; gap: 24px; } .setcard { flex: 0 0 340px; } }
+/* mahsulot sahifasida */
+.setbox { margin: 18px 0; padding: 18px; border-radius: 26px; background: var(--card); border: 1px solid rgba(184, 147, 90, .4); box-shadow: var(--shadow); }
+.setbox-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; } .serves { font-size: 12px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; background: var(--brand); color: #fff; padding: 5px 12px; border-radius: 999px; }
+.setbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .setbox li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; color: var(--brand2); }
+.setbox .save-chip { margin-top: 14px; display: block; text-align: center; padding: 9px 12px; font-size: 13px; }

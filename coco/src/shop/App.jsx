@@ -16,6 +16,19 @@ const loadCart = () => {
 const loadFavs = () => { try { return JSON.parse(localStorage.getItem('coco-favs')) || []; } catch { return []; } };
 const key = (p, opt = 0) => `${p.id}:${opt}`;
 const unit = (p, opt = 0) => (p.options?.length ? (p.options[opt] || p.options[0]).price : p.price);
+// Set tarkibidagi mahsulotlar alohida sotib olinsa qancha bo'lishi (hammasi mavjud mahsulotga bog'langan bo'lsa)
+const contentPrice = (c, all) => {
+  const p = all.find((x) => x.id === c.productId);
+  if (!p) return 0;
+  return p.options?.length ? (p.options.find((o) => o.label === c.option) || p.options[0]).price : p.price;
+};
+const setSaving = (set, all) => {
+  const c = set.contents || [];
+  if (!c.length) return 0;
+  const sep = c.reduce((t, x) => t + contentPrice(x, all) * x.qty, 0);
+  const price = fromPrice(set);
+  return sep > price ? sep - price : 0;
+};
 const fromPrice = (p) => (p.options?.length ? Math.min(...p.options.map((o) => o.price)) : p.price);
 
 // Ekranga kirganda yumshoq paydo bo'lish
@@ -110,7 +123,10 @@ export default function App({ introOpen }) {
   const shop = data.shop;
   const st = data.settings || { open: true, banner: '', deliveryFee: 0, minLeadHours: 3, hours: '' };
   const term = q.trim().toLowerCase();
-  const shown = products.filter((p) => (cat === -1 ? favs.includes(p.id) : !cat || p.categoryId === cat) && (!term || (p.name + ' ' + p.description).toLowerCase().includes(term)));
+  const sets = products.filter((p) => p.kind === 'set');
+  const goods = products.filter((p) => p.kind !== 'set');
+  const showSets = sets.length > 0 && cat === 0 && !term;
+  const shown = goods.filter((p) => (cat === -1 ? favs.includes(p.id) : !cat || p.categoryId === cat) && (!term || (p.name + ' ' + p.description).toLowerCase().includes(term)));
   const catName = (p) => data.categories.find((c) => c.id === p.categoryId)?.name;
   const openProduct = (p, e) => { if (e) { const r = e.currentTarget.getBoundingClientRect?.(); const x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top + r.height / 2; setOrigin({ x: Math.max(0, Math.min(window.innerWidth, x)), y: Math.max(0, Math.min(window.innerHeight, y)) }); } setOpen(p); };
   const goMenu = () => menuRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -126,8 +142,20 @@ export default function App({ introOpen }) {
             {!st.open && <div className="notice closed rv"><Icon n="clock" size={18} /><span>Hozir buyurtmalar qabul qilinmayapti.{st.hours ? ' Ish vaqti: ' + st.hours : ''}</span></div>}
             {st.open && st.banner && <div className="notice rv"><Icon n="megaphone" size={18} /><span>{st.banner}</span></div>}
 
+            {showSets && (
+              <section className="sets-sec">
+                <div className="sec-head rv">
+                  <span className="kicker">01 — Maxsus takliflar</span>
+                  <h2>Mazali <em>setlar</em></h2>
+                </div>
+                <div className="sets">
+                  {sets.map((p) => <SetCard key={p.id} p={p} saving={setSaving(p, products)} open={(e) => openProduct(p, e)} add={() => { if (p.options?.length) return openProduct(p); add(p); setToast("Savatga qo'shildi"); }} inCart={inCart(p)} />)}
+                </div>
+              </section>
+            )}
+
             <div className="sec-head rv">
-              <span className="kicker">01 — Menyu</span>
+              <span className="kicker">{showSets ? '02' : '01'} — Menyu</span>
               <h2>Bizning <em>tortlar</em></h2>
             </div>
 
@@ -189,7 +217,7 @@ export default function App({ introOpen }) {
                 <div><b>03</b><span>Biz tayyorlaymiz</span></div>
               </div>
             </section>
-            <Contact shop={shop} hours={st.hours} />
+            <Contact shop={shop} hours={st.hours} n={showSets ? '03' : '02'} />
           </main>
         </>
       )}
@@ -252,7 +280,7 @@ export default function App({ introOpen }) {
         <NavBtn id="info" tab={tab} set={setTab} icon="pin" label="Aloqa" />
       </nav>
 
-      {open && <Pdp origin={origin} p={open} cart={cart} add={add} fav={favs.includes(open.id)} toggleFav={() => toggleFav(open)} category={catName(open)} st={st} close={() => setOpen(null)} />}
+      {open && <Pdp saving={setSaving(open, products)} origin={origin} p={open} cart={cart} add={add} fav={favs.includes(open.id)} toggleFav={() => toggleFav(open)} category={catName(open)} st={st} close={() => setOpen(null)} />}
       {checkout && <Checkout lines={lines} total={total} settings={st} card={shop.card} close={() => setCheckout(false)} onDone={(id, card) => { notify(); setCart({}); setCheckout(false); setTab('menu'); setDone({ id, card }); }} />}
       {done && (
         <div className="sheet-bg" onClick={() => setDone(null)}>
@@ -274,6 +302,37 @@ function NavBtn({ id, tab, set, icon, label, badge }) {
       <span className="ico"><Icon n={icon} size={20} />{badge > 0 && <i>{badge}</i>}</span>
       <small>{label}</small>
     </button>
+  );
+}
+
+/* ---------- Set kartasi ---------- */
+function SetCard({ p, saving, open, add, inCart }) {
+  const list = p.contents || [];
+  const sold = p.badge === 'Tugagan';
+  return (
+    <article className={'setcard rv' + (sold ? ' soldout' : '')} onClick={open}>
+      <div className="sc-img">
+        <img src={thumbOf(p.images[0])} alt={p.name} loading="lazy" decoding="async" />
+        {p.serves > 0 && <span className="sc-serves">{p.serves} kishilik</span>}
+        {p.badge && <span className={'ribbon b-' + p.badge}>{p.badge}</span>}
+      </div>
+      <div className="sc-body">
+        <h3>{p.name}</h3>
+        {list.length > 0 && (
+          <ul className="sc-list">
+            {list.slice(0, 5).map((c, k) => <li key={k}><Icon n="check" size={14} sw={3} /><span><b>{c.qty} ta</b> {c.name}</span></li>)}
+            {list.length > 5 && <li className="more">+ yana {list.length - 5} ta</li>}
+          </ul>
+        )}
+        <div className="sc-foot">
+          <div>
+            <div className="sc-price">{p.options?.length ? <small>dan </small> : null}{money(fromPrice(p))}</div>
+            {saving > 0 && <span className="save-chip sm">Tejash {money(saving)}</span>}
+          </div>
+          {!sold && <button className="plus static" aria-label="Savatga" onClick={(e) => { e.stopPropagation(); add(); }}><Icon n="plus" size={20} sw={2.6} />{inCart > 0 && <i>{inCart}</i>}</button>}
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -345,7 +404,7 @@ function Marquee() {
 }
 
 /* ---------- Mahsulot sahifasi ---------- */
-function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, origin }) {
+function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, origin, saving = 0 }) {
   const [shown, setShown] = useState(false);
   useEffect(() => { const r = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true))); return () => cancelAnimationFrame(r); }, []);
   const close = () => { setShown(false); setTimeout(closeNow, 560); };
@@ -414,6 +473,13 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
             </div>
           </>
         )}
+        {p.kind === 'set' && p.contents?.length > 0 && (
+          <div className="setbox">
+            <div className="setbox-h"><span className="kicker">Set tarkibida</span>{p.serves > 0 && <b className="serves">{p.serves} kishilik</b>}</div>
+            <ul>{p.contents.map((c, k) => <li key={k}><Icon n="check" size={15} sw={3} /><span><b>{c.qty} ta</b> {c.name}</span></li>)}</ul>
+            {saving > 0 && <div className="save-chip">Alohida olinsa <s>{money(fromPrice(p) + saving)}</s> — siz <b>{money(saving)}</b> tejaysiz</div>}
+          </div>
+        )}
         {p.description && <p className="desc">{p.description}</p>}
         <ul className="perks">
           <li><Icon n="check" size={16} sw={2.6} />Ismingiz tort ustiga yoziladi</li>
@@ -448,7 +514,7 @@ function Pdp({ p, cart, add, close: closeNow, category, fav, toggleFav, st, orig
 }
 
 /* ---------- Aloqa ---------- */
-function Contact({ shop, hours, page }) {
+function Contact({ shop, hours, page, n = '02' }) {
   const rows = [
     ['phone', 'Telefon', shop.phone, () => { location.href = 'tel:' + shop.phone; }],
     ['pin', 'Lokatsiya', 'Xaritada ochish', () => openExternal(shop.location)],
@@ -458,7 +524,7 @@ function Contact({ shop, hours, page }) {
   ];
   return (
     <section className={'contact' + (page ? ' page-mode' : '') + ' rv'}>
-      <span className="kicker">{page ? 'Aloqa' : '02 — Aloqa'}</span>
+      <span className="kicker">{page ? 'Aloqa' : `${n} — Aloqa`}</span>
       <h2>Biz bilan <em>bog'laning</em></h2>
       <div className="clist">
         {rows.map(([ic, t, v, fn]) => (
