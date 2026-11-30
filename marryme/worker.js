@@ -12,6 +12,16 @@ export default {
   },
 };
 
+const QUOTES = [
+  ['Baxtli turmush — doimo juda qisqa tuyuladigan uzoq suhbatdir.', 'Andre Morua'],
+  ['Muvaffaqiyatli nikoh bir insonga qayta-qayta oshiq bo‘lishni talab qiladi.', 'Minyon Maklafflin'],
+  ['Haqiqiy sevgi evaziga hech narsa kutmaslikdan boshlanadi.', 'Antuan de Sent-Ekzyuperi'],
+  ['Dunyoda sizdan boshqa hech kimni yonimda ko‘rishni istamayman.', 'Shekspir, “Bo‘ron”'],
+  ['Sevgi — ikki yurakning bir ritmda urishi.', ''],
+  ['Eng go‘zal taklif — yuragingizdan chiqqan bitta so‘z: “Turmushga chiqasizmi?”', ''],
+  ['Bir umrlik hikoya bir lahzadan boshlanadi. Keling, o‘sha lahzani birga yaratamiz.', ''],
+  ['Sevgi so‘zlarda emas, qilingan g‘amxo‘rlikda ko‘rinadi.', ''],
+];
 const STATUS = { pending: 'Kutilmoqda', confirmed: 'Tasdiqlandi', cancelled: 'Bekor qilindi', done: 'Yakunlandi' };
 const money = (n) => `${n.toLocaleString('en-US')}$`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -28,12 +38,15 @@ export class Bookings extends DurableObject {
   constructor(state, env) {
     super(state, env);
     this.env = env;
-    this.admins = (env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean).map(Number);
+    this.envAdmins = (env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean).map(Number);
+    this.fails = new Map();
     this.ready = state.blockConcurrencyWhile(async () => {
       this.db = (await state.storage.get('db')) || { seq: 0, bookings: [] };
+      this.regAdmins = (await state.storage.get('admins')) || [];
     });
   }
   save() { return this.ctx.storage.put('db', this.db); }
+  get admins() { return [...new Set([...this.envAdmins, ...this.regAdmins])]; }
   isAdmin(id) { return this.admins.includes(Number(id)); }
 
   async tg(method, body) {
@@ -71,7 +84,13 @@ export class Bookings extends DurableObject {
     ].filter((r) => r.length) };
   }
   async notifyAdmins(b, head) {
-    await Promise.all(this.admins.map((id) => this.tg('sendMessage', { chat_id: id, text: `${head}\n\n` + this.summary(b), parse_mode: 'HTML', reply_markup: this.buttons(b) })));
+    const res = await Promise.all(this.admins.map(async (id) => [id, await this.tg('sendMessage', { chat_id: id, text: `${head}\n\n` + this.summary(b), parse_mode: 'HTML', reply_markup: this.buttons(b) })]));
+    b.adminMsgs = [...(b.adminMsgs || []), ...res.filter(([, r]) => r).map(([chat, r]) => ({ chat, mid: r.message_id }))];
+    await this.save();
+  }
+  // Bitta joydan (bot yoki mini ilova) holat o'zgarsa, adminlarning barcha xabarlari yangilanadi
+  async refreshAdminMsgs(b) {
+    await Promise.all((b.adminMsgs || []).map((m) => this.tg('editMessageText', { chat_id: m.chat, message_id: m.mid, text: this.summary(b), parse_mode: 'HTML', reply_markup: this.buttons(b) })));
   }
   async setStatus(id, status, note) {
     const b = this.db.bookings.find((x) => x.id === id);
@@ -86,7 +105,7 @@ export class Bookings extends DurableObject {
       cancelled: `❌ Bron #${b.id} bekor qilindi.${b.adminNote ? '\nSabab: ' + b.adminNote : ''}\nBatafsil: ${PHONE}`,
       done: `🎉 Bron #${b.id} yakunlandi. Marry Me xizmatidan foydalanganingiz uchun rahmat!`,
     }[status];
-    this.ctx.waitUntil(this.tg('sendMessage', { chat_id: b.userId, text: msg }));
+    this.ctx.waitUntil(Promise.all([this.tg('sendMessage', { chat_id: b.userId, text: msg }), this.refreshAdminMsgs(b)]));
     return b;
   }
 
@@ -108,6 +127,26 @@ export class Bookings extends DurableObject {
     const body = ['POST', 'PATCH'].includes(req.method) ? await req.json().catch(() => ({})) : {};
 
     if (route === '/api/me') return json(200, { id: user.id, admin });
+    if (route === '/api/admin/login' && req.method === 'POST') {
+      if (admin) return json(200, { ok: true });
+      const f = this.fails.get(user.id) || { n: 0, until: 0 };
+      if (Date.now() < f.until) return json(429, { error: 'Ko‘p urinish. 10 daqiqadan keyin qayta urining' });
+      const a = new TextEncoder().encode(String(body.password || '')), b2 = new TextEncoder().encode(String(this.env.ADMIN_PASSWORD || '\0'));
+      const ha = await crypto.subtle.digest('SHA-256', a), hb = await crypto.subtle.digest('SHA-256', b2);
+      const same = hex(ha) === hex(hb);
+      if (!same) {
+        f.n++; if (f.n >= 5) { f.until = Date.now() + 600000; f.n = 0; }
+        this.fails.set(user.id, f);
+        return json(401, { error: 'Parol noto‘g‘ri' });
+      }
+      this.fails.delete(user.id);
+      this.regAdmins.push(user.id); await this.ctx.storage.put('admins', this.regAdmins);
+      this.ctx.waitUntil(Promise.all([
+        this.tg('sendMessage', { chat_id: user.id, text: '🔐 Siz admin sifatida ro‘yxatdan o‘tdingiz. Endi yangi bronlar shu yerga keladi va parol qayta so‘ralmaydi.' }),
+        this.tg('setChatMenuButton', { chat_id: user.id, menu_button: { type: 'web_app', text: 'Admin panel', web_app: { url: new URL(req.url).origin + '/admin' } } }),
+      ]));
+      return json(200, { ok: true });
+    }
     if (route === '/api/bookings' && req.method === 'POST') {
       const price = computePrice(body.selection);
       if (!price.items.length) return json(400, { error: 'Kamida bitta xizmat tanlang' });
@@ -161,11 +200,11 @@ export class Bookings extends DurableObject {
       const m = u.message, id = m.from.id, text = m.text || '';
       if (text.startsWith('/id')) await this.tg('sendMessage', { chat_id: id, text: `Sizning Telegram ID: ${id}` });
       else if (text.startsWith('/admin')) {
-        if (!this.isAdmin(id)) await this.tg('sendMessage', { chat_id: id, text: 'Sizda admin huquqi yo‘q.' });
-        else await this.tg('sendMessage', { chat_id: id, text: 'Admin panel:', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: origin + '/admin' } }]] } });
+        await this.tg('sendMessage', { chat_id: id, text: this.isAdmin(id) ? 'Admin panel:' : 'Admin panelga kirish (parol bir marta so‘raladi):', reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: origin + '/admin' } }]] } });
       } else {
-        await this.tg('sendMessage', { chat_id: id, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '💍 Bron qilish', web_app: { url: origin + '/' } }]] },
-          text: `Assalomu alaykum, ${esc(m.from.first_name)}! 💍\n<b>Marry Me</b> xizmatiga xush kelibsiz.\n\nFotograf, videograf, dron, bezak, salyut, svet, ovoz, skripka va estrada xonandalarini tanlang — narx avtomatik hisoblanadi.\n\nAloqa: ${PHONE}` });
+        const q = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+        const caption = `Assalomu alaykum, <b>${esc(m.from.first_name)}</b>! 💍\n\n<i>“${esc(q[0])}”</i>${q[1] ? `\n— ${esc(q[1])}` : ''}\n\n✨ <b>Marry Me Uzb</b> — taklifingizni unutilmas qiladigan joy: bezak, foto-video, dron, skripka, salyut, svet shou va estrada xonandalari.\n\n👇 Pastdagi tugma orqali o‘zingiz yig‘ing — narx lahzada hisoblanadi.\n📞 ${PHONE}`;
+        await this.tg('sendPhoto', { chat_id: id, photo: origin + '/hero.jpg', caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '💍 Bron qilish', web_app: { url: origin + '/' } }]] } });
       }
     } else if (u.callback_query) {
       const q = u.callback_query;
@@ -176,7 +215,6 @@ export class Bookings extends DurableObject {
         if (!r || r.error) await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: r?.error || 'Topilmadi', show_alert: true });
         else {
           await this.tg('answerCallbackQuery', { callback_query_id: q.id, text: STATUS[r.status] });
-          await this.tg('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: this.summary(r), parse_mode: 'HTML', reply_markup: this.buttons(r) });
         }
       }
     }

@@ -98,3 +98,12 @@ input:focus,textarea:focus{outline:none;border-color:var(--acc)}
 .confetti{position:fixed;top:-20px;font-size:22px;z-index:50;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.8}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ===== Rasmli hero ===== */
+.hero-img{padding:0 16px 18px;min-height:360px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.hero-img::before{display:none}
+.hero-bg{position:absolute!important;inset:0;background:linear-gradient(180deg,rgba(15,10,13,0) 45%,var(--bg) 98%),url(/hero.jpg) center 28%/cover no-repeat}
+.hero-img .tagline{margin:0 0 14px;max-width:300px;font-size:13.5px;color:#eadbd3;text-shadow:0 2px 12px #000}
+.hero-adm{min-height:230px}.hero-adm .hero-bg{background:linear-gradient(180deg,rgba(15,10,13,.2) 30%,var(--bg) 98%),url(/hero.jpg) center 30%/cover no-repeat}
+.login{max-width:360px;margin:10px auto;text-align:center}.login .lock{font-size:42px}.login h2{font:700 24px var(--serif);margin:6px 0}
+.login input{text-align:center;margin:12px 0;font-size:17px;letter-spacing:.15em}

@@ -35,7 +35,12 @@ function render() {
     </div></section>`).join('') : '<div class="empty">Bu bo‘limda bronlar yo‘q</div>';
 }
 async function load() {
-  try { list = await api('/api/admin/bookings'); render(); }
+  try {
+    list = await api('/api/admin/bookings'); render();
+    const n = list.filter((b) => b.status === 'pending').length;
+    if (lastPending !== null && n > lastPending) { toast('🆕 Yangi bron keldi!'); tg?.HapticFeedback?.notificationOccurred('success'); }
+    lastPending = n;
+  }
   catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 document.addEventListener('click', async (e) => {
@@ -52,4 +57,23 @@ document.addEventListener('click', async (e) => {
     toast('Bajarildi'); await load();
   } catch (er) { toast(er.message); }
 });
-load(); setInterval(load, 30000);
+let lastPending = null;
+const _load = load;
+async function boot() {
+  let me;
+  try { me = await api('/api/me'); } catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!me.admin) return showLogin();
+  $('#stats').hidden = $('#chips').hidden = false;
+  await load();
+  setInterval(load, 20000);
+}
+function showLogin() {
+  $('#stats').hidden = $('#chips').hidden = true;
+  $('#main').innerHTML = `<div class="login card"><div class="lock">🔐</div><h2>Admin kirish</h2><p class="mini">Parol faqat bir marta so‘raladi — keyin eslab qolinadi</p><input id="pw" type="password" placeholder="Parol" autocomplete="current-password" /><button class="btn" id="go" style="width:100%">Kirish</button></div>`;
+  const go = async () => {
+    try { await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#pw').value }) }); tg?.HapticFeedback?.notificationOccurred('success'); boot(); }
+    catch (e) { toast(e.message); tg?.HapticFeedback?.notificationOccurred('error'); }
+  };
+  $('#go').onclick = go; $('#pw').onkeydown = (e) => e.key === 'Enter' && go();
+}
+boot();
