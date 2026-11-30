@@ -8,7 +8,7 @@ const GC = { place: '#e0517b', media: '#d9a84e', music: '#8b6ce0', fx: '#e0713a'
 
 const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
-try { tg?.setHeaderColor?.('#0b070a'); tg?.setBackgroundColor?.('#0b070a'); tg?.setBottomBarColor?.('#0b070a'); tg?.disableVerticalSwipes?.(); } catch {}
+try { tg?.setHeaderColor?.('#0b070a'); tg?.setBackgroundColor?.('#0b070a'); tg?.setBottomBarColor?.('#0b070a'); } catch {}
 const initData = tg?.initData || (location.hostname === 'localhost' ? 'dev' : '');
 const $ = (s) => document.querySelector(s);
 const money = (n) => n.toLocaleString('en-US') + '$';

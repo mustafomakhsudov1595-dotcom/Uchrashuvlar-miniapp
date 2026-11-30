@@ -2,8 +2,8 @@
 --g1:#f8e3a8;--g2:#e2b65a;--g3:#b4832c;--gold:linear-gradient(135deg,var(--g1),var(--g2) 48%,var(--g3));--on:#1a1008;
 --rose:#e0517b;--ok:#38b37a;--bad:#e05a4a;--serif:"Playfair Display",Georgia,serif;--sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--gc:#e0517b;--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg);-webkit-text-size-adjust:100%;overflow-x:hidden}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans);overflow-x:hidden;overscroll-behavior-y:none;touch-action:manipulation;padding-bottom:calc(112px + var(--sb));min-height:100svh}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans);overflow-x:clip;padding-bottom:calc(112px + var(--sb));min-height:100svh}
 button{font-family:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-select:none}
 .bokeh{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60vmax 60vmax at 12% 18%,rgba(224,81,123,.16),transparent 60%),radial-gradient(55vmax 55vmax at 95% 40%,rgba(226,182,90,.13),transparent 60%),radial-gradient(50vmax 50vmax at 20% 95%,rgba(124,92,214,.12),transparent 60%);animation:drift 22s ease-in-out infinite alternate}
 @keyframes drift{to{transform:translate3d(0,-3%,0) scale(1.08)}}
