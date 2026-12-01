@@ -168,7 +168,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const Photos = (
     <>
       <div className="igrid">
-        {imgs.length < MAXIMG && <label className={'iadd' + (proc ? ' dis' : '')}>{proc ? '⏳' : '📷'}<small>{proc ? 'Tayyorlanmoqda…' : "Rasm qo'shish"}</small>
+        {imgs.length < MAXIMG && <label className={'iadd' + (proc ? ' dis' : '')}>{proc ? '⏳' : '📷'}<small>{proc ? 'Tayyorlanmoqda…' : "Rasm qo'shish · 20 MB gacha"}</small>
           <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple disabled={proc} onChange={addFiles} /></label>}
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
