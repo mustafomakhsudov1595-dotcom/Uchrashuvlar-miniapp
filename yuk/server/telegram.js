@@ -20,6 +20,7 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
 
 import { parseListing, extractFields, mergeParsed, looksLikeListing, hashtagKind, TEMPLATE } from './parser.js';
 import { computeDistance } from './geo.js';
+import { parseQuery, placeFromText, searchListings, formatItem, esc, placeLabel } from './search.js';
 
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
@@ -42,6 +43,12 @@ const TEXT = {
     menu: { search: '🔍 Tezkor qidiruv', mine: "📢 Mening e'lonlarim", add: "➕ E'lon qo'shish", settings: '⚙️ Sozlamalar', help: '❓ Yordam' },
     help: "❓ <b>Yordam</b>\n\n• Yuk yoki transport topish uchun <b>Tezkor qidiruv</b> ni bosing.\n• E'lon berish uchun <b>E'lon qo'shish</b> ni bosing.\n• Telefon raqamlar faqat faol obunachilarga ko'rinadi: ilovada <b>Menyu → Obunalar</b>.\n• Tilni o'zgartirish: /settings",
     helpBtn: "📖 Yordam markazi",
+    sHint: "🔎 <b>Yo'nalishni yozing</b>, men e'lonlarni topib beraman.\n\nMasalan:\n• <code>Buxoro Eron</code>\n• <code>Toshkent Moskva tent</code>\n• <code>Samarqanddan Hamburgga</code>\n• <code>transport Mashhad</code>\n\nIstalgan tilda yozishingiz mumkin.",
+    sFound: (n, label) => `🔎 <b>${label}</b>\n${n} ta e'lon topildi:`,
+    sLoose: { reverse: "↔️ Aynan shu yo'nalishda e'lon yo'q, <b>teskari yo'nalish</b> bo'yicha topdim:", from: "Aynan shu yo'nalish topilmadi. <b>Shu joydan chiqadigan</b> e'lonlar:", to: "Aynan shu yo'nalish topilmadi. <b>Shu joyga boradigan</b> e'lonlar:", text: "Matn bo'yicha topilganlar:" },
+    sNone: "😕 <b>Hozircha mos e'lon topilmadi.</b>\nBoshqacha yozib ko'ring yoki o'zingiz e'lon joylang.",
+    sLock: "🔒 Telefon va aloqa ma'lumotlari <b>obuna</b> bilan ochiladi.",
+    sOpen: '📱 Hammasini ilovada ko\'rish', sSub: "🔓 Obuna bo'lish", sAdd: "➕ E'lon qo'shish",
   },
   ru: {
     pick: '🌐 <b>Выберите язык</b>',
@@ -56,6 +63,12 @@ const TEXT = {
     menu: { search: '🔍 Быстрый поиск', mine: '📢 Мои объявления', add: '➕ Добавить объявление', settings: '⚙️ Настройки', help: '❓ Помощь' },
     help: '❓ <b>Помощь</b>\n\n• Для поиска груза или транспорта нажмите <b>Быстрый поиск</b>.\n• Чтобы разместить объявление — <b>Добавить объявление</b>.\n• Номера телефонов видны только подписчикам: <b>Меню → Подписки</b>.\n• Сменить язык: /settings',
     helpBtn: '📖 Центр помощи',
+    sHint: '🔎 <b>Напишите маршрут</b>, и я найду объявления.\n\nНапример:\n• <code>Бухара Иран</code>\n• <code>Ташкент Москва тент</code>\n• <code>из Самарканда в Гамбург</code>\n\nМожно писать на любом языке.',
+    sFound: (n, label) => `🔎 <b>${label}</b>\nНайдено объявлений: ${n}`,
+    sLoose: { reverse: '↔️ По этому направлению нет, нашёл <b>в обратном направлении</b>:', from: 'Точного направления нет. Объявления <b>из этого места</b>:', to: 'Точного направления нет. Объявления <b>в это место</b>:', text: 'Найдено по тексту:' },
+    sNone: '😕 <b>Подходящих объявлений пока нет.</b>\nПопробуйте написать иначе или разместите своё.',
+    sLock: '🔒 Телефоны и контакты открываются по <b>подписке</b>.',
+    sOpen: '📱 Смотреть всё в приложении', sSub: '🔓 Оформить подписку', sAdd: '➕ Добавить объявление',
   },
   en: {
     pick: '🌐 <b>Choose your language</b>',
@@ -70,6 +83,12 @@ const TEXT = {
     menu: { search: '🔍 Quick search', mine: '📢 My listings', add: '➕ Add listing', settings: '⚙️ Settings', help: '❓ Help' },
     help: '❓ <b>Help</b>\n\n• Tap <b>Quick search</b> to find cargo or trucks.\n• Tap <b>Add listing</b> to post one.\n• Phone numbers are visible to subscribers only: <b>Menu → Subscriptions</b>.\n• Change language: /settings',
     helpBtn: '📖 Help center',
+    sHint: '🔎 <b>Type a route</b> and I will find listings.\n\nFor example:\n• <code>Bukhara Iran</code>\n• <code>Tashkent Moscow tent</code>\n• <code>from Samarkand to Hamburg</code>\n\nYou can write in any language.',
+    sFound: (n, label) => `🔎 <b>${label}</b>\n${n} listing(s) found:`,
+    sLoose: { reverse: '↔️ Nothing on this exact route, here is the <b>reverse direction</b>:', from: 'No exact route. Listings <b>departing from there</b>:', to: 'No exact route. Listings <b>going there</b>:', text: 'Matches by text:' },
+    sNone: '😕 <b>No matching listings yet.</b>\nTry different words or post your own listing.',
+    sLock: '🔒 Phone numbers and contacts unlock with a <b>subscription</b>.',
+    sOpen: '📱 See all in the app', sSub: '🔓 Subscribe', sAdd: '➕ Add listing',
   },
 };
 const t = (lang) => TEXT[lang] || TEXT.uz;
@@ -189,9 +208,64 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       setLang(m.from, picked[0]);
       return afterLang(m.chat.id, m.from, picked[0]);
     }
+    if (!m.text.startsWith('/') && !isHelpLabel(m.text)) {
+      if (!getUser(m.from.id)?.lang) return askLang(m.chat.id, lang);
+      return searchByText(m, lang);
+    }
     if (isHelpLabel(m.text) || m.text.startsWith('/help')) {
       return say(m.chat.id, t(lang).help, origin ? { inline_keyboard: [[{ text: t(lang).helpBtn, web_app: { url: appUrl('faq') } }]] } : undefined);
     }
+  }
+
+  // ---- Botga yozilgan matn bo'yicha e'lon qidirish (qoida + sun'iy intellekt) ----
+  const searchLog = new Map(); // foydalanuvchi bo'yicha so'nggi so'rovlar (suiiste'molga qarshi)
+  let aiQHour = [];
+  function searchAllowed(uid, ai) {
+    const now = Date.now();
+    const mine = (searchLog.get(uid) || []).filter((x) => now - x < 60000);
+    if (mine.length >= 12) return { ok: false };
+    mine.push(now); searchLog.set(uid, mine);
+    aiQHour = aiQHour.filter((x) => now - x < 3600000);
+    const useAi = ai && aiQHour.length < 300 && mine.length <= 6;
+    if (useAi) aiQHour.push(now);
+    return { ok: true, useAi };
+  }
+  async function searchByText(m, lang) {
+    const L = t(lang);
+    const gate = searchAllowed(m.from.id, !!opts.aiQuery);
+    if (!gate.ok) return;
+    api('sendChatAction', { chat_id: m.chat.id, action: 'typing' });
+    let q = parseQuery(m.text);
+    // Qoida joy topa olmasa yoki faqat bitta so'z bo'lsa (boshqa til, imlo xatosi): sun'iy intellekt
+    if ((!q.found || (q.found === 1 && q.rest.length)) && gate.useAi) { // joy topilmadi yoki bittasi topilib, boshqa so'z tushunilmadi
+      const a = await opts.aiQuery(m.text);
+      if (a && (a.from || a.to)) {
+        const f = placeFromText(a.from), to = placeFromText(a.to);
+        q = { ...q, from: f && to ? f : null, to: f && to ? to : null, any: f && to ? null : f || to, kind: q.kind || a.kind, truck: q.truck || a.truck_type };
+      }
+    }
+    if (!q.found && !q.from && !q.to && !q.any && !q.rest.length && !q.truck) return say(m.chat.id, L.sHint);
+    const { items, mode } = searchListings(db, q);
+    const label = esc(q.from && q.to ? `${placeLabel(q.from)} → ${placeLabel(q.to)}` : q.from || q.to || q.any ? placeLabel(q.from || q.to || q.any) : q.text.slice(0, 40));
+    const user = getUser(m.from.id);
+    const subscribed = !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
+    const qs = new URLSearchParams({ go: 'search', ...(q.from && { from: q.from.name }), ...(q.to && { to: q.to.name }), ...(!q.from && !q.to && q.any && { from: q.any.name }), ...(q.kind && { kind: q.kind }), ...(q.truck && { truck: q.truck }) });
+    if (!items.length && !q.found && !q.from && !q.to && !q.any) return say(m.chat.id, L.sHint); // joy topilmadi va matn bo'yicha ham yo'q: qanday yozishni o'rgatamiz
+    if (!items.length) {
+      const kb = origin ? { inline_keyboard: [[{ text: L.sAdd, web_app: { url: appUrl('new') } }, { text: L.sOpen, web_app: { url: `${origin}/?${qs}` } }]] } : undefined;
+      return say(m.chat.id, `${L.sNone}`, kb);
+    }
+    const loose = L.sLoose[mode] ? `${L.sLoose[mode]}\n\n` : '';
+    const body = items.map((l, i) => formatItem(l, i, subscribed)).join('\n\n');
+    let text = `${L.sFound(items.length, label)}\n\n${loose}${body}${subscribed ? '' : `\n\n${L.sLock}`}`;
+    if (text.length > 3900) text = text.slice(0, 3900) + '…';
+    const rows = [];
+    if (origin) {
+      for (let i = 0; i < items.length; i += 3) rows.push(items.slice(i, i + 3).map((l, j) => ({ text: `${i + j + 1} ›`, web_app: { url: `${origin}/?go=listing&id=${l.id}` } })));
+      rows.push([{ text: L.sOpen, web_app: { url: `${origin}/?${qs}` } }]);
+      if (!subscribed) rows.push([{ text: L.sSub, web_app: { url: appUrl('subs') } }]);
+    }
+    return say(m.chat.id, text, rows.length ? { inline_keyboard: rows } : undefined);
   }
 
   // Birinchi adminni belgilash: /admin KOD (kod Worker sirri sifatida beriladi; admin tayinlangach ishlamaydi)

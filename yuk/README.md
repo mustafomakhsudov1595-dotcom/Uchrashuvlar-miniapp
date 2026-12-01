@@ -55,6 +55,14 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 - **To'lov:** foydalanuvchi tarifni tanlaydi -> admin kartasiga o'tkazadi -> chek rasmi va/yoki karta oxirgi 4 raqamini yuboradi -> admin xabar oladi, chekni ko'rib **tasdiqlaydi yoki rad etadi** -> tasdiqlansa obuna darhol yoqiladi (rad etilsa sabab bilan foydalanuvchiga xabar boradi).
 - Karta raqami faqat bazada (Admin panel -> Karta) saqlanadi, kodda yoki GitHub'da emas.
 
+
+## Botga yozib e'lon qidirish
+Foydalanuvchi botga yo'nalishni yozadi ("Buxoro Eron", "Toshkent Moskva tent", "из Ташкента в Москву", "Taşkent'ten İran'a") — bot e'lonlarni topib, natijani tugmalar bilan qaytaradi.
+Yo'nalish qoida bilan (`server/search.js`), tushunilmasa Cloudflare Workers AI bilan (`makeAiQuery`) aniqlanadi. Telefon/aloqa faqat faol obunachiga ko'rsatiladi.
+Havolalar: `/?go=search&from=Buxoro&to=Eron&kind=cargo`, `/?go=listing&id=12`, `/?go=subs`.
+
+Bot profili (bio/tavsif/rasm): `BOT_TOKEN=... node scripts/set-profile.mjs logo.jpg` (matnlar `server/profile.js` da).
+
 ## Obuna va to'lov
 Tariflar `server/plans.js` da (narxni shu yerda o'zgartirasiz). Telefon raqamlar faqat faol obunachiga ko'rinadi.
 **To'lov tizimi (Payme/Click) hali ulanmagan**: "Obuna bo'lish" buyurtmani "kutilmoqda" holatida yaratadi,

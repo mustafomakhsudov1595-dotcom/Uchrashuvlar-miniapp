@@ -633,3 +633,69 @@ test("adminlarga botda 🛠 Admin panel tugmasi chiqadi, oddiy foydalanuvchiga c
     assert.equal(hasAdmin(menuOf()), false);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("botga yo'nalish yozilsa e'lon topib beradi (har qanday tilda), aloqa obunaga bog'liq", async () => {
+  const { createBot } = await import('./telegram.js');
+  const { searchListings, parseQuery } = await import('./search.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, phone, role, onboarded, lang) VALUES (1, 'Egasi', '+998901112233', 'shipper', 1, 'uz')").run();
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded, lang) VALUES (2, 'Haydovchi', 'carrier', 1, 'uz')").run();
+    const add = (kind, from, fc, to, tc, extra = {}) => db.prepare(`INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, distance_km, description, source, source_title, contact)
+      VALUES (?,1,?,?,?,?,?,?,?,?,?,?,?)`).run(kind, from, fc, to, tc, extra.w ?? null, extra.truck ?? null, extra.km ?? null, extra.desc ?? 'x', extra.src ?? 'app', extra.title ?? null, extra.contact ?? null);
+    add('cargo', 'Buxoro', "O'zbekiston", 'Mashhad', 'Eron', { w: 22, truck: 'Ref', km: 1426, src: 'group', title: 'Yuk guruhi <b>', contact: '+998935551122' });
+    add('cargo', 'Toshkent', "O'zbekiston", 'Moskva', 'Rossiya', { w: 20, truck: 'Tent', km: 3300 });
+    add('transport', 'Moskva', 'Rossiya', 'Toshkent', "O'zbekiston", { truck: 'Tent' });
+    add('cargo', 'Toshkent', "O'zbekiston", 'Samarqand', "O'zbekiston", { desc: 'un 30 qop' });
+
+    // qidiruv mantig'i
+    const find = (text) => searchListings(db, parseQuery(text));
+    assert.equal(find('Buxoro eron').items.length, 1);                      // shahar -> davlat
+    assert.equal(find('Buxorodan Eronga').mode, 'exact');                    // qo'shimchalar bilan
+    assert.equal(find('Eron Buxoro').mode, 'reverse');                       // teskari yo'nalish
+    assert.equal(find('Toshkent Moskva tent').items[0].to_city, 'Moskva');
+    assert.equal(find('из Ташкента в Москву').items.length, 1);              // ruscha
+    assert.equal(find('Moskva').items.length, 2);                            // bitta joy: chiqish yoki borish
+    assert.equal(find('transport Moskva').items.every((x) => x.kind === 'transport'), true);
+    assert.equal(find('Toshkent Dubay').mode, 'from');                       // aniq yo'nalish yo'q: shu joydan chiqadigan
+    assert.equal(find('un').items[0].to_city, 'Samarqand');                  // matn bo'yicha
+    assert.equal(find('salom').items.length, 0);
+
+    // botning javobi: obunasiz — aloqa yopiq, HTML tozalangan
+    const bot = createBot('t', 'https://app.example.com', db, { distance: false });
+    const msg = (uid, text) => bot.handleUpdate({ message: { message_id: 1, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text } });
+    const lastSay = () => calls.filter((c) => c.method === 'sendMessage').at(-1);
+    await msg(2, 'Buxoro eron');
+    let r = lastSay();
+    assert.match(r.text, /Buxoro → Eron/); assert.match(r.text, /Buxoro → Mashhad/); assert.match(r.text, /1\s426 km/); assert.match(r.text, /obuna/);
+    assert.doesNotMatch(r.text, /998935551122/);                             // obunasiz aloqa ko'rinmaydi
+    assert.match(r.text, /Yuk guruhi &lt;b&gt;/);                            // begona matn HTML'dan tozalangan
+    assert.equal(r.reply_markup.inline_keyboard[0][0].web_app.url, 'https://app.example.com/?go=listing&id=1');
+    assert.match(JSON.stringify(r.reply_markup), /go=search&from=Buxoro&to=Eron/);
+    assert.match(JSON.stringify(r.reply_markup), /go=subs/);                 // obuna tugmasi
+
+    // obunachiga aloqa ko'rinadi
+    db.prepare("INSERT INTO subscriptions (user_id, plan_id, amount, status, pay_state, starts_at, ends_at) VALUES (2, 'm1', 60000, 'active', 'approved', ?, ?)").run(new Date().toISOString(), new Date(Date.now() + 864e5).toISOString());
+    await msg(2, 'Toshkent Moskva');
+    r = lastSay(); assert.match(r.text, /Toshkent → Moskva/); assert.doesNotMatch(r.text, /obuna bilan ochiladi/);
+    await msg(2, 'Buxoro Eron'); assert.match(lastSay().text, /998935551122/);
+
+    await msg(2, 'salom');                                                    // tushunarsiz yozuv: qanday yozishni o'rgatadi
+    assert.match(lastSay().text, /Yo'nalishni yozing/);
+    await msg(2, 'Xiva Dubay');                                               // topilmadi
+    assert.match(lastSay().text, /mos e'lon topilmadi/);
+
+    // AI zaxirasi: qoida tushunmaydigan yozuv
+    const botAi = createBot('t', 'https://app.example.com', db, { distance: false, aiQuery: async () => ({ from: 'Buxoro', to: 'Eron', kind: null, truck_type: null }) });
+    await botAi.handleUpdate({ message: { message_id: 1, from: { id: 2, first_name: 'U' }, chat: { id: 2, type: 'private' }, text: 'بخارا ایران' } });
+    assert.match(lastSay().text, /Buxoro → Eron/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("qidiruv: turkcha apostrofli yozuv ikki joyni yutib yubormaydi", async () => {
+  const { parseQuery } = await import('./search.js');
+  const q = parseQuery("Taşkent'ten İran'a");
+  assert.equal(q.from?.name, 'Toshkent'); assert.equal(q.to?.name, 'Eron');
+});

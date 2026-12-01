@@ -126,3 +126,12 @@ input[type=file] { padding:10px; }
 .clip2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; margin:6px 0; word-break:break-word; }
 .tabs2 { overflow-x:auto; scrollbar-width:none; } .tabs2::-webkit-scrollbar { display:none; } .tabs2 button { white-space:nowrap; min-width:max-content; }
 .pad { overflow-x:hidden; }
+
+/* Izlash: O'zbekiston/Xalqaro tepada katta, Yuk/Transport pastda kichik */
+.scopes.big { display:grid; grid-template-columns:1fr 1fr .8fr; gap:8px; margin-bottom:12px; overflow:visible; }
+.scopes.big button { padding:15px 8px; border-radius:16px; font-size:15px; font-weight:700; box-shadow:var(--shadow); border:1px solid transparent; }
+.scopes.big button.on { background:var(--grad); color:#fff; border-color:transparent; box-shadow:0 8px 20px -8px #5b3df5aa; }
+.bar2 { margin:0 0 4px; gap:8px; } .count { margin:4px 4px 12px; }
+.kindpills { display:flex; gap:6px; } .kindpills button { padding:7px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); font-size:13px; font-weight:600; color:var(--muted); }
+.kindpills button.on { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+.bar2 .round { width:38px; height:38px; font-size:15px; }

@@ -109,18 +109,59 @@ export const CITIES = CITY_ROWS.map(([name, country, iso, lat, lon, aliases]) =>
 });
 
 // Ruscha/turkcha kelishik qo'shimchalarini ham hisobga olib shaharni topadi: Ташкента, Москву, Taşkent'ten
-export function findCity(word) {
+export function findCity(word, { exact = false } = {}) {
   const w = String(word || '').trim();
   if (!w) return null;
-  const variants = [w, w.split(/['’]/)[0]];
+  const variants = exact ? [w] : [w, w.split(/['’]/)[0]]; // aniq rejim (ikki so'zli nom): apostrofgacha qirqilmaydi
   for (const v of variants) {
     const k = key(v);
     if (INDEX.has(k)) return INDEX.get(k);
-    for (const cut of [1, 2, 3]) {
-      if (k.length - cut < 3) break;
+    if (exact) continue; // ikki so'zli nomlarda qo'shimcha qirqilmaydi
+    for (const cut of [1, 2, 3, 4, 5]) {
+      if (k.length - cut < (cut > 3 ? 4 : 3)) break;
       const stem = k.slice(0, -cut);
       for (const cand of [stem, `${stem}а`, `${stem}ь`, `${stem}a`]) if (INDEX.has(cand)) return INDEX.get(cand);
     }
+  }
+  return null;
+}
+
+// ---- davlat nomlari (turli tilda yozilishi) ----
+const COUNTRY_ALIASES = {
+  "O'zbekiston": ['uzbekistan', 'узбекистан', 'узбекистон', 'ozbekiston', 'uzbekiston', 'uzb'],
+  Rossiya: ['russia', 'россия', 'rusiya', 'rossia', 'rus', 'россии', 'russland'],
+  "Qozog'iston": ['kazakhstan', 'казахстан', 'qozogiston', 'qozoq', 'kazakistan'],
+  "Qirg'iziston": ['kyrgyzstan', 'киргизия', 'кыргызстан', 'qirgiziston', 'qirgiz'],
+  Tojikiston: ['tajikistan', 'таджикистан', 'tojik'],
+  Turkmaniston: ['turkmenistan', 'туркменистан', 'turkmen', 'туркмения', 'turkmaniston'],
+  Turkiya: ['turkey', 'türkiye', 'turkiye', 'турция', 'turk'],
+  Xitoy: ['china', 'китай', 'xitoy', 'çin'],
+  Eron: ['iran', 'иран', 'ایران', 'eron'],
+  "Afg'oniston": ['afghanistan', 'афганистан', 'afgoniston', 'afgon'],
+  BAA: ['uae', 'оаэ', 'emirates', 'emiratlar'],
+  Germaniya: ['germany', 'германия', 'deutschland', 'nemis'],
+  Polsha: ['poland', 'польша', 'polska'],
+  Ukraina: ['ukraine', 'украина'], Belarus: ['belarus', 'беларусь', 'белоруссия', 'belorussiya'],
+  Ozarbayjon: ['azerbaijan', 'азербайджан', 'azerbaycan'], Gruziya: ['georgia', 'грузия', 'gürcistan'],
+  Hindiston: ['india', 'индия'], Pokiston: ['pakistan', 'пакистан'],
+};
+const COUNTRY_INDEX = new Map();
+const titleCountry = (k) => (k.length <= 3 ? k.toUpperCase() : k.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()));
+for (const k of Object.keys(COUNTRY_ISO)) COUNTRY_INDEX.set(key(k), titleCountry(k));
+for (const [name, aliases] of Object.entries(COUNTRY_ALIASES)) for (const a of [name, ...aliases]) COUNTRY_INDEX.set(key(a), name);
+
+// Davlat nomini topadi: Eron, Iran, Иран, Eronga, Rossiyadan ...
+export function findCountry(word, { exact = false } = {}) {
+  const k = key(word);
+  if (k.length < 3) return null;
+  if (COUNTRY_INDEX.has(k)) return COUNTRY_INDEX.get(k);
+  if (exact) return null;
+  for (const cut of [1, 2, 3, 4, 5]) {
+    if (k.length - cut < 3) break;
+    const stem = k.slice(0, -cut);
+    if (COUNTRY_INDEX.has(stem)) return COUNTRY_INDEX.get(stem);
+    if (COUNTRY_INDEX.has(`${stem}а`)) return COUNTRY_INDEX.get(`${stem}а`);
+    if (COUNTRY_INDEX.has(`${stem}я`)) return COUNTRY_INDEX.get(`${stem}я`);
   }
   return null;
 }

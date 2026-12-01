@@ -7,14 +7,21 @@ import { Icon, Skeleton, Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, D
 const guard = async (fn) => { try { return await fn(); } catch (e) { notice(e.message); } };
 
 export default function Shell({ user, setUser, onLogout }) {
-  const startGo = useState(() => new URLSearchParams(location.search).get('go'))[0];
+  const qp = useState(() => new URLSearchParams(location.search))[0];
+  const startGo = qp.get('go');
+  useState(() => { // botdagi qidiruv havolasi: ?go=search&from=Buxoro&to=Eron&kind=cargo&truck=Tent
+    if (startGo === 'search' && (qp.get('from') || qp.get('to') || qp.get('truck'))) {
+      try { sessionStorage.setItem('yuk_filter', JSON.stringify({ from: qp.get('from') || '', to: qp.get('to') || '', truck_type: qp.get('truck') || '' })); } catch { /* ignore */ }
+    }
+    return 0;
+  });
   const dKind = user.role === 'carrier' ? 'transport' : 'cargo';
   const [tab, setTab] = useState(startGo === 'search' ? 'search' : startGo === 'mine' ? 'mine' : 'home');
-  const [stack, setStack] = useState(() => ({ new: [{ name: 'new', kind: dKind }], settings: [{ name: 'settings' }], faq: [{ name: 'faq' }], referral: [{ name: 'referral' }], ...(user.is_admin ? { admin: [{ name: 'admin' }] } : {}) }[startGo] || [])); // ichki sahifalar tarixi
+  const [stack, setStack] = useState(() => ({ new: [{ name: 'new', kind: dKind }], settings: [{ name: 'settings' }], faq: [{ name: 'faq' }], referral: [{ name: 'referral' }], subs: [{ name: 'subs' }], ...(Number(qp.get('id')) ? { listing: [{ name: 'detail', id: Number(qp.get('id')) }] } : {}), ...(user.is_admin ? { admin: [{ name: 'admin' }] } : {}) }[startGo] || [])); // ichki sahifalar tarixi
   const view = stack[stack.length - 1] || null;
   const [drawer, setDrawer] = useState(false);
   const [help, setHelp] = useState(false);
-  const [kind, setKind] = useState(user.role === 'shipper' ? 'transport' : 'cargo'); // Izlash: haydovchi yuk, yuk egasi transport qidiradi
+  const [kind, setKind] = useState(() => (startGo === 'search' && ['cargo', 'transport'].includes(qp.get('kind')) ? qp.get('kind') : user.role === 'shipper' ? 'transport' : 'cargo')); // Izlash: haydovchi yuk, yuk egasi transport qidiradi
   const [mineKind, setMineKind] = useState(dKind); // E'lonlarim: o'zi qo'ygan tur
   const go = (name, props = {}) => setStack((st) => [...(st[st.length - 1]?.name === 'pick' ? st.slice(0, -1) : st), { name, ...props }]);
   const back = () => setStack((st) => st.slice(0, -1));
@@ -142,14 +149,17 @@ function Search({ kind, setKind, go }) {
   });
   return (
     <div className="pad">
-      <Tabs value={kind} onChange={setKind} items={[['cargo', '📦 Yuk'], ['transport', '🚚 Transport']]} />
-      <div className="scopes">{[['all', 'Hammasi'], ['uz', "🇺🇿 O'zbekiston"], ['intl', '🌍 Xalqaro']].map(([k, label]) => (
+      <div className="scopes big">{[['uz', "🇺🇿 O'zbekiston"], ['intl', '🌍 Xalqaro'], ['all', 'Hammasi']].map(([k, label]) => (
         <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{label}</button>))}</div>
       <form className="card searchbox" onSubmit={(e) => { e.preventDefault(); reload(); }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Misol: Toshkentdan Samarqandga" /><button aria-label="Izlash">⌕</button></form>
-      <div className="card row"><b className="grow">{data ? `${data.total} ta e'lon` : '…'}</b>
+      <div className="row bar2">
+        <div className="kindpills">{[['cargo', '📦 Yuk'], ['transport', '🚚 Transport']].map(([k, label]) => (
+          <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{label}</button>))}</div>
+        <span className="grow" />
         <button className="round soft" onClick={saveFilter} aria-label="Filtrni saqlash">🔔</button>
         <button className="round dark" onClick={() => setShowF(!showF)} aria-label="Filtr">⏷</button></div>
+      <p className="muted count">{data ? `${data.total} ta e'lon` : '…'}</p>
       {showF && <div className="card">
         <Field label="Qayerdan (shahar)"><input list="cities" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
         <Field label="Qayerga (shahar)"><input list="cities" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>

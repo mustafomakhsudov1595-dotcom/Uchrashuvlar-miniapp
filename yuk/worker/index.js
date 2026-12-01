@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/telegram.js';
-import { makeAiParser } from '../server/ai.js';
+import { makeAiParser, makeAiQuery } from '../server/ai.js';
 import { renormalize } from '../server/parser.js';
 
 // node:sqlite o'rniga Durable Object ichidagi SQLite (bir xil sinxron interfeys)
@@ -26,7 +26,7 @@ export class Core extends DurableObject {
     ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); });
     const defer = (p) => ctx.waitUntil(p);
     const ai = env.AI ? makeAiParser((model, input) => env.AI.run(model, input)) : undefined; // Workers AI bog'langan bo'lsa
-    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, defer, adminClaim: env.ADMIN_CLAIM_CODE, adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
+    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, aiQuery: env.AI ? makeAiQuery((model, input) => env.AI.run(model, input)) : undefined, defer, adminClaim: env.ADMIN_CLAIM_CODE, adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
     this.app = createApp({
       db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
@@ -67,6 +67,14 @@ export class Core extends DurableObject {
       const rule = parseListing(text);
       const ai = !rule && this.env.AI && looksLikeListing(text) ? await makeAiParser((m, i) => this.env.AI.run(m, i))(text) : null;
       return Response.json({ rule, ai, looks: looksLikeListing(text) });
+    }
+    if (url.pathname === '/diag/query' && request.method === 'POST') {
+      const { text } = await request.json();
+      const { parseQuery, searchListings } = await import('../server/search.js');
+      const rule = parseQuery(text);
+      const ai = this.env.AI ? await makeAiQuery((m, i) => this.env.AI.run(m, i))(text) : null;
+      const res = searchListings(this.db, rule);
+      return Response.json({ rule: { from: rule.from?.name, to: rule.to?.name, any: rule.any?.name, found: rule.found, rest: rule.rest }, ai, results: res.items.length, mode: res.mode });
     }
     if (url.pathname === '/diag/distance' && request.method === 'POST') {
       const { from, to } = await request.json();

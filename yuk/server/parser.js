@@ -77,6 +77,8 @@ Mashina: Tent
 Narx: 3 000 000 so'm
 Tel: +998901234567`;
 
+export const truckOf = (text) => TRUCKS.find(([re]) => re.test(String(text || '')))?.[1] || null;
+
 export function normPhone(v) {
   const d = String(v || '').replace(/\D/g, '');
   if (d.length === 9) return '+998' + d;
