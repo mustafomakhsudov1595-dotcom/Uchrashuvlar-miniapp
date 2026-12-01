@@ -113,18 +113,22 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     keyboard: [[{ text: t(lang).contactBtn, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true,
   });
 
-  // Doimiy asosiy menyu: har bir tugma ilovaning kerakli bo'limini ochadi
-  const mainMenu = (lang) => {
+  // Admin: bazadagi belgi yoki ADMIN_TG_IDS ro'yxati
+  const isAdminTg = (tgId) => (opts.adminIds || []).includes(tgId) || !!db.prepare('SELECT 1 FROM users WHERE tg_id = ? AND is_admin = 1').get(tgId);
+
+  // Doimiy asosiy menyu: har bir tugma ilovaning kerakli bo'limini ochadi (adminlarga qo'shimcha "Admin panel" tugmasi)
+  const mainMenu = (lang, admin = false) => {
     const m = t(lang).menu;
     const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
     return {
-      keyboard: [[web(m.search, 'search')], [web(m.mine, 'mine'), web(m.add, 'new')], [web(m.settings, 'settings'), { text: m.help }]],
+      keyboard: [[web(m.search, 'search')], [web(m.mine, 'mine'), web(m.add, 'new')], [web(m.settings, 'settings'), { text: m.help }],
+        ...(admin && origin ? [[{ text: '🛠 Admin panel', web_app: { url: appUrl('admin') } }]] : [])],
       resize_keyboard: true, is_persistent: true,
     };
   };
 
   async function sendHome(chatId, lang, firstTime) {
-    await say(chatId, firstTime ? t(lang).registered : t(lang).home, mainMenu(lang));
+    await say(chatId, firstTime ? t(lang).registered : t(lang).home, mainMenu(lang, isAdminTg(chatId)));
     const markup = origin ? { inline_keyboard: [[{ text: t(lang).open, web_app: { url: appUrl('home') } }]] } : undefined;
     if (origin) {
       const photo = await api('sendPhoto', { chat_id: chatId, photo: `${origin}/banner.png`, caption: t(lang).welcome, parse_mode: 'HTML', reply_markup: markup });
@@ -193,6 +197,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   // Birinchi adminni belgilash: /admin KOD (kod Worker sirri sifatida beriladi; admin tayinlangach ishlamaydi)
   async function claimAdmin(m) {
     const code = m.text.trim().split(/\s+/)[1];
+    const lang = getUser(m.from.id)?.lang || 'uz';
+    if (!code && isAdminTg(m.from.id)) return say(m.chat.id, '🛠 <b>Admin menyu yoqildi.</b>\nPastdagi «Admin panel» tugmasi mini ilovani boshqaruv bo\'limida ochadi.', mainMenu(lang, true));
     api('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }); // kod chatda qolmasin
     const secret = opts.adminClaim;
     const ok = secret && code && code.length === secret.length && [...code].every((ch, i) => ch === secret[i]);
@@ -200,7 +206,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (db.prepare('SELECT 1 FROM users WHERE is_admin = 1').get()) return say(m.chat.id, 'Admin allaqachon tayinlangan.');
     ensureUser(m.from);
     db.prepare('UPDATE users SET is_admin = 1 WHERE tg_id = ?').run(m.from.id);
-    return say(m.chat.id, "✅ <b>Siz administratorsiz.</b>\nIlovani oching: <b>Menyu → Admin panel</b>.");
+    return say(m.chat.id, "✅ <b>Siz administratorsiz.</b>\nPastdagi menyudan <b>🛠 Admin panel</b> tugmasini bosing.", mainMenu(lang, true));
   }
 
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)

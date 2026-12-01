@@ -605,3 +605,31 @@ test("/admin KOD: birinchi adminni bot orqali tayinlash", async () => {
     await noClaim.handleUpdate({ message: { message_id: 1, from: { id: 5 }, chat: { id: 5, type: 'private' }, text: '/admin undefined' } });
   } finally { globalThis.fetch = realFetch; }
 });
+
+
+test("adminlarga botda 🛠 Admin panel tugmasi chiqadi, oddiy foydalanuvchiga chiqmaydi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    const bot = createBot('t', 'https://app.example.com', db, { distance: false, adminClaim: 'KOD123', adminIds: [77] });
+    const menuOf = () => calls.filter((c) => c.method === 'sendMessage' && c.reply_markup?.keyboard).at(-1).reply_markup.keyboard;
+    const send = (uid, text, extra = {}) => bot.handleUpdate({ message: { message_id: 1, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text, ...extra } });
+    const hasAdmin = (kb) => kb.flat().some((b) => b.web_app?.url === 'https://app.example.com/?go=admin');
+    const registered = async (uid) => { await send(uid, '/start'); await send(uid, "🇺🇿 O'zbekcha"); await send(uid, '', { text: undefined, contact: { phone_number: `99890${uid}0000`.slice(0, 12), user_id: uid } }); };
+
+    await registered(10);                              // oddiy foydalanuvchi
+    assert.equal(hasAdmin(menuOf()), false);
+    await send(10, '/admin');                          // kodsiz va admin emas: hech narsa
+    assert.equal(hasAdmin(menuOf()), false);
+    await send(10, '/admin KOD123');                   // kod bilan admin bo'ladi va menyu darhol yangilanadi
+    assert.equal(hasAdmin(menuOf()), true);
+    calls.length = 0; await send(10, '/start');        // keyingi /start da ham
+    assert.equal(hasAdmin(menuOf()), true);
+    await registered(77);                              // ADMIN_TG_IDS ro'yxatidagi ham admin
+    assert.equal(hasAdmin(menuOf()), true);
+    await registered(11);
+    assert.equal(hasAdmin(menuOf()), false);
+  } finally { globalThis.fetch = realFetch; }
+});

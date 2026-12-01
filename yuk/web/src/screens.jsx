@@ -10,7 +10,7 @@ export default function Shell({ user, setUser, onLogout }) {
   const startGo = useState(() => new URLSearchParams(location.search).get('go'))[0];
   const dKind = user.role === 'carrier' ? 'transport' : 'cargo';
   const [tab, setTab] = useState(startGo === 'search' ? 'search' : startGo === 'mine' ? 'mine' : 'home');
-  const [stack, setStack] = useState(() => ({ new: [{ name: 'new', kind: dKind }], settings: [{ name: 'settings' }], faq: [{ name: 'faq' }], referral: [{ name: 'referral' }] }[startGo] || [])); // ichki sahifalar tarixi
+  const [stack, setStack] = useState(() => ({ new: [{ name: 'new', kind: dKind }], settings: [{ name: 'settings' }], faq: [{ name: 'faq' }], referral: [{ name: 'referral' }], ...(user.is_admin ? { admin: [{ name: 'admin' }] } : {}) }[startGo] || [])); // ichki sahifalar tarixi
   const view = stack[stack.length - 1] || null;
   const [drawer, setDrawer] = useState(false);
   const [help, setHelp] = useState(false);
