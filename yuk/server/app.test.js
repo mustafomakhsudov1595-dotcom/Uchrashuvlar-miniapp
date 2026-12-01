@@ -1190,3 +1190,10 @@ test("admin panel: bitta parol (mini ilova va bot), ro'yxatdan o'tish shart emas
     assert.match(JSON.stringify(said().at(-1).reply_markup), /go=admin/);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("telefon raqam, @username va havolalar matnda yashiriladi", async () => {
+  const { maskContacts } = await import('./search.js');
+  const m = maskContacts('Buxor Lutfobot Tent +998938200831 yoki 93 820 08 31, @yuk_admin t.me/yukgroup/5, 22 tonna 1500$');
+  assert.doesNotMatch(m, /998938200831|820 08 31|yuk_admin|yukgroup/);
+  assert.match(m, /22 tonna 1500\$/);                                    // oddiy raqamlar (vazn, narx) qoladi
+});

@@ -143,12 +143,17 @@ export function formatItem(l, i, showContact) {
 
 // ---- videodagi kartochka ko'rinishi: bayroqlar, vazn, mashina, yuk nomi, masofa va soat, narx, vaqt ----
 const CURS = { UZS: (n) => `${n} so'm`, USD: (n) => `$${n}`, RUB: (n) => `${n} ₽` };
+// Telefon raqam, @username va havolalar ko'rinmasin: faqat "Telefon raqam" tugmasi bosilgandan keyin ochiladi
+export const maskContacts = (text) => String(text || '')
+  .replace(/(?:https?:\/\/)?(?:t\.me|telegram\.me)\/\S+/gi, '••••')
+  .replace(/@[A-Za-z0-9_]{4,}/g, '@••••')
+  .replace(/\+?\d[\d\s().-]{6,}\d/g, (m) => (m.replace(/\D/g, '').length >= 7 ? '+••• •• •••••' : m));
 export const fmtPrice = (l) => (l.price != null ? (CURS[l.currency] || CURS.UZS)(Number(l.price).toLocaleString('ru')) : null);
 export const fmtWeight = (w) => (w == null ? null : w < 1 ? `${Math.round(w * 1000)} kg` : `${w} t`);
 export function formatCard(l, i) {
   const noRoute = l.from_city === '—' && l.to_city === '—';
   const place = (city, country) => (city === '—' ? '—' : `${countryFlag(country)} ${esc(city)}`.trim());
-  const head = noRoute ? `📝 ${esc((l.description || '').replace(/\s+/g, ' ').slice(0, 80))}` : `${place(l.from_city, l.from_country)} → ${place(l.to_city, l.to_country)}`;
+  const head = noRoute ? `📝 ${esc(maskContacts((l.description || '').replace(/\s+/g, ' ')).slice(0, 80))}` : `${place(l.from_city, l.from_country)} → ${place(l.to_city, l.to_country)}`;
   const hours = l.distance_km ? ` · ${(l.distance_km / 58).toFixed(1)} soat` : '';
   const lines = [
     `<b>${i}. ${head}</b>`,

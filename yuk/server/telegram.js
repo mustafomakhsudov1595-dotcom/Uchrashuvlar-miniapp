@@ -25,7 +25,7 @@ import { parseQuery, placeFromText, searchListings, formatItem, esc, placeLabel 
 import { takeQuota, clearMemory, toHtml } from './agent.js';
 import { groupPostText } from './format.js';
 import { dbKind, kindOf } from './kinds.js';
-import { formatCard, fmtPrice, fmtWeight } from './search.js';
+import { formatCard, fmtPrice, fmtWeight, maskContacts } from './search.js';
 
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
@@ -632,7 +632,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   function detailView(l, idx, lang) {
     const F = fl(lang);
     const card = formatCard(l, idx);
-    const original = l.source === 'group' ? `\n\n${esc((l.description || '').slice(0, 700))}` : l.description ? `\n\n${esc(l.description.slice(0, 700))}` : '';
+    const original = l.description ? `\n\n${esc(maskContacts(l.description).slice(0, 700))}` : '';
     const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}`;
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
