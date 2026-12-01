@@ -428,18 +428,20 @@ test("# belgisi rejimi: faqat #yuk/#transport olinadi, tushunilmasa namuna yubor
     assert.equal(db.prepare("SELECT kind FROM listings WHERE source = 'group' ORDER BY id DESC").get().kind, 'transport'); // # turni belgilaydi
 
     sent.length = 0;
-    await say('#yuk salom hammaga, ertaga gaplashamiz');                         // # bor, yo'nalish yo'q: namuna bilan javob
-    assert.equal(count(), 2);
+    await say('#yuk salom hammaga, ertaga gaplashamiz');                         // # bor, yo'nalish yo'q: baribir saqlanadi + namuna bilan javob
+    assert.equal(count(), 3);
+    assert.equal(db.prepare("SELECT from_city FROM listings WHERE source = 'group' ORDER BY id DESC").get().from_city, '—');
     const hint = sent.find((c) => c.method === 'sendMessage');
-    assert.match(hint.text, /tushunmadim/); assert.match(hint.text, /Qayerdan: Toshkent/); assert.equal(hint.reply_to_message_id, id);
+    assert.match(hint.text, /aniqlay olmadim/); assert.match(hint.text, /Qayerdan: Toshkent/); assert.equal(hint.reply_to_message_id, id);
     sent.length = 0;
-    await say('#yuk yana salom');                                                 // xuddi shu odamga 10 daqiqada ikkinchi marta yozilmaydi
+    await say('#yuk yana salom');                                                 // saqlanadi, lekin xuddi shu odamga 10 daqiqada ikkinchi marta javob yozilmaydi
     assert.equal(sent.filter((c) => c.method === 'sendMessage').length, 0);
+    assert.equal(count(), 4);
 
     // Avtomatik rejimga qaytsa belgisiz xabar ham olinadi
     await call(1, 'POST', `/groups/${gid}/mode`, { mode: 'auto' });
     await say('Toshkent - Almati 10 tonna tent');
-    assert.equal(count(), 3);
+    assert.equal(count(), 5);
 
     // Namunani guruhga yuborish
     sent.length = 0;
@@ -447,4 +449,54 @@ test("# belgisi rejimi: faqat #yuk/#transport olinadi, tushunilmasa namuna yubor
     assert.match(sent.find((c) => c.method === 'sendMessage').text, /#yuk/);
     assert.equal((await call(2, 'POST', `/groups/${gid}/template`)).status, 404);   // boshqa odamning guruhi emas
   } finally { globalThis.fetch = realFetch; server?.close(); }
+});
+
+
+test("#yuk li har qanday xabar saqlanadi, ma'lumotlar to'g'rilanadi, tahrirlansa yangilanadi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const sent = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (1, 'Egasi', 'dispatcher', 1)").run();
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-9, ?, 1)').run('G');
+    const aiSeen = [];
+    // AI: shahar imlosini tuzatadi va qoida topa olmagan maydonlarni to'ldiradi
+    const ai = async (text, o) => { aiSeen.push(!!o?.explicit); return { kind: 'cargo', from_city: 'Toshkent', from_country: "O'zbekiston", to_city: 'Bandar Abbos', to_country: 'Eron', weight: 24, truck_type: 'Ref', price: null, contact: '+998909998877' }; };
+    const bot = createBot('t', '', db, { distance: false, ai });
+    let id = 0;
+    const msg = (text, extra = {}) => ({ message_id: extra.message_id ?? ++id, from: { id: 7, first_name: 'Ali', username: 'ali_logist' }, chat: { id: -9, type: 'supergroup', title: 'G' }, text });
+    const say = (text) => bot.handleUpdate({ message: msg(text) });
+    const edit = (text, message_id) => bot.handleUpdate({ edited_message: msg(text, { message_id }) });
+    const all = () => db.prepare("SELECT * FROM listings WHERE source = 'group' ORDER BY id").all();
+
+    // 1) yo'nalish bor, lekin vazn/mashina/telefon yo'q: qoida + AI birlashadi, tanish shahar saqlanadi
+    await say('#yuk Toshkent - Bandar Abbas ertaga yuklanadi');
+    let r = all()[0];
+    assert.equal(r.from_city, 'Toshkent'); assert.equal(r.to_city, 'Bandar Abbos');                  // "Bandar Abbas" -> bir xil yozilish
+    assert.equal(r.to_country, 'Eron'); assert.equal(r.weight, 24); assert.equal(r.truck_type, 'Ref');
+    assert.equal(r.contact, '+998909998877'); assert.equal(aiSeen[0], true);                           // # bo'lgani uchun AI "aniq e'lon" rejimida chaqirildi
+
+    // 2) yo'nalish yo'q: baribir saqlanadi, matndagi telefon/@username ajratiladi, guruhga tuzatish so'raladi
+    sent.length = 0;
+    const noRoute = bot.handleUpdate.bind(bot);
+    const botNoAi = createBot('t', '', db, { distance: false });
+    await botNoAi.handleUpdate({ message: msg('#yuk 22 tonna tent bor, tel 90 111 22 33 narx kelishiladi') });
+    r = all()[1];
+    assert.equal(r.from_city, '—'); assert.equal(r.weight, 22); assert.equal(r.truck_type, 'Tent'); assert.equal(r.contact, '+998901112233');
+    assert.match(sent.find((c) => c.method === 'sendMessage').text, /tahrirlab/);
+    assert.match(r.description, /22 tonna tent/);                                                    // matn e'londa saqlanadi
+    void noRoute;
+
+    // 3) odam xabarini tahrirlasa: e'lon yangilanadi (yangi e'lon ochilmaydi)
+    const msgId = r.source_msg;
+    await botNoAi.handleUpdate({ edited_message: msg('#yuk Buxoro - Mashhad 22 tonna tent tel 90 111 22 33', { message_id: msgId }) });
+    assert.equal(all().length, 2);
+    r = all()[1];
+    assert.equal(r.from_city, 'Buxoro'); assert.equal(r.to_city, 'Mashhad'); assert.equal(r.to_country, 'Eron'); assert.equal(r.distance_km, null);
+
+    // 4) # siz tahrirlash/yangi xabar bo'lsa va AI/qoida tushunmasa hech narsa qo'shilmaydi
+    await botNoAi.handleUpdate({ message: msg('Rahmat hammaga, yaxshi qoling') });
+    assert.equal(all().length, 2);
+  } finally { globalThis.fetch = realFetch; }
 });

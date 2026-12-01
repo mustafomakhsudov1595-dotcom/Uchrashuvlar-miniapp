@@ -110,10 +110,12 @@ function Card({ l, onOpen, onFav }) {
         {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}
         {onFav && <button className="round sm" onClick={(e) => { e.stopPropagation(); onFav(l); }} aria-label="Saqlash">{l.favorite ? '🔖' : '🏷'}</button>}
         {l.status === 'closed' && <span className="chip">Yopilgan</span>}</div>
-      <div className="route">
-        <div><b>{l.from_city}</b><span>{l.from_country}</span></div><i>›</i>
-        <div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div>
-      </div>
+      {noRoute(l)
+        ? <div className="noroute"><span className="chip">Yo'nalish aniqlanmadi</span><p>{(l.description || '').slice(0, 160)}</p></div>
+        : <div className="route">
+            <div><b>{l.from_city}</b><span>{l.from_country}</span></div><i>›</i>
+            <div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div>
+          </div>}
       <hr /><div>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
       {trailerText(l) && <div className="muted">🚛 {trailerText(l)}</div>}
       {l.distance_km != null && <div className="muted">📏 {km(l)}</div>}
@@ -164,6 +166,7 @@ function Search({ kind, setKind, go }) {
 }
 
 /* ---------- E'lon sahifasi ---------- */
+const noRoute = (l) => l.from_city === '—' && l.to_city === '—';
 const km = (l) => `${l.distance_src === 'estimate' ? '≈ ' : ''}${Number(l.distance_km).toLocaleString('ru')} km`;
 
 function Contact({ value }) {
@@ -179,7 +182,9 @@ function Detail({ id, user, go, back }) {
   return (
     <div className="pad"><Back onBack={back} title={l.kind === 'cargo' ? "Yuk e'loni" : "Transport e'loni"} />
       <div className="card">
-        <div className="route big"><div><b>{l.from_city}</b><span>{l.from_country}</span></div><i>›</i><div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div></div>
+        {noRoute(l)
+          ? <div className="noroute"><span className="chip">Yo'nalish aniqlanmadi</span></div>
+          : <div className="route big"><div><b>{l.from_city}</b><span>{l.from_country}</span></div><i>›</i><div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div></div>}
         <hr />
         <p>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ')}</p>
         {trailerText(l) && <p>🚛 {trailerText(l)}</p>}

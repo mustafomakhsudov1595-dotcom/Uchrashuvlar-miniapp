@@ -49,10 +49,10 @@ function validate(o) {
 
 // run(model, input) -> Workers AI natijasi (worker: env.AI.run). Qaytaradi: async (text) => e'lon yoki null
 export function makeAiParser(run) {
-  return async (text) => {
+  return async (text, { explicit = false } = {}) => {
     try {
       const out = await run(AI_MODEL, {
-        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: String(text).slice(0, 1500) }],
+        messages: [{ role: 'system', content: SYSTEM + (explicit ? '\nThe sender explicitly tagged this message as a listing (#yuk/#transport): treat it as a listing (is_listing=true) and extract every field you can, correcting spelling mistakes in city names.' : '') }, { role: 'user', content: String(text).slice(0, 1500) }],
         response_format: { type: 'json_schema', json_schema: SCHEMA }, max_tokens: 300, temperature: 0,
       });
       let r = out?.response ?? out;

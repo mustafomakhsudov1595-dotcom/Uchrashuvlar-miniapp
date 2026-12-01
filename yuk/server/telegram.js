@@ -18,7 +18,7 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
   try { return JSON.parse(params.get('user')); } catch { return null; }
 }
 
-import { parseListing, looksLikeListing, hashtagKind, TEMPLATE } from './parser.js';
+import { parseListing, extractFields, mergeParsed, looksLikeListing, hashtagKind, TEMPLATE } from './parser.js';
 import { computeDistance } from './geo.js';
 
 const LANGS = [
@@ -160,6 +160,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
 
   async function handle(update) {
     if (update.my_chat_member) return handleMyChat(update.my_chat_member);
+    if (update.edited_message?.chat && update.edited_message.chat.type !== 'private') return handleGroup(update.edited_message, true); // tuzatilgan xabar e'lonni yangilaydi
     const m = update.message;
     if (!m) return;
     if (m.chat.type !== 'private') return handleGroup(m);
@@ -189,11 +190,11 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)
-  async function handleGroup(m) {
+  async function handleGroup(m, edited = false) {
     const body = m.text || m.caption;
     if (!body) return;
     const [cmd, code] = body.trim().split(/\s+/);
-    if (cmd.split('@')[0] !== '/connect') return ingest(m, body);
+    if (cmd.split('@')[0] !== '/connect') return ingest(m, body, edited);
     const reply = (text) => api('sendMessage', { chat_id: m.chat.id, text, reply_to_message_id: m.message_id });
     if (!code) return reply("Ilovadagi Menyu → Guruhlar bo'limidan kod oling va yuboring: /connect KOD");
     const row = db.prepare('SELECT * FROM group_codes WHERE code = ?').get(code.toUpperCase());
@@ -207,7 +208,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   // Ulangan guruhga tashlangan yuk/transport xabarini ilovadagi e'lonlarga saqlaydi
-  async function ingest(m, body) {
+  async function ingest(m, body, edited = false) {
     const isAnon = m.from?.username === 'GroupAnonymousBot';
     if (!m.from || (m.from.is_bot && !isAnon)) return; // botlarning (shu jumladan o'z) xabarlari e'lon emas
     const g = db.prepare('SELECT * FROM groups WHERE chat_id = ? AND ingest = 1').get(m.chat.id);
@@ -215,22 +216,39 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     // #yuk / #transport belgisi: xabar aniq e'lon. "Faqat # belgilisi" rejimida belgisiz xabarlar olinmaydi.
     const tag = hashtagKind(body);
     if (g.mode === 'hashtag' && !tag) { opts.onSkip?.(m.chat.id, body, 'no-hashtag'); return; }
-    let parsed = parseListing(body, { explicit: !!tag }), how = 'rule';
-    if (!parsed && opts.ai && (tag || looksLikeListing(body)) && aiAllowed(m.chat.id)) { parsed = await opts.ai(body); how = 'ai'; } // boshqa tillar va g'alati yozuvlar
-    if (!parsed) {
-      opts.onSkip?.(m.chat.id, body, how === 'ai' ? 'ai-rejected' : looksLikeListing(body) ? 'ai-limit' : 'not-listing');
-      if (tag) await hint(m); // # qo'ygan odamga nima xato ekanini aytamiz, jim qolmaymiz
-      return;
+    // 1) qoida bo'yicha, 2) sun'iy intellekt (# belgisi bo'lsa har doim, bo'lmasa qoida tushunmaganda) 3) ikkalasi birlashtiriladi
+    const rule = parseListing(body, { explicit: !!tag });
+    const weak = !rule || rule.weight == null || rule.truck_type == null || rule.contact == null || rule.from_country === '—' || rule.to_country === '—';
+    let ai = null;
+    if (opts.ai && (tag ? weak : !rule && looksLikeListing(body)) && aiAllowed(m.chat.id, !!tag)) ai = await opts.ai(body, { explicit: !!tag });
+    let parsed = mergeParsed(rule, ai);
+    const how = ai ? (rule ? 'rule+ai' : 'ai') : 'rule';
+    if (!parsed && tag) { // # belgisi bor, lekin yo'nalish topilmadi: baribir saqlaymiz (matn e'londa turadi), tuzatish so'raymiz
+      const f = extractFields(body);
+      parsed = { kind: f.kind, from_city: '—', from_country: '—', to_city: '—', to_country: '—', weight: f.weight, truck_type: f.truck_type, price: f.price, contact: f.contact };
+      opts.onSkip?.(m.chat.id, body, 'saved-no-route');
+      await hint(m);
     }
+    if (!parsed) { opts.onSkip?.(m.chat.id, body, looksLikeListing(body) ? 'ai-rejected' : 'not-listing'); return; }
     if (tag === 'cargo' || tag === 'transport') parsed.kind = tag; // # belgisi turni aniq belgilaydi
     opts.onSkip?.(m.chat.id, body, `saved-${how}`);
     const poster = isAnon ? null : db.prepare('SELECT id FROM users WHERE tg_id = ?').get(m.from.id);
     const author = isAnon ? (m.sender_chat?.title || m.chat.title) : fullName(m.from);
     const contact = parsed.contact || (m.from.username && !isAnon ? `@${m.from.username}` : null);
-    const r = db.prepare(`INSERT OR IGNORE INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, description,
+    const vals = [parsed.kind, parsed.from_city, parsed.from_country, parsed.to_city, parsed.to_country, parsed.weight, parsed.truck_type, parsed.price, body.slice(0, 1000)];
+    let r;
+    if (edited) { // xabar tahrirlangan: mavjud e'lon yangilanadi (shahar o'zgarsa masofa qayta hisoblanadi)
+      r = db.prepare(`UPDATE listings SET kind=?, from_city=?, from_country=?, to_city=?, to_country=?, weight=?, truck_type=?, price=?, description=?, contact=COALESCE(?, contact),
+        distance_km=NULL, distance_src=NULL, distance_try=0 WHERE source_chat=? AND source_msg=?`).run(...vals, contact, m.chat.id, m.message_id);
+      if (r.changes) {
+        const row = db.prepare('SELECT id FROM listings WHERE source_chat = ? AND source_msg = ?').get(m.chat.id, m.message_id);
+        if (opts.distance !== false) { const job = computeDistance(db, row.id).catch(() => {}); if (opts.defer) opts.defer(job); else await job; }
+        return;
+      }
+    }
+    r = db.prepare(`INSERT OR IGNORE INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, description,
         source, source_chat, source_msg, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?)`)
-      .run(parsed.kind, poster?.id || g.owner_id, parsed.from_city, parsed.from_country, parsed.to_city, parsed.to_country, parsed.weight, parsed.truck_type,
-        parsed.price, body.slice(0, 1000), m.chat.id, m.message_id, m.chat.title || null, author || null, contact);
+      .run(vals[0], poster?.id || g.owner_id, ...vals.slice(1), m.chat.id, m.message_id, m.chat.title || null, author || null, contact);
     if (!r.changes) return;
     await api('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
     if (opts.distance !== false) {
@@ -247,18 +265,18 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     hinted.set(k, now);
     await api('sendMessage', {
       chat_id: m.chat.id, reply_to_message_id: m.message_id, parse_mode: 'HTML',
-      text: `❗ <b>E'lonni tushunmadim</b> (yo'nalish topilmadi). Shunday yozing:\n\n<code>${TEMPLATE}</code>`,
+      text: `✅ E'lon saqlandi, lekin <b>yo'nalishni aniqlay olmadim</b>. Xabaringizni tahrirlab (✏️) quyidagicha yozing, e'lon o'zi yangilanadi:\n\n<code>${TEMPLATE}</code>`,
     });
   }
 
   // Sun'iy intellektdan ortiqcha foydalanmaslik: har guruhga daqiqada 15 ta, jami soatiga 200 ta
   const aiLog = new Map();
   let aiHour = [];
-  function aiAllowed(chatId) {
+  function aiAllowed(chatId, tagged = false) {
     const now = Date.now();
     const mine = (aiLog.get(chatId) || []).filter((x) => now - x < 60000);
     aiHour = aiHour.filter((x) => now - x < 3600000);
-    if (mine.length >= 15 || aiHour.length >= 200) return false;
+    if (mine.length >= (tagged ? 30 : 15) || aiHour.length >= (tagged ? 400 : 200)) return false;
     mine.push(now); aiHour.push(now); aiLog.set(chatId, mine);
     return true;
   }
@@ -300,7 +318,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     await api('deleteWebhook', {});
     let offset = 0;
     for (;;) {
-      const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'my_chat_member'] });
+      const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'edited_message', 'my_chat_member'] });
       if (!r.ok) { await new Promise((s) => setTimeout(s, 5000)); continue; }
       for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }

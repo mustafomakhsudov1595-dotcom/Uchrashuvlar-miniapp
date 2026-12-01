@@ -102,34 +102,59 @@ export function cityInfo(name) {
 
 const DIGITS = (s) => s.replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x06f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x0660);
 
-export function parseListing(raw, { explicit = false } = {}) {
+// Yo'nalishdan mustaqil maydonlar: og'irlik (tonna), mashina turi, narx (so'm), telefon/@username, tur
+export function extractFields(raw) {
   const text = DIGITS(String(raw || '').trim());
-  if (text.length < 8 || text.length > 2000 || text.startsWith('/')) return null;
-  const route = findRoute(text.replace(/#[\p{L}\p{N}_]+/gu, ' ')); // #yuk kabi belgilar shahar nomiga aralashmasin
-  if (!route) return null;
-
   const w = text.match(WEIGHT), kg = text.match(KG);
   let weight = w ? Number((w[1] || w[2]).replace(',', '.')) : kg ? Number(kg[1].replace(/[\s.,]/g, '')) / 1000 : null;
   if (weight == null) { // "Og'irlik: 20" (birliksiz): 100 gacha tonna, undan ko'p bo'lsa kilogramm
     const lw = text.match(/(?:og['’ʻ]?irlik|vazn|hajm|вес|weight)\s*[:\-]\s*(\d+(?:[.,]\d+)?)/iu);
     if (lw) { const n = Number(lw[1].replace(',', '.')); weight = n > 100 ? n / 1000 : n; }
   }
-  const truck = TRUCKS.find(([re]) => re.test(text))?.[1] || null;
   const phoneMatch = text.match(/(?:\+?998[\d\s\-()]{8,}\d|\+\d[\d\s\-()]{9,}\d|(?<!\d)\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d))/);
   const phone = phoneMatch ? normPhone(phoneMatch[0]) : null;
   const user = text.match(/@([A-Za-z0-9_]{5,32})/)?.[1];
-  // Suhbat bilan adashmaslik: yo'nalishdan tashqari kamida bitta yuk belgisi bo'lsin
-  if (!explicit && !(weight || truck || phone || user || CARGO_WORD.test(text))) return null; // #yuk belgisi bo'lsa tekshiruv shart emas
-
   const priceMatch = text.match(/(\d[\d\s.,]{2,12}\d)\s*(so['’ʻ]?m|сум|sum|uzs)(?![\p{L}])/iu)
     || text.match(/(?:narx|цена|price)\s*[:\-]\s*(\d[\d\s.,]{3,12}\d)(?![\d\s.,]*\s*(?:\$|usd|eur|€|rub|₽|руб|у\.е))/iu); // "Narx: 3 000 000"
   const price = priceMatch ? Number(priceMatch[1].replace(/[\s.,]/g, '')) : null;
+  return {
+    kind: TRANSPORT.test(text) ? 'transport' : 'cargo',
+    weight: weight && weight > 0 && weight < 1000 ? weight : null,
+    truck_type: TRUCKS.find(([re]) => re.test(text))?.[1] || null,
+    price: price && price > 0 ? price : null,
+    phone, user, contact: phone || (user ? `@${user}` : null),
+  };
+}
+
+// Qoida va sun'iy intellekt natijasini birlashtiradi: bo'sh maydonlarni to'ldiradi, yo'nalishda tanish shaharlarni afzal ko'radi
+export function mergeParsed(rule, ai) {
+  if (!rule) return ai || null;
+  if (!ai) return rule;
+  const known = (r) => !!(findCity(r.from_city) && findCity(r.to_city));
+  const route = known(rule) || !(ai.from_city && ai.to_city) ? rule : ai;
+  const pick = (k) => rule[k] ?? ai[k] ?? null;
+  const country = (src, side) => (src[`${side}_country`] !== '—' ? src[`${side}_country`] : (route === rule ? ai : rule)[`${side}_country`] || '—');
+  return {
+    kind: rule.kind === 'transport' || ai.kind === 'transport' ? 'transport' : 'cargo',
+    from_city: route.from_city, from_country: country(route, 'from'), to_city: route.to_city, to_country: country(route, 'to'),
+    weight: pick('weight'), truck_type: pick('truck_type'), price: pick('price'), contact: pick('contact'),
+  };
+}
+
+export function parseListing(raw, { explicit = false } = {}) {
+  const text = DIGITS(String(raw || '').trim());
+  if (text.length < 8 || text.length > 2000 || text.startsWith('/')) return null;
+  const route = findRoute(text.replace(/#[\p{L}\p{N}_]+/gu, ' ')); // #yuk kabi belgilar shahar nomiga aralashmasin
+  if (!route) return null;
+
+  const f = extractFields(text);
+  // Suhbat bilan adashmaslik: yo'nalishdan tashqari kamida bitta yuk belgisi bo'lsin (#yuk belgisi bo'lsa tekshiruv shart emas)
+  if (!explicit && !(f.weight || f.truck_type || f.phone || f.user || CARGO_WORD.test(text))) return null;
   const [a, b] = route.map(cityInfo);
   return {
     kind: TRANSPORT.test(text) ? 'transport' : 'cargo',
     from_city: a.city, from_country: a.country, to_city: b.city, to_country: b.country,
-    weight: weight && weight > 0 && weight < 1000 ? weight : null, truck_type: truck, price: price && price > 0 ? price : null,
-    contact: phone || (user ? `@${user}` : null),
+    weight: f.weight, truck_type: f.truck_type, price: f.price, contact: f.contact,
   };
 }
 
