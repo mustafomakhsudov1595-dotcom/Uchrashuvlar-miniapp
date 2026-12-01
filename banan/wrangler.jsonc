@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "bananchi-bola-mini-app",
+  "name": "bananchi-bola",
   "compatibility_date": "2026-11-29",
   "observability": {
     "enabled": true
