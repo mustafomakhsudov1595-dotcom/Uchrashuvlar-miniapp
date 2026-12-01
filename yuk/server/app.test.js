@@ -1052,7 +1052,9 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `ph:${gid}:1`);
     const phoneEdit = calls.find((c) => c.method === 'editMessageText');       // raqam alohida xabar emas: shu xabar tahrirlanadi
     assert.match(phoneEdit.text, /998935551122/); assert.equal(msgs().length, 0);
-    assert.deepEqual(phoneEdit.reply_markup.inline_keyboard.flat().map((b) => b.text), ['↗️ Xabarga o\'tish', '📍 Lokatsiya', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
+    assert.deepEqual(phoneEdit.reply_markup.inline_keyboard.flat().map((b) => b.text), ['⬅️ Orqaga']);   // raqam ko'rinishida faqat Orqaga
+    assert.equal(phoneEdit.reply_markup.inline_keyboard[0][0].callback_data, `d:${gid}:1`);              // Orqaga: yashirin batafsilga qaytadi
+    assert.doesNotMatch(phoneEdit.text, /\+•••/);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listing_events WHERE listing_id = ? AND kind = 'phone'").get(gid).n, 1);
 
     // 7) "E'lon eskirgan": ikki xil odam bildirsa yopiladi

@@ -632,13 +632,14 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   function detailView(l, idx, lang, phone) {
     const F = fl(lang);
     const card = formatCard(l, idx);
-    const original = l.description ? `\n\n${esc(maskContacts(l.description).slice(0, 700))}` : '';
-    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}${phone === undefined ? '' : `\n\n📞 <b>${phone ? esc(phone) : esc(F.noContact)}</b>`}`;
+    const original = l.description ? `\n\n${esc((phone === undefined ? maskContacts(l.description) : l.description).slice(0, 700))}` : ''; // raqam bosilgandagina asl matn ochiladi
+    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}${phone === undefined || (phone && String(l.description || '').replace(/\D/g, '').includes(String(phone).replace(/\D/g, '').slice(-9))) ? '' : `\n\n📞 <b>${phone ? esc(phone) : esc(F.noContact)}</b>`}`;
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
     const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}` }],
       [{ text: bx(lang).loc, callback_data: `loc:${l.id}` }, { text: F.stale, callback_data: `old:${l.id}` }],
       [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
+    if (phone !== undefined) return { text, rows: [[{ text: F.up, callback_data: `d:${l.id}:${idx}` }]] }; // raqam ko'rinishida faqat Orqaga: oldingi (yashirin) ko'rinishga qaytaradi
     return { text, rows };
   }
 
