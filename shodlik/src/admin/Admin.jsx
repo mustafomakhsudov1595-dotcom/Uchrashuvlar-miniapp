@@ -131,8 +131,8 @@ const lastCat = () => { try { return localStorage.getItem('adm-cat') || ''; } ca
 
 function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const isNew = !p; const builtin = p && !p.custom;
-  const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false });
-  const [f, setF] = useState(() => (isNew ? blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id) : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden }));
+  const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false, stock: '' });
+  const [f, setF] = useState(() => (isNew ? blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id) : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden, stock: p.stock ?? '' }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const [prog, setProg] = useState(''); const nameRef = useRef(null);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -153,7 +153,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   };
   const save = async (again, bot) => {
     setBusy(true); setErr('');
-    const body = { id: p?.id || 0, name: f.name.trim(), cat: f.cat, size: f.size, desc: f.desc, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden, images: imgs.map((i) => i.url) };
+    const body = { id: p?.id || 0, name: f.name.trim(), cat: f.cat, size: f.size, desc: f.desc, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden, stock: f.stock === '' ? null : Number(f.stock), images: imgs.map((i) => i.url) };
     if (isNew && !imgs.length) body.art = defArt(f.cat, f.name.trim(), f.size);
     const r = await api('product', body);
     if (r.ok) {
@@ -196,6 +196,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
         <label>Nomi<input ref={nameRef} value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Mahsulot nomi" /></label>
         <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} placeholder="0" onKeyDown={(e) => e.key === 'Enter' && ok && save(true)} /></label>
         <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="Ixtiyoriy: 1 litr, 500 g" /></label>
+        <label>Omborda soni<input type="number" inputMode="numeric" value={f.stock} onChange={(e) => set('stock', e.target.value)} placeholder="Bo'sh = cheksiz" /></label>
       </div>
       <h3 className="sub">Rasm <span className="cnt">ixtiyoriy · {imgs.length}/{MAXIMG}</span></h3>
       {Photos}
@@ -215,6 +216,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
         <label>Kategoriya<select value={f.cat} onChange={(e) => set('cat', e.target.value)}>{CATS.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
         <label>Hajmi<input value={f.size} onChange={(e) => set('size', e.target.value)} placeholder="1 litr, 500 g…" /></label>
         <label>Narx (so'm)<input type="number" inputMode="numeric" value={f.price} onChange={(e) => set('price', e.target.value)} /></label>
+        <label>Omborda soni<input type="number" inputMode="numeric" value={f.stock} onChange={(e) => set('stock', e.target.value)} placeholder="Bo'sh = cheksiz" /></label>
         <label>Eski narx (aksiya)<input type="number" inputMode="numeric" value={f.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="Bo'sh = aksiya yo'q" /></label>
         <label>Tavsif<input value={f.desc} onChange={(e) => set('desc', e.target.value)} placeholder="Qisqa ta'rif" /></label>
         <label>Ilovada ko'rinsin<Switch on={!f.hidden} onChange={(v) => set('hidden', !v)} /></label>
@@ -281,6 +283,7 @@ function Products() {
   useEffect(() => { load(); }, [load]);
   const toggle = async (p, show) => { setList((l) => l.map((x) => (x.id === p.id ? { ...x, hidden: !show } : x))); const r = await api('product', { id: p.id, hidden: !show }); if (!r.ok) load(); };
   if (!list) return <div className="page"><div className="large inpage"><h1>Mahsulotlar</h1></div>{[0, 1, 2].map((k) => <div key={k} className="panel order-card skel"><i /><i /></div>)}</div>;
+  const outN = list.filter((p) => p.stock === 0).length;
   const total = list.length, hidden = list.filter((p) => p.hidden).length, est = list.filter((p) => !p.custom && !p.confirmed).length;
   const ql = q.trim().toLowerCase();
   const shown = list.filter((p) => (ql ? p.name.toLowerCase().includes(ql) : p.cat === cat));
@@ -294,7 +297,7 @@ function Products() {
           : <span className="hbtns"><button className="gbtn small" onClick={() => setCatEdit(null)}>＋ Kategoriya</button></span>}</div>
       <div className="search"><span>🔍</span><input placeholder="Mahsulot qidirish…" value={q} onChange={(e) => setQ(e.target.value)} />{q && <button onClick={() => setQ('')}>✕</button>}</div>
       {!showList && <>
-        <div className="sumrow"><div><b>{total}</b><span>mahsulot</span></div><div><b>{CATS.length}</b><span>kategoriya</span></div><div className={est ? 'warn' : ''}><b>{est}</b><span>taxminiy narx</span></div></div>
+        <div className="sumrow"><div><b>{total}</b><span>mahsulot</span></div><div><b>{CATS.length}</b><span>kategoriya</span></div><div className={outN ? 'bad' : ''}><b>{outN}</b><span>tugagan</span></div><div className={est ? 'warn' : ''}><b>{est}</b><span>taxminiy narx</span></div></div>
         <div className="tiles">
           {CATS.map((c) => { const items = list.filter((p) => p.cat === c.id); const h = items.filter((p) => p.hidden).length; return (
             <div key={c.id} className="tile" role="button" tabIndex={0} onClick={() => { setCat(c.id); haptic(); }}>
@@ -310,7 +313,7 @@ function Products() {
           <div className={'arow' + (p.hidden ? ' off' : '')} key={p.id}>
             <button className="aleft" onClick={() => (sel ? toggleSel(p.id) : setEdit(p))}>
               {sel && <span className={'chk' + (sel.has(p.id) ? ' on' : '')}>{sel.has(p.id) ? '✓' : ''}</span>}<Thumb p={p} />
-              <div className="ameta"><div className="aname">{p.name}{p.custom && <em>yangi</em>}</div><div className="asub">{ql && catOf(p.cat) ? catOf(p.cat).icon + ' ' : ''}{p.size} · <b>{fmt(p.price)}</b>{p.oldPrice ? <s> {fmt(p.oldPrice)}</s> : null}{!p.custom && !p.confirmed ? ' ⚠️' : ''}</div></div></button>
+              <div className="ameta"><div className="aname">{p.name}{p.custom && <em>yangi</em>}</div><div className="asub">{ql && catOf(p.cat) ? catOf(p.cat).icon + ' ' : ''}{p.size} · <b>{fmt(p.price)}</b>{p.oldPrice ? <s> {fmt(p.oldPrice)}</s> : null}{!p.custom && !p.confirmed ? ' ⚠️' : ''}{p.stock === 0 ? <span className="stb out">Tugadi</span> : p.stock !== undefined ? <span className={'stb' + (p.stock <= 5 ? ' low' : '')}>📦 {p.stock} ta</span> : null}</div></div></button>
             {!sel && <Switch on={!p.hidden} onChange={(v) => toggle(p, v)} />}
           </div>))}</div>)}
       {sel && sel.size > 0 ? <button className="fab move" onClick={() => setMoving(true)}>↪<span>{sel.size} ta ko'chirish</span></button>
@@ -424,6 +427,30 @@ function Stats() {
 }
 
 /* ---------- Sozlamalar ---------- */
+function AutoDisc() {
+  const [cfg, setCfg] = useState(null); const [busy, setBusy] = useState(false); const [saved, setSaved] = useState(false);
+  useEffect(() => { api('autodisc').then((r) => r.ok && setCfg({ enabled: r.cfg.enabled, tiers: r.cfg.tiers.map((t) => ({ min: String(t.min || ''), pct: String(t.pct) })) })); }, []);
+  if (!cfg) return <div className="panel pad"><p className="muted small">Yuklanmoqda…</p></div>;
+  const setT = (i, k, v) => { setSaved(false); setCfg((c) => ({ ...c, tiers: c.tiers.map((t, j) => (j === i ? { ...t, [k]: v } : t)) })); };
+  const save = async () => { setBusy(true); const r = await api('autodisc', { enabled: cfg.enabled, tiers: cfg.tiers.map((t) => ({ min: Number(t.min) || 0, pct: Number(t.pct) })) }); if (r.ok) { notify(); setSaved(true); setCfg({ enabled: r.cfg.enabled, tiers: r.cfg.tiers.map((t) => ({ min: String(t.min || ''), pct: String(t.pct) })) }); } else notify('error'); setBusy(false); };
+  const ex = (() => { const t = cfg.tiers.filter((x) => x.pct && Number(x.pct) > 0).map((x) => ({ min: Number(x.min) || 0, pct: Number(x.pct) })).sort((x, y) => x.min - y.min); return t.length ? t.map((x) => `${x.min ? fmt(x.min) + ' dan' : 'Har bir buyurtma'} → −${x.pct}%`).join(' · ') : ''; })();
+  return (
+    <div className="panel pad">
+      <div className="adrow"><div><b>Avto-chegirma</b><small>Promokodsiz, xarid summasiga qarab o'zi qo'llanadi</small></div><Switch on={cfg.enabled} onChange={(v) => { setSaved(false); setCfg({ ...cfg, enabled: v }); }} /></div>
+      {cfg.enabled && <>
+        <div className="tiers">{cfg.tiers.map((t, i) => (
+          <div className="tier" key={i}><label>Xarid kamida<input type="number" inputMode="numeric" value={t.min} onChange={(e) => setT(i, 'min', e.target.value)} placeholder="0" /><em>so'm</em></label>
+            <label className="pc">Chegirma<input type="number" inputMode="numeric" value={t.pct} onChange={(e) => setT(i, 'pct', e.target.value)} placeholder="3" /><em>%</em></label>
+            <button className="tx" onClick={() => { setSaved(false); setCfg({ ...cfg, tiers: cfg.tiers.filter((_, j) => j !== i) }); }} aria-label="O'chirish">✕</button></div>))}</div>
+        {cfg.tiers.length < 6 && <button className="addtier" onClick={() => { setSaved(false); setCfg({ ...cfg, tiers: [...cfg.tiers, { min: '', pct: '' }] }); }}>＋ Bosqich qo'shish</button>}
+        {ex && <p className="muted small left">Mijozga ko'rinadi: {ex}</p>}
+        <p className="muted small left">«Xarid kamida» 0 bo'lsa — har bir buyurtmaga. Bir nechta bosqich bo'lsa, summaga mos eng kattasi qo'llanadi. Promokod bilan qo'shilmaydi — kattasi olinadi.</p>
+      </>}
+      <button className="cta" disabled={busy} onClick={save}>{busy ? 'Saqlanmoqda…' : saved ? '✓ Saqlandi' : 'Saqlash'}</button>
+    </div>
+  );
+}
+
 function Settings() {
   const [admins, setAdmins] = useState(null); const [meId, setMeId] = useState(0);
   const loadAdmins = useCallback(async () => { const r = await api('admins'); if (r.ok) { setAdmins(r.admins); setMeId(r.me); } }, []);
@@ -432,6 +459,8 @@ function Settings() {
   return (
     <div className="page">
       <div className="large inpage"><h1>Sozlamalar</h1></div>
+      <h3 className="sub">Chegirma</h3>
+      <AutoDisc />
       <h3 className="sub">Adminlar</h3>
       <div className="panel list">{admins === null ? <p className="muted small">Yuklanmoqda…</p> : admins.map((x) => (
         <div className="arow" key={x.id}><div className="ameta" style={{ flex: 1 }}><div className="aname">{x.name || 'Admin'}{x.id === meId && <em>siz</em>}</div><div className="asub">{x.username ? '@' + x.username + ' · ' : ''}ID {x.id}</div></div>

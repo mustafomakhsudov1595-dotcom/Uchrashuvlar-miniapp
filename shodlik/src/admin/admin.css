@@ -104,3 +104,12 @@
 /* ishonchli fayl tanlash: input to'g'ridan-to'g'ri bosiladi (Android WebView) */
 .iadd{position:relative;overflow:hidden;cursor:pointer;text-align:center;padding:4px}.iadd.dis{opacity:.6}.iadd small{line-height:1.2}
 .fileover{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:200px;cursor:pointer}
+/* ombor + avto-chegirma */
+.sumrow{grid-template-columns:repeat(4,1fr);gap:8px}.sumrow b{font-size:20px}.sumrow span{font-size:10.5px}.sumrow .bad b{color:#ff3b30}
+.stb{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--fill);color:var(--muted)}.stb.low{background:rgba(255,138,0,.18);color:#ff8a00}.stb.out{background:rgba(255,59,48,.16);color:#ff3b30}
+.adrow{display:flex;justify-content:space-between;align-items:center;gap:12px}.adrow div{display:flex;flex-direction:column}.adrow small{color:var(--muted);font-size:12.5px;margin-top:2px}
+.tiers{margin-top:14px;display:flex;flex-direction:column;gap:10px}
+.tier{display:flex;gap:8px;align-items:stretch}.tier label{flex:2;display:flex;flex-direction:column;gap:2px;margin:0;padding:8px 12px;border-radius:14px;background:var(--fill);font-size:11.5px;font-weight:600;color:var(--muted);position:relative}.tier label.pc{flex:1}
+.tier input{border:0;background:none;outline:none;font-size:18px;font-weight:700;color:var(--text);width:100%;padding:0}.tier em{position:absolute;right:12px;bottom:9px;font-style:normal;color:var(--muted);font-size:12px}
+.tier .tx{flex:none;width:36px;border-radius:12px;background:rgba(255,59,48,.12);color:#ff3b30}
+.addtier{margin-top:10px;width:100%;padding:12px;border-radius:14px;border:2px dashed var(--line);color:var(--tint);font-weight:700}
