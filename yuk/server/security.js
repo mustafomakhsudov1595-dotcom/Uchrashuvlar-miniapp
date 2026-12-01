@@ -1,13 +1,20 @@
 import crypto from 'node:crypto';
 
-export function hashPassword(pw) {
-  const salt = crypto.randomBytes(16);
-  return `${salt.toString('hex')}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`;
+const ITER = 100000; // Cloudflare Workers PBKDF2 uchun maksimum
+const hex = (b) => Buffer.from(b).toString('hex');
+async function pbkdf2(pw, salt, iter) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256));
 }
-export function verifyPassword(pw, stored) {
+export async function hashPassword(pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${ITER}$${hex(salt)}$${hex(await pbkdf2(pw, salt, ITER))}`;
+}
+export async function verifyPassword(pw, stored) {
   if (!stored) return false;
-  const [s, h] = stored.split(':');
-  const a = crypto.scryptSync(pw, Buffer.from(s, 'hex'), 64), b = Buffer.from(h, 'hex');
+  const [kind, iter, s, h] = stored.split('$');
+  if (kind !== 'pbkdf2') return false;
+  const a = Buffer.from(await pbkdf2(pw, Buffer.from(s, 'hex'), Number(iter))), b = Buffer.from(h, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 export const newToken = () => crypto.randomBytes(32).toString('hex');

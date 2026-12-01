@@ -21,6 +21,20 @@ npm start
 
 Telegram Mini App faqat **https** manzildan ochiladi: serverni hostingga qo'ying va manzilni `.env` dagi `WEBAPP_URL` ga yozing.
 
+## Cloudflare'ga joylash (hozirgi holat)
+Ilova Cloudflare Workers'da ishlaydi: sayt Workers Assets orqali, ma'lumotlar Durable Object ichidagi SQLite'da, bot esa webhook orqali.
+Manzil: https://yuk-logistika.uchrashuvlar-mini-app.workers.dev
+
+```bash
+npm run build
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... npx wrangler deploy
+# sirlar (bir marta, faylga yozilmaydi):
+printf %s "$BOT_TOKEN" | npx wrangler secret put BOT_TOKEN
+printf %s "$(openssl rand -hex 24)" | npx wrangler secret put WEBHOOK_SECRET   # shu qiymatni setWebhook'ga ham bering
+```
+Webhook: `setWebhook?url=<manzil>/telegram/webhook&secret_token=<WEBHOOK_SECRET>`. Admin ID'larni `wrangler.toml` dagi `ADMIN_TG_IDS` ga yozing.
+Node.js'da (VPS) ishga tushirish uchun pastdagi "Ishga tushirish" bo'limi ham ishlaydi (polling bilan).
+
 ## Obuna va to'lov
 Tariflar `server/plans.js` da (narxni shu yerda o'zgartirasiz). Telefon raqamlar faqat faol obunachiga ko'rinadi.
 **To'lov tizimi (Payme/Click) hali ulanmagan**: "Obuna bo'lish" buyurtmani "kutilmoqda" holatida yaratadi,

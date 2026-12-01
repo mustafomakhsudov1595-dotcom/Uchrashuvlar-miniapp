@@ -1,0 +1,26 @@
+name = "yuk-logistika"
+main = "worker/index.js"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Express o'rniga yengil router (faqat Workers build'ida)
+[alias]
+express = "./worker/mini-express.js"
+
+[assets]
+directory = "./web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/telegram/*"]
+
+[[durable_objects.bindings]]
+name = "CORE"
+class_name = "Core"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Core"]
+
+[vars]
+ADMIN_TG_IDS = ""
+WEBAPP_URL = "https://yuk-logistika.uchrashuvlar-mini-app.workers.dev"

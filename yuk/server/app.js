@@ -50,25 +50,25 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
     return { phone, email, bad: (b.phone && !phone) || (b.email && !email) || (!phone && !email) };
   };
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', async (req, res) => {
     const b = req.body || {};
     const { phone, email, bad } = contactOf(b);
     if (bad) return res.status(400).json({ error: "Telefon yoki email noto'g'ri" });
     if (String(b.password || '').length < 6) return res.status(400).json({ error: "Parol kamida 6 belgi bo'lsin" });
     if (get('SELECT 1 FROM users WHERE (phone IS NOT NULL AND phone = ?) OR (email IS NOT NULL AND email = ?)', phone, email))
       return res.status(409).json({ error: "Bu raqam yoki email ro'yxatdan o'tgan" });
-    const r = run('INSERT INTO users (phone, email, password_hash) VALUES (?,?,?)', phone, email, hashPassword(String(b.password)));
+    const r = run('INSERT INTO users (phone, email, password_hash) VALUES (?,?,?)', phone, email, await hashPassword(String(b.password)));
     res.status(201).json({ token: startSession(r.lastInsertRowid) });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const b = req.body || {};
     const { phone, email, bad } = contactOf(b);
     const key = `${req.ip}|${phone || email}`;
     if (bad) return res.status(400).json({ error: "Telefon yoki email noto'g'ri" });
     if (limiter.blocked(key)) return res.status(429).json({ error: "Juda ko'p urinish. Keyinroq qayta urinib ko'ring" });
     const u = phone ? get('SELECT * FROM users WHERE phone = ?', phone) : get('SELECT * FROM users WHERE email = ?', email);
-    if (!u || !verifyPassword(String(b.password || ''), u.password_hash)) {
+    if (!u || !(await verifyPassword(String(b.password || ''), u.password_hash))) {
       limiter.fail(key);
       return res.status(401).json({ error: "Login yoki parol noto'g'ri" });
     }
@@ -107,13 +107,13 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
     res.json({ ok: true });
   });
 
-  app.post('/api/me/password', (req, res) => {
+  app.post('/api/me/password', async (req, res) => {
     const pw = String(req.body?.password || '');
     if (pw.length < 6) return res.status(400).json({ error: "Parol kamida 6 belgi bo'lsin" });
     if (pw !== String(req.body?.confirm ?? pw)) return res.status(400).json({ error: 'Parollar mos kelmadi' });
-    if (req.user.password_hash && !verifyPassword(String(req.body?.current || ''), req.user.password_hash))
+    if (req.user.password_hash && !(await verifyPassword(String(req.body?.current || ''), req.user.password_hash)))
       return res.status(403).json({ error: "Joriy parol noto'g'ri" });
-    run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(pw), req.user.id);
+    run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(pw), req.user.id);
     res.json({ ok: true });
   });
 
@@ -321,7 +321,8 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
   });
 
   // ---- tayyor sayt ----
-  const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
+  const here = (() => { try { return path.dirname(fileURLToPath(import.meta.url)); } catch { return '.'; } })();
+  const dist = path.join(here, '../web/dist');
   app.use(express.static(dist));
   app.get(/^(?!\/api).*/, (req, res, next) => res.sendFile(path.join(dist, 'index.html'), (e) => e && next()));
   return app;

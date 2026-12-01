@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { openDb } from './db.js';
+import { openDb } from './db-node.js';
 import { createApp } from './app.js';
 import { validateInitData } from './telegram.js';
 

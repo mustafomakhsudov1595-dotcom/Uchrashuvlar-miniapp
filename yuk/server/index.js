@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { openDb } from './db.js';
+import { openDb } from './db-node.js';
 import { createApp } from './app.js';
 import { createBot } from './telegram.js';
 

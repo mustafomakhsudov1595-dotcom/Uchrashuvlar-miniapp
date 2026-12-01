@@ -71,15 +71,21 @@ export function createBot(token, webAppUrl, db) {
       : { remove_keyboard: true },
   });
 
-  async function start() {
+  async function setup() {
     const me = await api('getMe', {});
-    if (!me.ok) { console.error('Bot token noto‘g‘ri yoki Telegramga ulanib bo‘lmadi:', me.description); return; }
-    console.log(`Bot ishga tushdi: @${me.result.username}`);
-    await api('deleteWebhook', {});
+    if (!me.ok) { console.error('Bot token noto‘g‘ri yoki Telegramga ulanib bo‘lmadi:', me.description); return null; }
     await api('setMyCommands', { commands: [{ command: 'start', description: 'Botni qayta ishga tushirish' }, { command: 'settings', description: 'Sozlamalar' }] });
     if (webAppUrl) {
       await api('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Ochish', web_app: { url: webAppUrl } } });
     }
+    return me.result;
+  }
+
+  async function start() {
+    const me = await setup();
+    if (!me) return;
+    console.log(`Bot ishga tushdi: @${me.username}`);
+    await api('deleteWebhook', {});
     let offset = 0;
     for (;;) {
       const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] });
@@ -87,5 +93,5 @@ export function createBot(token, webAppUrl, db) {
       for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }
   }
-  return { start, notify };
+  return { start, setup, notify, api, handleUpdate: handle };
 }

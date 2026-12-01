@@ -1,10 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
-
-export function openDb(file = process.env.DB_FILE || 'yuk.db') {
-  const db = new DatabaseSync(file);
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+export const SCHEMA = `
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       tg_id INTEGER UNIQUE,
@@ -66,6 +60,4 @@ export function openDb(file = process.env.DB_FILE || 'yuk.db') {
       starts_at TEXT, ends_at TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
-  `);
-  return db;
-}
+`;
