@@ -1224,3 +1224,24 @@ test("bepul rejim (FREE_ACCESS): obunasiz ham telefon raqam ochiladi", async () 
     }
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("qidiruv: davlat/viloyat/tuman aniq — boshqa davlat yuklari aralashmaydi (har tilda, imlo xatosi bilan)", async () => {
+  const { searchListings, parseQuery } = await import('./search.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (tg_id, name) VALUES (1, 'E')").run();
+  const add = (from, fc, to, tc) => db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country) VALUES ('cargo', 1, ?, ?, ?, ?)").run(from, fc, to, tc);
+  add('Buxoro', "O'zbekiston", 'Mashhad', 'Eron');
+  add('Toshkent', "O'zbekiston", 'Moskva', 'Rossiya');
+  add('Samarqand', "O'zbekiston", 'Madrid', 'Ispaniya');
+  add('Urganch', "O'zbekiston", 'Toshkent', "O'zbekiston");
+  add('Kogon', "O'zbekiston", 'Toshkent', "O'zbekiston");
+  const to = (q) => searchListings(db, parseQuery(q)).items.map((x) => `${x.from_city}>${x.to_city}`);
+  for (const q of ['Rossiya', 'rasiya', 'Россия', 'Russia']) assert.deepEqual(to(q), ['Toshkent>Moskva'], q);
+  for (const q of ['Ispaniya', 'Ispanya', 'Spain', 'Испания']) assert.deepEqual(to(q), ['Samarqand>Madrid'], q);
+  assert.deepEqual(to('Xorazm'), ['Urganch>Toshkent']);                          // viloyat: ichidagi shaharlar
+  assert.deepEqual(to('Xorazm viloyati'), ['Urganch>Toshkent']);
+  assert.deepEqual(to('Buxoro viloyati').sort(), ['Buxoro>Mashhad', 'Kogon>Toshkent']);   // tumanlar ham
+  assert.deepEqual(to('Kogon tumani'), ['Kogon>Toshkent']);
+  assert.deepEqual(to('uzb ispaniya'), ['Samarqand>Madrid']);
+  assert.deepEqual(to('Angliya'), []);                                               // bu davlatga yuk yo'q: boshqasi chiqmaydi
+});

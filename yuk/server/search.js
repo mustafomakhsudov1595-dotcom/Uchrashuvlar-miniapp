@@ -1,6 +1,6 @@
 // Botga erkin matn bilan qidiruv: "Buxoro eron", "Toshkent - Moskva tent", "из Ташкента в Москву", "Tehran Bukhara truck" ...
 // Yo'nalish qoida bo'yicha ajratiladi; topilmasa (yoki boshqa til bo'lsa) sun'iy intellekt (aiQuery) yordam beradi.
-import { findCity, findCountry, key, countryFlag } from './geo.js';
+import { findCity, findCountry, findRegion, key, countryFlag } from './geo.js';
 import { truckOf } from './parser.js';
 import { kindSql } from './kinds.js';
 
@@ -9,7 +9,7 @@ const AFTER_FROM = new Set(['dan', 'den', 'дан', 'tan', 'ten']);          // 
 const AFTER_TO = new Set(['ga', 'ka', 'qa', 'gacha', 'га', 'ка', 'қа', 'гача']); // "Eron ga"
 const BEFORE_FROM = new Set(['из', 'от', 'from', 'iz', 'ot']);
 const BEFORE_TO = new Set(['в', 'на', 'до', 'to', 'v', 'do']);
-const NOISE = new Set(['prisep', 'prisepi', 'pritsep', 'pricep', 'прицеп', 'полуприцеп', 'trailer', 'treyler', 'tirkama', 'yuk', 'yuklar', 'transport', 'mashina', 'mashinalar', 'bor', 'kerak', 'topib', 'ber', 'bering', 'qidir', 'izla', 'izlash', 'elon', 'e\'lon', 'va', 'груз', 'грузы', 'машина', 'нужен', 'найти', 'найди', 'cargo', 'load', 'truck', 'find', 'search', 'need', 'the', 'a', 'tent', 'ref', 'fura', 'tonna', 'tonn', 'ton', 'tons', 'тонна', 'тонн', 'bu', 'ni', 'da', 'ham', 'bir', 'men', 'iltimos']);
+const NOISE = new Set(['tumani', 'tuman', 'rayon', 'район', 'viloyati', 'viloyat', 'область', 'oblast', 'region', 'district', 'prisep', 'prisepi', 'pritsep', 'pricep', 'прицеп', 'полуприцеп', 'trailer', 'treyler', 'tirkama', 'yuk', 'yuklar', 'transport', 'mashina', 'mashinalar', 'bor', 'kerak', 'topib', 'ber', 'bering', 'qidir', 'izla', 'izlash', 'elon', 'e\'lon', 'va', 'груз', 'грузы', 'машина', 'нужен', 'найти', 'найди', 'cargo', 'load', 'truck', 'find', 'search', 'need', 'the', 'a', 'tent', 'ref', 'fura', 'tonna', 'tonn', 'ton', 'tons', 'тонна', 'тонн', 'bu', 'ni', 'da', 'ham', 'bir', 'men', 'iltimos']);
 const KIND_TRANSPORT = /^(transport|mashina|mashinalar|машина|truck|fura|фура)$/iu;
 const KIND_TRAILER = /^(prisep|prisepi|pritsep|pricep|прицеп|полуприцеп|trailer|treyler|tirkama)$/iu;
 const KIND_CARGO = /^(yuk|yuklar|груз|грузы|cargo|load)$/iu;
@@ -18,6 +18,8 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[ʻʼ’`´‘]/g, "'
 
 // Bitta so'zni (yoki ikki so'zni) joyga aylantiradi: shahar, davlat yoki erkin matn
 export function resolvePlace(word, opts) {
+  const region = findRegion(word);
+  if (region) return { type: 'region', name: region.name, cities: region.cities };
   const city = findCity(word, opts);
   if (city) return { type: 'city', name: city.name, country: city.country };
   const country = findCountry(word, opts);
@@ -64,6 +66,10 @@ export function placeFromText(s) {
 const variants = (s) => [...new Set([s, s.replace(/'/g, 'ʻ'), s.replace(/'/g, '’')])];
 function cond(place, side, args) {
   if (place.type === 'city') { args.push(place.name); return `(l.${side}_city = ? COLLATE NOCASE)`; }
+  if (place.type === 'region') { // viloyat: ichidagi shahar/tumanlar yoki viloyat nomi yozilgan e'lonlar
+    args.push(...place.cities, `%${place.name.replace(/ viloyati$/, '')}%`);
+    return `(l.${side}_city COLLATE NOCASE IN (${place.cities.map(() => '?').join(',')}) OR l.${side}_city LIKE ?)`;
+  }
   if (place.type === 'country') {
     const v = variants(place.name); args.push(...v);
     return `(${v.map(() => `l.${side}_country LIKE ?`).join(' OR ')})`;

@@ -96,6 +96,7 @@ export const COUNTRY_ISO = {
   armaniston: 'AM', fransiya: 'FR', italiya: 'IT', ispaniya: 'ES', niderlandiya: 'NL', belgiya: 'BE', chexiya: 'CZ', slovakiya: 'SK', vengriya: 'HU', ruminiya: 'RO',
   bolgariya: 'BG', serbiya: 'RS', gretsiya: 'GR', avstriya: 'AT', litva: 'LT', latviya: 'LV', estoniya: 'EE', moldova: 'MD', iroq: 'IQ', misr: 'EG', koreya: 'KR',
   yaponiya: 'JP', vetnam: 'VN', tailand: 'TH', 'buyuk britaniya': 'GB', aqsh: 'US', kanada: 'CA',
+  "shvetsiya": 'SE', "norvegiya": 'NO', "finlyandiya": 'FI', "daniya": 'DK', "shveytsariya": 'CH', "portugaliya": 'PT', "irlandiya": 'IE', "xorvatiya": 'HR', "sloveniya": 'SI', "bosniya": 'BA', "albaniya": 'AL', "shimoliy makedoniya": 'MK', "livan": 'LB', "suriya": 'SY', "isroil": 'IL', "saudiya arabistoni": 'SA', "quvayt": 'KW', "qatar": 'QA', "ummon": 'OM', "yaman": 'YE', "jordaniya": 'JO', "mo'g'uliston": 'MN', "indoneziya": 'ID', "malayziya": 'MY', "singapur": 'SG', "filippin": 'PH', "bangladesh": 'BD', "nepal": 'NP', "marokash": 'MA', "jazoir": 'DZ', "tunis": 'TN', "liviya": 'LY', "efiopiya": 'ET', "nigeriya": 'NG', "braziliya": 'BR', "argentina": 'AR', "meksika": 'MX', "avstraliya": 'AU', "kipr": 'CY', "janubiy afrika": 'ZA', "kuba": 'CU', "chernogoriya": 'ME', "islandiya": 'IS', "lyuksemburg": 'LU', "malta": 'MT',
 };
 
 // Qidiruv kaliti: kichik harf, apostroflarsiz, faqat harf/raqam
@@ -144,6 +145,79 @@ const COUNTRY_ALIASES = {
   Ukraina: ['ukraine', 'украина'], Belarus: ['belarus', 'беларусь', 'белоруссия', 'belorussiya'],
   Ozarbayjon: ['azerbaijan', 'азербайджан', 'azerbaycan'], Gruziya: ['georgia', 'грузия', 'gürcistan'],
   Hindiston: ['india', 'индия'], Pokiston: ['pakistan', 'пакистан'],
+  Rossiya: ['rasiya', 'rosiya', 'rassiya', 'rusia', 'rasia', 'росия'],
+  Armaniston: ['armenia', 'армения', 'ermenistan'],
+  Fransiya: ['france', 'франция', 'fransa'],
+  Italiya: ['italy', 'италия', 'italya'],
+  Ispaniya: ['spain', 'испания', 'ispanya', 'ispaniya', 'espana'],
+  Niderlandiya: ['netherlands', 'holland', 'gollandiya', 'нидерланды', 'голландия', 'hollanda'],
+  Belgiya: ['belgium', 'бельгия', 'belçika', 'belcika'],
+  Chexiya: ['czechia', 'czech', 'чехия', 'çekya', 'chehiya'],
+  Slovakiya: ['slovakia', 'словакия'],
+  Vengriya: ['hungary', 'венгрия', 'macaristan'],
+  Ruminiya: ['romania', 'румыния', 'romanya'],
+  Bolgariya: ['bulgaria', 'болгария', 'bulgaristan'],
+  Serbiya: ['serbia', 'сербия', 'sırbistan'],
+  Gretsiya: ['greece', 'греция', 'yunanistan', 'gresiya'],
+  Avstriya: ['austria', 'австрия', 'avusturya'],
+  Litva: ['lithuania', 'литва', 'litvaniya'],
+  Latviya: ['latvia', 'латвия'],
+  Estoniya: ['estonia', 'эстония'],
+  Moldova: ['moldova', 'молдова', 'moldaviya', 'молдавия'],
+  Iroq: ['iraq', 'ирак', 'irak'],
+  Misr: ['egypt', 'египет', 'mısır', 'misir', 'egipet'],
+  Koreya: ['korea', 'корея', 'janubiy koreya', 'southkorea'],
+  Yaponiya: ['japan', 'япония', 'japonya'],
+  Vetnam: ['vietnam', 'вьетнам'],
+  Tailand: ['thailand', 'таиланд', 'tayland'],
+  "Buyuk Britaniya": ['britain', 'england', 'великобритания', 'англия', 'angliya', 'britaniya', 'ingiltere', 'ingliz yurti'],
+  Aqsh: ['usa', 'america', 'сша', 'америка', 'amerika', 'ssha'],
+  Kanada: ['canada', 'канада'],
+  Shvetsiya: ['sweden', 'швеция', 'isveç', 'shvesiya'],
+  Norvegiya: ['norway', 'норвегия', 'norveç'],
+  Finlyandiya: ['finland', 'финляндия', 'finlandiya'],
+  Daniya: ['denmark', 'дания', 'danimarka'],
+  Shveytsariya: ['switzerland', 'швейцария', 'isviçre', 'shveysariya'],
+  Portugaliya: ['portugal', 'португалия', 'portekiz'],
+  Irlandiya: ['ireland', 'ирландия', 'irlanda'],
+  Xorvatiya: ['croatia', 'хорватия', 'hırvatistan'],
+  Sloveniya: ['slovenia', 'словения'],
+  Bosniya: ['bosnia', 'босния'],
+  Albaniya: ['albania', 'албания', 'arnavutluk'],
+  "Shimoliy Makedoniya": ['macedonia', 'македония', 'makedoniya'],
+  Livan: ['lebanon', 'ливан', 'lübnan'],
+  Suriya: ['syria', 'сирия'],
+  Isroil: ['israel', 'израиль'],
+  "Saudiya Arabistoni": ['saudi arabia', 'саудовская аравия', 'saudiya', 'suudi arabistan', 'saudiya arabiston'],
+  Quvayt: ['kuwait', 'кувейт'],
+  Qatar: ['катар'],
+  Ummon: ['oman', 'оман'],
+  Yaman: ['yemen', 'йемен'],
+  Jordaniya: ['jordan', 'иордания', 'ürdün'],
+  "Mo'g'uliston": ['mongolia', 'монголия', 'mogoliston'],
+  Indoneziya: ['indonesia', 'индонезия'],
+  Malayziya: ['malaysia', 'малайзия'],
+  Singapur: ['singapore', 'сингапур'],
+  Filippin: ['philippines', 'филиппины'],
+  Bangladesh: ['бангладеш'],
+  Nepal: ['непал'],
+  Marokash: ['morocco', 'марокко', 'marokko'],
+  Jazoir: ['algeria', 'алжир', 'cezayir'],
+  Tunis: ['tunisia', 'тунис'],
+  Liviya: ['libya', 'ливия'],
+  Efiopiya: ['ethiopia', 'эфиопия'],
+  Nigeriya: ['nigeria', 'нигерия'],
+  Braziliya: ['brazil', 'бразилия', 'brezilya'],
+  Argentina: ['аргентина', 'arjantin'],
+  Meksika: ['mexico', 'мексика'],
+  Avstraliya: ['australia', 'австралия', 'avustralya'],
+  Kipr: ['cyprus', 'кипр', 'kıbrıs'],
+  "Janubiy Afrika": ['south africa', 'юар'],
+  Kuba: ['cuba', 'куба'],
+  Chernogoriya: ['montenegro', 'черногория'],
+  Islandiya: ['iceland', 'исландия'],
+  Lyuksemburg: ['luxembourg', 'люксембург'],
+  Malta: ['мальта'],
 };
 const COUNTRY_INDEX = new Map();
 const titleCountry = (k) => (k.length <= 3 ? k.toUpperCase() : k.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()));
@@ -163,8 +237,34 @@ export function findCountry(word, { exact = false } = {}) {
     if (COUNTRY_INDEX.has(`${stem}а`)) return COUNTRY_INDEX.get(`${stem}а`);
     if (COUNTRY_INDEX.has(`${stem}я`)) return COUNTRY_INDEX.get(`${stem}я`);
   }
+  if (k.length >= 6) { // imlo xatosi: faqat bir ma'noli eng yaqin davlat
+    const hits = new Set();
+    for (const [ck, name] of COUNTRY_INDEX) if (Math.abs(ck.length - k.length) <= 1 && lev(ck, k, 1) <= 1) hits.add(name);
+    if (hits.size === 1) return [...hits][0];
+  }
   return null;
 }
+
+
+// Viloyatlar: "Xorazm", "Buxoro viloyati" — shu hududdagi barcha shahar/tumanlar bo'yicha qidiriladi
+const REGION_ROWS = [
+  ['Buxoro viloyati', ['buxoro viloyati', 'buxoro viloyat', 'бухарская область', 'бухарская обл', 'bukhara region', 'buxoro obl'], ['Buxoro', "G'ijduvon", 'Kogon', 'Olot', 'Vobkent', 'Romitan', 'Shofirkon', "Qorako'l", 'Jondor', 'Peshku', 'Qorovulbozor']],
+  ['Samarqand viloyati', ['samarqand viloyati', 'samarqand viloyat', 'самаркандская область', 'samarkand region'], ['Samarqand', "Kattaqo'rg'on", 'Urgut', 'Jomboy', 'Ishtixon', "Pastdarg'om", "Bulung'ur", 'Nurobod', 'Oqdaryo', 'Payariq']],
+  ["Farg'ona viloyati", ["farg'ona viloyati", 'fargona viloyati', 'ферганская область', 'fergana region'], ["Farg'ona", "Marg'ilon", "Qo'qon", 'Quvasoy', 'Rishton', 'Oltiariq', 'Beshariq', 'Quva', "Uchko'prik", 'Buvayda', "Dang'ara", "Bag'dod", 'Toshloq', 'Furqat', "So'x"]],
+  ['Andijon viloyati', ['andijon viloyati', 'андижанская область', 'andijan region'], ['Andijon', 'Asaka', 'Xonobod', 'Shahrixon', 'Marhamat', 'Paxtaobod', 'Jalaquduq', "Qo'rg'ontepa", "Bo'z", "Ulug'nor", "Oltinko'l"]],
+  ['Namangan viloyati', ['namangan viloyati', 'наманганская область', 'namangan region'], ['Namangan', 'Chust', 'Pop', 'Kosonsoy', "Uchqo'rg'on", 'Chortoq', "To'raqo'rg'on", 'Mingbuloq', 'Uychi']],
+  ['Jizzax viloyati', ['jizzax viloyati', 'джизакская область', 'jizzakh region'], ['Jizzax', 'Zomin', "G'allaorol", "Do'stlik", 'Paxtakor', 'Forish', 'Zarbdor']],
+  ['Navoiy viloyati', ['navoiy viloyati', 'навоийская область', 'navoi region'], ['Navoiy', 'Zarafshon', 'Uchquduq', 'Nurota', 'Konimex', 'Qiziltepa', 'Xatirchi', 'Tomdi']],
+  ['Toshkent viloyati', ['toshkent viloyati', 'ташкентская область', 'tashkent region', 'toshkent obl'], ['Chirchiq', 'Angren', 'Olmaliq', 'Bekobod', 'Nurafshon', "Yangiyo'l", 'Ohangaron', 'Gazalkent', "Zangiota", 'Chinoz', 'Piskent', "Bo'ka", 'Parkent', 'Qibray', 'Keles', "Do'stobod", 'Toshkent']],
+  ['Xorazm viloyati', ['xorazm', 'xorazm viloyati', 'хорезм', 'хорезмская область', 'khorezm', 'xorezm'], ['Urganch', 'Xiva', 'Xonqa', 'Shovot', "Bog'ot", 'Yangiariq', 'Hazorasp', "Qo'shko'pir", 'Gurlan', 'Pitnak', 'Yangibozor', 'Xorazm']],
+  ['Qashqadaryo viloyati', ['qashqadaryo', 'qashqadaryo viloyati', 'кашкадарья', 'кашкадарьинская область', 'kashkadarya'], ['Qarshi', 'Shahrisabz', 'Kitob', 'Koson', 'Muborak', "G'uzor", 'Dehqonobod', 'Chiroqchi', "Yakkabog'", 'Nishon', 'Qamashi', 'Kasbi', 'Mirishkor']],
+  ['Surxondaryo viloyati', ['surxondaryo', 'surxondaryo viloyati', 'сурхандарья', 'сурхандарьинская область', 'surkhandarya'], ['Termiz', 'Denov', 'Sherobod', "Sho'rchi", "Jarqo'rg'on", 'Boysun', 'Angor', "Qumqo'rg'on", 'Uzun', 'Oltinsoy']],
+  ['Sirdaryo viloyati', ['sirdaryo', 'sirdaryo viloyati', 'сырдарья', 'сырдарьинская область', 'syrdarya'], ['Guliston', 'Sirdaryo', 'Yangiyer', 'Shirin', 'Boyovut', 'Xovos', 'Sardoba']],
+  ["Qoraqalpog'iston", ["qoraqalpog'iston", 'qoraqalpogiston', 'каракалпакстан', 'karakalpakstan', "qoraqalpog'iston respublikasi"], ['Nukus', "Qo'ng'irot", "Xo'jayli", "Mo'ynoq", 'Beruniy', "To'rtko'l", 'Chimboy', 'Taxiatosh', "Qorao'zak"]],
+];
+const REGION_INDEX = new Map();
+export const REGIONS = REGION_ROWS.map(([name, aliases, cities]) => { const r = { name, cities }; for (const a of [name, ...aliases]) REGION_INDEX.set(key(a), r); return r; });
+export const findRegion = (word) => REGION_INDEX.get(key(word)) || null;
 
 // Imlo xatosini tuzatish: "Tehrbon" -> Tehron. Faqat bir ma'noli eng yaqin nom (1 harf xato, uzun nomlarda 2) olinadi.
 function lev(a, b, max) {
