@@ -234,3 +234,22 @@ label input:focus{border-color:#ffd60a88}
 .optrow{display:flex;gap:8px;margin-bottom:8px}.optrow input:first-child{flex:1.4}.optrow input:nth-child(2){flex:1}.optrow button{width:40px;border-radius:12px;background:var(--card2);color:var(--red)}
 .chk{display:flex!important;align-items:center;gap:10px;color:#ddd!important;font-size:14px!important}.chk input{width:20px;height:20px;margin:0;accent-color:#ffd60a}
 .sheet h2{margin-right:44px}
+
+.gallery{position:relative;border-radius:20px;overflow:hidden;margin-bottom:14px;background:#000}
+.gscroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.gscroll::-webkit-scrollbar{display:none}
+.gscroll img{flex:none;width:100%;max-height:46vh;aspect-ratio:1/1;object-fit:cover;scroll-snap-align:center}
+.gallery .badge{top:12px;left:12px}
+.gcount{position:absolute;top:12px;right:12px;background:#000a;backdrop-filter:blur(6px);border-radius:12px;padding:4px 10px;font-size:12px;font-weight:700}
+.gdots{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:center;gap:5px}
+.gdots i{width:6px;height:6px;border-radius:3px;background:#fff6;transition:.2s}.gdots i.on{width:18px;background:var(--g1)}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;border-radius:18px;border:2px dashed #ffd60a44}
+.gal.drag{border-color:var(--g1);background:#ffd60a14}
+.gt{position:relative;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:var(--bg)}
+.gt img{width:100%;height:100%;object-fit:cover}
+.gt em{position:absolute;left:4px;bottom:4px;font-style:normal;font-size:10px;font-weight:800;background:var(--gold);color:var(--ink);border-radius:8px;padding:2px 6px}
+.gt em.mk{background:#000a;color:#fff;font-weight:600}
+.gt button{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#000b;color:#fff;font-size:12px}
+.gt.addimg{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px dashed #ffd60a77;color:var(--g1);cursor:pointer;margin:0}
+.gt.addimg span{font-size:26px}.gt.addimg small{font-size:10.5px;color:var(--muted)}
+input[hidden]{display:none!important}

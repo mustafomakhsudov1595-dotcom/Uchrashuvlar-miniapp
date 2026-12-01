@@ -9,19 +9,29 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const dayKey = (ts) => new Date(ts).toLocaleDateString('en-CA');
 const dstr = (ts) => new Date(ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-function resizeImage(file, max = 900) {
-  return new Promise((res, rej) => {
-    const im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, max / Math.max(im.width, im.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      c.toBlob((b) => (b ? res(b) : rej(new Error('rasm'))), 'image/jpeg', 0.82);
-    };
-    im.onerror = () => rej(new Error('rasm ochilmadi'));
-    im.src = URL.createObjectURL(file);
-  });
+const MAX_IMGS = 10;
+// Har qanday rasmni qabul qiladi: JPG, PNG, WEBP, HEIC... Katta rasmlar kichraytiriladi (JPEG).
+async function prepareImage(file, max = 1000) {
+  let src, w, h;
+  try {
+    src = await createImageBitmap(file); w = src.width; h = src.height;
+  } catch {
+    try {
+      src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+      w = src.naturalWidth; h = src.naturalHeight;
+    } catch {
+      // brauzer ocholmadi (masalan HEIC) — fayl o'zini yuboramiz, agar format mos bo'lsa
+      if (/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/.test(file.type) && file.size < 7_000_000) return file;
+      throw new Error(`«${file.name}» rasmini o'qib bo'lmadi`);
+    }
+  }
+  const k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Rasmni qayta ishlab bo\'lmadi'))), 'image/jpeg', 0.84));
 }
 
 export default function Admin({ defaults }) {
@@ -211,6 +221,8 @@ function Products({ catalog, save, call, flash }) {
 
   const submit = async (p) => {
     const { _new, ...clean } = p;
+    clean.img = clean.imgs[0] || '';
+    if (clean.imgs.length < 2) delete clean.imgs;
     clean.opts = clean.opts.map((o) => ({ label: o.label.trim(), price: Math.round(Number(o.price)) }));
     if (!clean.badge) delete clean.badge;
     if (!clean.note) delete clean.note;
@@ -233,7 +245,7 @@ function Products({ catalog, save, call, flash }) {
           <img src={img(p.img)} alt="" onError={(e) => { e.target.style.visibility = 'hidden'; }} />
           <div className="ainfo">
             <b>{p.name}</b>
-            <small>{catOf(p.cat) ? `${catOf(p.cat).icon} ${catOf(p.cat).name}` : '—'}{p.hidden ? ' · yashirin' : ''}</small>
+            <small>{catOf(p.cat) ? `${catOf(p.cat).icon} ${catOf(p.cat).name}` : '—'}{p.imgs?.length > 1 ? ` · 🖼 ${p.imgs.length}` : ''}{p.hidden ? ' · yashirin' : ''}</small>
             <small className="pr">{p.opts.map((o) => `${o.label}: ${fmt(o.price)}`).join(' | ')}</small>
           </div>
           <div className="acts">
@@ -251,32 +263,54 @@ function Products({ catalog, save, call, flash }) {
 }
 
 function ProductForm({ p: init, cats, call, flash, onClose, onSave }) {
-  const [p, setP] = useState(init);
-  const [up, setUp] = useState(false);
+  const [p, setP] = useState(() => ({ ...init, imgs: init.imgs?.length ? init.imgs : init.img ? [init.img] : [] }));
+  const [up, setUp] = useState('');
+  const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
   const setOpt = (i, k, v) => setP((x) => ({ ...x, opts: x.opts.map((o, n) => (n === i ? { ...o, [k]: v } : o)) }));
   const ok = p.name.trim() && p.cat && p.opts.length && p.opts.every((o) => o.label.trim() && Number(o.price) > 0);
-  const upload = async (file) => {
-    if (!file) return;
-    setUp(true);
-    try {
-      const blob = await resizeImage(file);
-      const d = await call('/admin/img', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
-      set('img', 'u:' + d.id);
-    } catch (e) { flash('❌ ' + e.message); }
-    setUp(false);
+  const upload = async (fileList) => {
+    const files = [...fileList].filter((f) => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp|gif|avif)$/i.test(f.name));
+    if (!files.length) return flash('❌ Rasm tanlanmadi');
+    const room = MAX_IMGS - p.imgs.length;
+    if (room <= 0) return flash(`Ko'pi bilan ${MAX_IMGS} ta rasm`);
+    if (files.length > room) flash(`Faqat ${room} tasi qo'shiladi (maks. ${MAX_IMGS})`);
+    const added = [];
+    for (let i = 0; i < Math.min(files.length, room); i++) {
+      setUp(`${i + 1}/${Math.min(files.length, room)}`);
+      try {
+        const blob = await prepareImage(files[i]);
+        const d = await call('/admin/img', { method: 'POST', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob });
+        added.push('u:' + d.id);
+        setP((x) => ({ ...x, imgs: [...x.imgs, 'u:' + d.id] }));
+      } catch (e) { flash('❌ ' + e.message); }
+    }
+    setUp('');
   };
+  const rmImg = (i) => set('imgs', p.imgs.filter((_, n) => n !== i));
+  const mkCover = (i) => set('imgs', [p.imgs[i], ...p.imgs.filter((_, n) => n !== i)]);
   return (
     <div className="overlay" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="grab" /><button className="close" onClick={onClose}>✕</button>
         <h2>{p._new ? 'Yangi mahsulot' : 'Mahsulotni tahrirlash'}</h2>
-        <label className="upl">
-          {p.img ? <img src={img(p.img)} alt="" /> : <span>📷<br />Rasm tanlang</span>}
-          <input type="file" accept="image/*" onChange={(e) => upload(e.target.files[0])} hidden />
-          {up && <div className="uping">Yuklanmoqda…</div>}
-        </label>
+        <div className="lbl">Rasmlar ({p.imgs.length}/{MAX_IMGS}) · birinchisi asosiy</div>
+        <div className={'gal' + (drag ? ' drag' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files); }}>
+          {p.imgs.map((f, i) => (
+            <div className="gt" key={f + i}>
+              <img src={img(f)} alt="" onClick={() => i && mkCover(i)} />
+              {i === 0 ? <em>★ Asosiy</em> : <em className="mk" onClick={() => mkCover(i)}>Asosiy qil</em>}
+              <button onClick={() => rmImg(i)} aria-label="O'chirish">✕</button>
+            </div>
+          ))}
+          {p.imgs.length < MAX_IMGS && (
+            <label className="gt addimg">
+              <span>{up ? `⏳ ${up}` : '＋'}</span><small>{up ? 'yuklanmoqda' : 'Rasm qo\'shish'}</small>
+              <input type="file" accept="image/*" multiple hidden disabled={!!up} onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+            </label>
+          )}
+        </div>
         <label>Nomi<input value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Olma AAA" /></label>
         <label>Kategoriya<select value={p.cat} onChange={(e) => set('cat', e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
         <label>Belgi<select value={p.badge || ''} onChange={(e) => set('badge', e.target.value)}>{BADGES.map((b) => <option key={b} value={b}>{b || "Yo'q"}</option>)}</select></label>
@@ -292,7 +326,7 @@ function ProductForm({ p: init, cats, call, flash, onClose, onSave }) {
         ))}
         <button className="ghost sm" onClick={() => set('opts', [...p.opts, { label: '', price: '' }])}>＋ Variant qo'shish</button>
         <label className="chk"><input type="checkbox" checked={!!p.hidden} onChange={(e) => set('hidden', e.target.checked)} /> Sotuvdan yashirish (tugagan)</label>
-        <button className="add big wide" disabled={!ok || up || busy} onClick={async () => { setBusy(true); await onSave(p); setBusy(false); }}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+        <button className="add big wide" disabled={!ok || !!up || busy} onClick={async () => { setBusy(true); await onSave(p); setBusy(false); }}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
       </div>
     </div>
   );

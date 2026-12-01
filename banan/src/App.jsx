@@ -101,6 +101,23 @@ function Sheet({ onClose, children }) {
   );
 }
 
+function Gallery({ p }) {
+  const list = p.imgs?.length ? p.imgs : [p.img];
+  const [i, setI] = useState(0);
+  return (
+    <div className="gallery">
+      <div className="gscroll" onScroll={(e) => setI(Math.round(e.target.scrollLeft / e.target.clientWidth))}>
+        {list.map((f, n) => <img key={n} src={img(f)} alt={p.name} loading={n ? 'lazy' : 'eager'} />)}
+      </div>
+      {p.badge && <span className="badge hit">{p.badge}</span>}
+      {list.length > 1 && <>
+        <span className="gcount">{i + 1}/{list.length}</span>
+        <div className="gdots">{list.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</div>
+      </>}
+    </div>
+  );
+}
+
 function Detail({ p, cart, onChange, onClose }) {
   const [o, setO] = useState(0);
   const opt = p.opts[o];
@@ -109,7 +126,7 @@ function Detail({ p, cart, onChange, onClose }) {
   const cat = cats.find((c) => c.id === p.cat);
   return (
     <Sheet onClose={onClose}>
-      <div className="dimg"><img src={img(p.img)} alt={p.name} />{p.badge && <span className="badge hit">{p.badge}</span>}</div>
+      <Gallery p={p} />
       <div className="dcat">{cat?.icon} {cat?.name}</div>
       <h2>{p.name}</h2>
       <p className="desc">{p.desc}</p>

@@ -57,6 +57,7 @@ async function tgUser(env, initData) {
   } catch { return null; }
 }
 
+const adminChat = async (env) => env.ADMIN_CHAT_ID || (await env.BANAN.get('admin_chat'));
 const getCatalog = async (env) => (await env.BANAN.get('catalog', 'json')) || { categories: [], products: [] };
 const getOrders = async (env) => (await env.BANAN.get('orders', 'json')) || [];
 
@@ -83,10 +84,11 @@ async function createOrder(req, env) {
   orders.unshift(order);
   await env.BANAN.put('orders', JSON.stringify(orders.slice(0, 2000)));
 
-  if (env.ADMIN_CHAT_ID) {
+  const adminId = await adminChat(env);
+  if (adminId) {
     const lines = items.map((i, n) => `${n + 1}. ${i.name} (${i.label}) × ${i.q} = ${money(i.price * i.q)}`).join('\n');
     await tgApi(env, 'sendMessage', {
-      chat_id: env.ADMIN_CHAT_ID,
+      chat_id: adminId,
       text: `🍌 Yangi buyurtma #${seq}\n\n${lines}\n\n💰 Jami: ${money(total)}\n\n👤 ${name}\n📞 ${phone}\n📍 ${address}` +
         (order.note ? `\n💬 ${order.note}` : '') + (user ? `\n✈️ ${user.username ? '@' + user.username : user.id}` : ''),
       reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: env.WEBAPP_URL + '/#admin' } }]] },
@@ -102,7 +104,7 @@ async function api(req, env, path) {
   if (path.startsWith('/img/') && m === 'GET') {
     const o = await env.BANAN.getWithMetadata(`img:${path.slice(5)}`, 'arrayBuffer');
     if (!o.value) return new Response('not found', { status: 404, headers: CORS });
-    return new Response(o.value, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', ...CORS } });
+    return new Response(o.value, { headers: { 'content-type': o.metadata?.type || 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', ...CORS } });
   }
   if (path === '/order' && m === 'POST') return createOrder(req, env);
   if (path === '/order-status' && m === 'POST') {
@@ -146,9 +148,11 @@ async function api(req, env, path) {
     }
     if (path === '/admin/img' && m === 'POST') {
       const buf = await req.arrayBuffer();
-      if (buf.byteLength > 2_000_000 || buf.byteLength < 100) return json({ error: 'size' }, 400);
+      if (buf.byteLength > 8_000_000 || buf.byteLength < 100) return json({ error: 'Rasm hajmi juda katta' }, 400);
+      const type = (req.headers.get('content-type') || '').toLowerCase();
+      if (!/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/.test(type)) return json({ error: 'Rasm formati qo‘llanmaydi' }, 400);
       const id = crypto.randomUUID().replace(/-/g, '').slice(0, 14);
-      await env.BANAN.put(`img:${id}`, buf);
+      await env.BANAN.put(`img:${id}`, buf, { metadata: { type } });
       return json({ ok: true, id });
     }
   }
@@ -175,15 +179,26 @@ export default {
       const lines = (d.items || []).map((i, n) => `${n + 1}. ${i.name} (${i.opt}) × ${i.q} = ${money(i.price * i.q)}`).join('\n');
       const text = `🍌 Yangi buyurtma\n\n${lines}\n\n💰 Jami: ${money(d.total)}\n\n👤 ${d.name}\n📞 ${d.phone}\n📍 ${d.address}` +
         (d.note ? `\n💬 ${d.note}` : '') + `\n\nTelegram: ${m.from.username ? '@' + m.from.username : m.from.id}`;
-      if (env.ADMIN_CHAT_ID) await tgApi(env, 'sendMessage', { chat_id: env.ADMIN_CHAT_ID, text });
+      const aid = await adminChat(env);
+      if (aid) await tgApi(env, 'sendMessage', { chat_id: aid, text });
       await tgApi(env, 'sendMessage', { chat_id: chat, text: "✅ Buyurtmangiz qabul qilindi! Qo'qon bo'ylab 1 soat ichida yetkazib beramiz.\n📞 94 858 07 77" });
     } else if (m.text === '/id') {
       await tgApi(env, 'sendMessage', { chat_id: chat, text: `Chat ID: ${chat}` });
-    } else if (m.text === '/admin') {
-      await tgApi(env, 'sendMessage', {
-        chat_id: chat, text: '🛠 Admin panel (parol kerak bo‘ladi):',
-        reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: env.WEBAPP_URL + '/#admin' } }]] },
-      });
+    } else if (/^\/admin(\s|$)/.test(m.text || '')) {
+      const arg = m.text.replace(/^\/admin\s*/, '').trim();
+      const btn = { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: env.WEBAPP_URL + '/#admin' } }]] };
+      if (arg) {
+        // parol chatda qolmasligi uchun xabarni o'chiramiz
+        await tgApi(env, 'deleteMessage', { chat_id: chat, message_id: m.message_id }).catch(() => {});
+        if (env.ADMIN_PASSWORD && safeEq(arg, env.ADMIN_PASSWORD)) {
+          await env.BANAN.put('admin_chat', String(chat));
+          await tgApi(env, 'sendMessage', { chat_id: chat, text: '✅ Siz admin sifatida ulandingiz. Yangi buyurtmalar shu chatga keladi.\n\n(Parol xavfsizlik uchun xabardan o‘chirildi.)', reply_markup: btn });
+        } else {
+          await tgApi(env, 'sendMessage', { chat_id: chat, text: "❌ Parol noto'g'ri." });
+        }
+      } else {
+        await tgApi(env, 'sendMessage', { chat_id: chat, text: '🛠 Admin panel (kirishda parol so‘raladi).\nBuyurtmalar xabarini olish uchun: /admin PAROL', reply_markup: btn });
+      }
     } else {
       const name = m.from?.first_name ? `, ${m.from.first_name}` : '';
       await tgApi(env, 'sendMessage', {
