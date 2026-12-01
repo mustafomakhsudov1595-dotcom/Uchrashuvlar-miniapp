@@ -182,6 +182,7 @@ const fl = (lang) => FLOW[lang] || FLOW.uz;
 // Menyudagi "Mening e'lonlarim / E'lon qo'shish / Sozlamalar" — mini ilovasiz, bot ichida
 const BX = {
   uz: {
+    gotoAsk: "↗️ Qayerga o'tamiz?", toGroup: '💬 Guruhdagi xabar',
     adminAsk: '🔐 Admin parolini yozing:', supportTitle: "🆘 Savol yoki muammo bo'lsa bog'laning", supportBtn: '✈️ Adminga yozish',
     mineTitle: (n) => `📢 <b>Mening e'lonlarim</b> — faol: ${n}`, mineEmpty: "Sizda hali faol e'lon yo'q. <b>➕ E'lon qo'shish</b> tugmasini bosing.",
     close: '🔒 Yopish', del: "🗑 O'chirish", closedOk: "🔒 E'lon yopildi.", deleted: "🗑 E'lon o'chirildi.",
@@ -202,6 +203,7 @@ const BX = {
     loc: '📍 Lokatsiya', locFrom: '📍 Yuklash joyi', locTo: '🏁 Tushirish joyi', noLoc: 'Lokatsiyani aniqlab bo‘lmadi.',
   },
   ru: {
+    gotoAsk: "↗️ Куда перейти?", toGroup: '💬 Сообщение в группе',
     adminAsk: '🔐 Введите пароль администратора:', supportTitle: '🆘 Есть вопрос или проблема — свяжитесь', supportBtn: '✈️ Написать админу',
     mineTitle: (n) => `📢 <b>Мои объявления</b> — активных: ${n}`, mineEmpty: 'У вас пока нет активных объявлений. Нажмите <b>➕ Добавить объявление</b>.',
     close: '🔒 Закрыть', del: '🗑 Удалить', closedOk: '🔒 Объявление закрыто.', deleted: '🗑 Объявление удалено.',
@@ -222,6 +224,7 @@ const BX = {
     loc: '📍 Локация', locFrom: '📍 Место погрузки', locTo: '🏁 Место выгрузки', noLoc: 'Не удалось определить локацию.',
   },
   en: {
+    gotoAsk: "↗️ Where to go?", toGroup: '💬 Group message',
     adminAsk: '🔐 Enter the admin password:', supportTitle: '🆘 Questions or problems? Contact us', supportBtn: '✈️ Message admin',
     mineTitle: (n) => `📢 <b>My listings</b> — active: ${n}`, mineEmpty: 'You have no active listings yet. Tap <b>➕ Add listing</b>.',
     close: '🔒 Close', del: '🗑 Delete', closedOk: '🔒 Listing closed.', deleted: '🗑 Listing deleted.',
@@ -616,8 +619,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       }
     }
     for (const [i, l] of res.items.entries()) {
-      const link = msgLink(l);
-      const rows = [[{ text: F.detail, callback_data: `d:${l.id}:${offset + i + 1}` }, ...(link ? [{ text: F.goto, url: link }] : [])]];
+      const rows = [[{ text: F.detail, callback_data: `d:${l.id}:${offset + i + 1}` }]];
       const last = i === res.items.length - 1;
       if (last && offset + res.items.length < res.total) rows.push([{ text: F.more(offset + res.items.length + 1, res.total), callback_data: `more:${offset + PAGE}` }]);
       await say(chatId, formatCard(l, offset + i + 1), { inline_keyboard: rows });
@@ -631,11 +633,12 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const F = fl(lang);
     const card = formatCard(l, idx);
     const original = l.source === 'group' ? `\n\n${esc((l.description || '').slice(0, 700))}` : l.description ? `\n\n${esc(l.description.slice(0, 700))}` : '';
-    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}`;
+    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}`;
     const msgUrl = msgLink(l);
-    // Batafsil: faqat ikki yo'l — mini ilovada ochish va guruhdagi asl xabarga o'tish (+ Orqaga)
-    const rows = [[...(origin ? [{ text: F.app, web_app: { url: `${origin}/?go=listing&id=${l.id}` } }] : []), ...(msgUrl ? [{ text: F.goto, url: msgUrl }] : [])].filter(Boolean),
-      [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]].filter((r) => r.length);
+    // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
+    const rows = [[{ text: F.phone, callback_data: `ph:${l.id}` }, { text: F.goto, callback_data: `gt:${l.id}` }],
+      [{ text: bx(lang).loc, callback_data: `loc:${l.id}` }, { text: F.stale, callback_data: `old:${l.id}` }],
+      [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
     return { text, rows };
   }
 
@@ -643,7 +646,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   const lastPress = new Map();
   async function flowCallback(cb) {
     const [action, a1, a2] = String(cb.data || '').split(':');
-    if (!['more', 'd', 'bk', 'ph', 'old', 't', 'loc', 'cl', 'rm', 'set'].includes(action) || !cb.message) return false;
+    if (!['more', 'd', 'bk', 'ph', 'old', 't', 'loc', 'cl', 'rm', 'set', 'gt'].includes(action) || !cb.message) return false;
     const now = Date.now();
     if (now - (lastPress.get(cb.from.id) || 0) < 600) { await api('answerCallbackQuery', { callback_query_id: cb.id }); return true; } // tez-tez bosishdan himoya
     lastPress.set(cb.from.id, now);
@@ -676,6 +679,13 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       if (!user || user.id !== l.owner_id) { await ack(); return true; }
       if (action === 'cl') db.prepare("UPDATE listings SET status = 'closed' WHERE id = ?").run(l.id); else db.prepare('DELETE FROM listings WHERE id = ?').run(l.id);
       await ack(); await edit(`${formatCard(l, 1)}\n\n<i>${action === 'cl' ? bx(lang).closedOk : bx(lang).deleted}</i>`);
+      return true;
+    }
+    if (action === 'gt') { // xabarga o'tish: ikkita tugma — mini ilova va guruhdagi xabar
+      await ack();
+      const link = msgLink(l);
+      const rows = [...(origin ? [[{ text: F.app, web_app: { url: `${origin}/?go=listing&id=${l.id}` } }]] : []), ...(link ? [[{ text: bx(lang).toGroup, url: link }]] : [])];
+      await say(chatId, rows.length ? bx(lang).gotoAsk : F.noContact, rows.length ? { inline_keyboard: rows } : undefined);
       return true;
     }
     if (action === 'loc') { // yuklash (va tushirish) joyi lokatsiyasi

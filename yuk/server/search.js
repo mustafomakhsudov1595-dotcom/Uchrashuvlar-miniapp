@@ -95,15 +95,12 @@ export function searchListings(db, q, limit = 6, offset = 0) {
   const none = { items: [], mode: 'none', total: 0, today: 0 };
   const one = (place, side) => { const a = []; return [cond(place, side, a), a]; };
 
-  if (q.from && q.to) {
-    for (const [mode, f, t] of [['exact', q.from, q.to], ['reverse', q.to, q.from]]) {
-      const a = []; const c = [cond(f, 'from', a), cond(t, 'to', a)];
-      const r = result(build(c, a), mode); if (r) return r;
-    }
-    for (const [mode, place, side] of [['from', q.from, 'from'], ['to', q.to, 'to']]) {
-      const [c, a] = one(place, side); const r = result(build([c], a), mode); if (r) return r;
-    }
-    return none;
+  if (q.from && q.to) { // faqat so'ralgan yo'nalish (teskari yoki faqat bir uchi bo'yicha begona e'lonlar aralashmaydi)
+    const a = []; const c = [cond(q.from, 'from', a), cond(q.to, 'to', a)];
+    // "uzb buxoro": davlatdan shaharga — shaharning o'zidan o'zigacha bo'lganlar chiqmaydi
+    if (q.from.type === 'country' && q.to.type === 'city') { c.push('l.from_city != ? COLLATE NOCASE'); a.push(q.to.name); }
+    if (q.from.type === 'city' && q.to.type === 'country') { c.push('l.to_city != ? COLLATE NOCASE'); a.push(q.from.name); }
+    return result(build(c, a), 'exact') || none;
   }
   const single = q.from ? [q.from, 'from', 'from'] : q.to ? [q.to, 'to', 'to'] : q.any ? [q.any, 'any', 'any'] : null;
   if (single) {

@@ -657,16 +657,19 @@ test("botga yo'nalish yozilsa e'lon topib beradi (har qanday tilda), aloqa obuna
     add('transport', 'Moskva', 'Rossiya', 'Toshkent', "O'zbekiston", { truck: 'Tent' });
     add('cargo', 'Toshkent', "O'zbekiston", 'Samarqand', "O'zbekiston", { desc: 'un 30 qop' });
 
+    add('cargo', 'Samarqand', "O'zbekiston", 'Buxoro', "O'zbekiston", { w: 5 });
+    add('cargo', 'Buxoro', "O'zbekiston", 'Buxoro', "O'zbekiston", { w: 6 });
     // qidiruv mantig'i
     const find = (text) => searchListings(db, parseQuery(text));
     assert.equal(find('Buxoro eron').items.length, 1);                      // shahar -> davlat
     assert.equal(find('Buxorodan Eronga').mode, 'exact');                    // qo'shimchalar bilan
-    assert.equal(find('Eron Buxoro').mode, 'reverse');                       // teskari yo'nalish
+    assert.equal(find('Eron Buxoro').mode, 'none');                          // teskari yo'nalish aralashmaydi
+    assert.deepEqual(find('uzb Buxoro').items.map((x) => x.from_city), ['Samarqand']);   // O'zbekistondagi har qanday joydan Buxoroga (Buxoro→Buxoro chiqmaydi)
     assert.equal(find('Toshkent Moskva tent').items[0].to_city, 'Moskva');
     assert.equal(find('из Ташкента в Москву').items.length, 1);              // ruscha
     assert.equal(find('Moskva').items.length, 2);                            // bitta joy: chiqish yoki borish
     assert.equal(find('transport Moskva').items.every((x) => x.kind === 'transport'), true);
-    assert.equal(find('Toshkent Dubay').mode, 'from');                       // aniq yo'nalish yo'q: shu joydan chiqadigan
+    assert.equal(find('Toshkent Dubay').mode, 'none');                       // aniq yo'nalish yo'q: begona e'lon chiqmaydi
     assert.equal(find('un').items[0].to_city, 'Samarqand');                  // matn bo'yicha
     assert.equal(find('salom').items.length, 0);
 
@@ -1031,11 +1034,13 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     const gid = db.prepare("SELECT id FROM listings WHERE source = 'group' ORDER BY id LIMIT 1").get().id;
     await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `d:${gid}:1`);
     const det = calls.find((c) => c.method === 'editMessageText');
-    assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1/);
+    assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1\s+📞 0/);
     const btns = det.reply_markup.inline_keyboard.flat();
-    assert.deepEqual(btns.map((b) => b.text), ['📱 Ilovada ochish', '↗️ Xabarga o\'tish', '⬅️ Orqaga']);   // faqat ikki yo'l: mini ilova va guruh xabari
-    assert.match(btns[0].web_app.url, new RegExp(`go=listing&id=${gid}`));
-    assert.equal(btns[1].url, 'https://t.me/c/1234567890/100');                          // asl Telegram xabariga havola
+    assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '📍 Lokatsiya', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
+    await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `gt:${gid}`);   // xabarga o'tish: ikki tugma (mini ilova + guruh)
+    const two = msgs().at(-1).reply_markup.inline_keyboard.flat();
+    assert.match(two[0].web_app.url, new RegExp(`go=listing&id=${gid}`));
+    assert.equal(two[1].url, 'https://t.me/c/1234567890/100');                          // asl Telegram xabariga havola                          // asl Telegram xabariga havola
     calls.length = 0; await new Promise((r) => setTimeout(r, 650)); await press(2, `bk:${gid}:1`);
     assert.match(calls.find((c) => c.method === 'editMessageText').text, /^<b>1\. /);
 
