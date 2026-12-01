@@ -35,6 +35,19 @@ printf %s "$(openssl rand -hex 24)" | npx wrangler secret put WEBHOOK_SECRET   #
 Webhook: `setWebhook?url=<manzil>/telegram/webhook&secret_token=<WEBHOOK_SECRET>`. Admin ID'larni `wrangler.toml` dagi `ADMIN_TG_IDS` ga yozing.
 Node.js'da (VPS) ishga tushirish uchun pastdagi "Ishga tushirish" bo'limi ham ishlaydi (polling bilan).
 
+
+## Guruhdan e'lonlarni avtomatik saqlash
+Botni Telegram guruhiga qo'shib **administrator** qiling: bot guruhni o'zi sizning akkauntingizga ulaydi (yoki ilovadagi Menyu → Guruhlar dan kod olib `/connect KOD`).
+Guruhga tashlangan xabarlar tahlil qilinadi (`server/parser.js`) va e'lon bo'lib saqlanadi. Til muhim emas:
+lotin/kirill o'zbekcha, ruscha, inglizcha, turkcha, forscha, arabcha, xitoycha yozuvlar qoidalar bilan, qolganlari Cloudflare Workers AI (`server/ai.js`) zaxirasi bilan o'qiladi.
+Telefon/@username e'londa saqlanadi, lekin faqat faol obunachiga ko'rsatiladi.
+
+Masofa (km): shaharlar lug'atdan yoki Open-Meteo orqali topiladi (bazada keshlanadi), yo'l masofasi OSRM'dan olinadi; ishlamasa to'g'ri chiziq x 1.3 taxmini (`≈` belgisi bilan).
+Izlash sahifasida **O'zbekiston** (ichki) va **Xalqaro** bo'limlari, xalqaro bo'limda davlat bo'yicha filtr bor.
+
+Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) guruhlar holati va so'nggi xabarlar qarorini ko'rsatadi.
+**Ish tugagach sirrni o'chiring:** `npx wrangler secret delete DIAG_KEY`.
+
 ## Obuna va to'lov
 Tariflar `server/plans.js` da (narxni shu yerda o'zgartirasiz). Telefon raqamlar faqat faol obunachiga ko'rinadi.
 **To'lov tizimi (Payme/Click) hali ulanmagan**: "Obuna bo'lish" buyurtmani "kutilmoqda" holatida yaratadi,
