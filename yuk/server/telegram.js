@@ -18,7 +18,8 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
   try { return JSON.parse(params.get('user')); } catch { return null; }
 }
 
-import { parseListing } from './parser.js';
+import { parseListing, looksLikeListing } from './parser.js';
+import { computeDistance } from './geo.js';
 
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
@@ -80,7 +81,8 @@ const normPhone = (v) => {
   return d.length >= 11 && d.length <= 15 ? '+' + d : null;
 };
 
-export function createBot(token, webAppUrl, db) {
+// opts: { ai(text) -> e'lon|null (qoida tushunmagan xabarlar uchun), defer(promise), distance }
+export function createBot(token, webAppUrl, db, opts = {}) {
   const api = (method, body) =>
     fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -209,9 +211,11 @@ export function createBot(token, webAppUrl, db) {
     const isAnon = m.from?.username === 'GroupAnonymousBot';
     if (!m.from || (m.from.is_bot && !isAnon)) return; // botlarning (shu jumladan o'z) xabarlari e'lon emas
     const g = db.prepare('SELECT * FROM groups WHERE chat_id = ? AND ingest = 1').get(m.chat.id);
-    if (!g) return;
-    const parsed = parseListing(body);
-    if (!parsed) return;
+    if (!g) { opts.onSkip?.(m.chat.id, body, 'group-not-connected'); return; }
+    let parsed = parseListing(body), how = 'rule';
+    if (!parsed && opts.ai && looksLikeListing(body) && aiAllowed(m.chat.id)) { parsed = await opts.ai(body); how = 'ai'; } // boshqa tillar va g'alati yozuvlar
+    if (!parsed) { opts.onSkip?.(m.chat.id, body, how === 'ai' ? 'ai-rejected' : looksLikeListing(body) ? 'ai-limit' : 'not-listing'); return; }
+    opts.onSkip?.(m.chat.id, body, `saved-${how}`);
     const poster = isAnon ? null : db.prepare('SELECT id FROM users WHERE tg_id = ?').get(m.from.id);
     const author = isAnon ? (m.sender_chat?.title || m.chat.title) : fullName(m.from);
     const contact = parsed.contact || (m.from.username && !isAnon ? `@${m.from.username}` : null);
@@ -219,7 +223,24 @@ export function createBot(token, webAppUrl, db) {
         source, source_chat, source_msg, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?)`)
       .run(parsed.kind, poster?.id || g.owner_id, parsed.from_city, parsed.from_country, parsed.to_city, parsed.to_country, parsed.weight, parsed.truck_type,
         parsed.price, body.slice(0, 1000), m.chat.id, m.message_id, m.chat.title || null, author || null, contact);
-    if (r.changes) await api('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
+    if (!r.changes) return;
+    await api('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
+    if (opts.distance !== false) {
+      const job = computeDistance(db, r.lastInsertRowid).catch(() => {});
+      if (opts.defer) opts.defer(job); else await job;
+    }
+  }
+
+  // Sun'iy intellektdan ortiqcha foydalanmaslik: har guruhga daqiqada 15 ta, jami soatiga 200 ta
+  const aiLog = new Map();
+  let aiHour = [];
+  function aiAllowed(chatId) {
+    const now = Date.now();
+    const mine = (aiLog.get(chatId) || []).filter((x) => now - x < 60000);
+    aiHour = aiHour.filter((x) => now - x < 3600000);
+    if (mine.length >= 15 || aiHour.length >= 200) return false;
+    mine.push(now); aiHour.push(now); aiLog.set(chatId, mine);
+    return true;
   }
 
   // Bot guruhga qo'shilsa (yoki admin qilinsa) guruh qo'shgan foydalanuvchi akkauntiga o'zi ulanadi

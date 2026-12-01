@@ -1,0 +1,195 @@
+// Shaharlar lug'ati, masofa (km) hisoblash va kirill -> lotin o'giruvchi.
+// Lug'atdagi shaharlar tarmoqsiz ham aniqlanadi; qolganlari Open-Meteo orqali topilib bazada saqlanadi.
+
+// [ko'rsatiladigan nom, davlat, ISO, lat, lon, [boshqa yozilishlar: lotin/kirill/ingliz/turk...]]
+const CITY_ROWS = [
+  ['Toshkent', "O'zbekiston", 'UZ', 41.3111, 69.2797, ['tashkent', 'ташкент', 'тошкент', 'taşkent', 'تاشکند', '塔什干']],
+  ['Samarqand', "O'zbekiston", 'UZ', 39.6542, 66.9597, ['samarkand', 'самарканд', 'самарқанд', 'سمرقند', '撒马尔罕']],
+  ["Farg'ona", "O'zbekiston", 'UZ', 40.3864, 71.7864, ['fergana', 'fargona', 'фергана', 'фарғона']],
+  ['Andijon', "O'zbekiston", 'UZ', 40.7821, 72.3442, ['andijan', 'андижан', 'андижон']],
+  ['Namangan', "O'zbekiston", 'UZ', 41.0011, 71.6726, ['наманган']],
+  ['Buxoro', "O'zbekiston", 'UZ', 39.7747, 64.4286, ['bukhara', 'бухара', 'бухоро']],
+  ['Nukus', "O'zbekiston", 'UZ', 42.4531, 59.6103, ['нукус']],
+  ['Qarshi', "O'zbekiston", 'UZ', 38.8606, 65.7891, ['karshi', 'карши', 'қарши']],
+  ['Termiz', "O'zbekiston", 'UZ', 37.2242, 67.2783, ['termez', 'термез', 'термиз']],
+  ['Urganch', "O'zbekiston", 'UZ', 41.55, 60.6333, ['urgench', 'ургенч', 'урганч']],
+  ['Navoiy', "O'zbekiston", 'UZ', 40.0844, 65.3792, ['navoi', 'навои', 'навоий']],
+  ['Jizzax', "O'zbekiston", 'UZ', 40.1158, 67.8422, ['jizzakh', 'джизак', 'жиззах']],
+  ['Guliston', "O'zbekiston", 'UZ', 40.4897, 68.7842, ['gulistan', 'гулистан']],
+  ["Qo'qon", "O'zbekiston", 'UZ', 40.5286, 70.9425, ['kokand', 'qoqon', 'коканд', 'қўқон']],
+  ['Angren', "O'zbekiston", 'UZ', 41.0167, 70.1436, ['ангрен']],
+  ['Olmaliq', "O'zbekiston", 'UZ', 40.85, 69.6, ['almalyk', 'алмалык', 'олмалиқ']],
+  ['Moskva', 'Rossiya', 'RU', 55.7558, 37.6173, ['moscow', 'москва', 'moskov', 'moskova', 'مسکو', '莫斯科']],
+  ['Sankt-Peterburg', 'Rossiya', 'RU', 59.9343, 30.3351, ['peterburg', 'petersburg', 'saint petersburg', 'санкт-петербург', 'петербург', 'питер', 'spb']],
+  ['Novosibirsk', 'Rossiya', 'RU', 55.0084, 82.9357, ['новосибирск']],
+  ['Yekaterinburg', 'Rossiya', 'RU', 56.8389, 60.6057, ['ekaterinburg', 'екатеринбург']],
+  ['Kazan', 'Rossiya', 'RU', 55.7961, 49.1064, ['казань']],
+  ['Engels', 'Rossiya', 'RU', 51.4854, 46.1267, ['энгельс']],
+  ['Ivanovo', 'Rossiya', 'RU', 57.0004, 40.9739, ['иваново']],
+  ['Krasnodar', 'Rossiya', 'RU', 45.0355, 38.9753, ['краснодар']],
+  ['Chelyabinsk', 'Rossiya', 'RU', 55.1644, 61.4368, ['челябинск']],
+  ['Samara', 'Rossiya', 'RU', 53.1959, 50.1002, ['самара']],
+  ['Nijniy Novgorod', 'Rossiya', 'RU', 56.2965, 43.9361, ['nizhny novgorod', 'нижний новгород']],
+  ['Almati', "Qozog'iston", 'KZ', 43.2389, 76.8897, ['almaty', 'алматы', 'алма-ата']],
+  ['Shimkent', "Qozog'iston", 'KZ', 42.3417, 69.5901, ['shymkent', 'шымкент', 'чимкент']],
+  ['Astana', "Qozog'iston", 'KZ', 51.1694, 71.4491, ['астана', 'nur-sultan']],
+  ['Bishkek', "Qirg'iziston", 'KG', 42.8746, 74.5698, ['бишкек']],
+  ["O'sh", "Qirg'iziston", 'KG', 40.5283, 72.7985, ['osh', 'ош']],
+  ['Dushanbe', 'Tojikiston', 'TJ', 38.5598, 68.787, ['душанбе']],
+  ['Ashxobod', 'Turkmaniston', 'TM', 37.9601, 58.3261, ['ashgabat', 'ашхабад']],
+  ['Istanbul', 'Turkiya', 'TR', 41.0082, 28.9784, ['стамбул', 'istanbul']],
+  ['Ankara', 'Turkiya', 'TR', 39.9334, 32.8597, ['анкара']],
+  ['Urumchi', 'Xitoy', 'CN', 43.8256, 87.6168, ['urumqi', 'урумчи']],
+  ['Guanchjou', 'Xitoy', 'CN', 23.1291, 113.2644, ['guangzhou', 'гуанчжоу', '广州']],
+  ['Pekin', 'Xitoy', 'CN', 39.9042, 116.4074, ['beijing', 'пекин', '北京']],
+  ['Shanxay', 'Xitoy', 'CN', 31.2304, 121.4737, ['shanghai', 'шанхай', '上海']],
+  ['Tehron', 'Eron', 'IR', 35.6892, 51.389, ['tehran', 'тегеран', 'تهران']],
+  ['Dubay', 'BAA', 'AE', 25.2048, 55.2708, ['dubai', 'дубай', 'دبي']],
+  ['Hamburg', 'Germaniya', 'DE', 53.5511, 9.9937, ['гамбург']],
+  ['Berlin', 'Germaniya', 'DE', 52.52, 13.405, ['берлин']],
+  ['Varshava', 'Polsha', 'PL', 52.2297, 21.0122, ['warsaw', 'варшава', 'warszawa']],
+  ['Minsk', 'Belarus', 'BY', 53.9006, 27.559, ['минск']],
+  ['Kiyev', 'Ukraina', 'UA', 50.4501, 30.5234, ['kyiv', 'kiev', 'киев']],
+  ['Boku', 'Ozarbayjon', 'AZ', 40.4093, 49.8671, ['baku', 'баку']],
+  ['Tbilisi', 'Gruziya', 'GE', 41.7151, 44.8271, ['тбилиси']],
+  ['Kobul', 'Afg\'oniston', 'AF', 34.5553, 69.2075, ['kabul', 'кабул']],
+  ['Delhi', 'Hindiston', 'IN', 28.6139, 77.209, ['dehli', 'дели']],
+  ['Olot', "O'zbekiston", 'UZ', 39.4167, 63.7833, ['alat', 'алат', 'олот']],
+  ['Chirchiq', "O'zbekiston", 'UZ', 41.4689, 69.5822, ['chirchik', 'чирчик', 'чирчиқ']],
+  ['Zarafshon', "O'zbekiston", 'UZ', 41.5744, 64.2042, ['zarafshan', 'зарафшан']],
+  ['Xiva', "O'zbekiston", 'UZ', 41.3783, 60.3639, ['khiva', 'хива']],
+  ['Denov', "O'zbekiston", 'UZ', 38.2667, 67.9, ['denau', 'денау']],
+  ['Mashhad', 'Eron', 'IR', 36.2605, 59.6168, ['meshed', 'mashad', 'мешхед', 'машхад', 'مشهد']],
+  ['Bandar Abbos', 'Eron', 'IR', 27.1832, 56.2666, ['bandar abbas', 'bandarabbas', 'бендер-аббас', 'бендер аббас', 'бандар аббас', 'بندرعباس']],
+  ['Isfahon', 'Eron', 'IR', 32.6546, 51.668, ['isfahan', 'esfahan', 'исфахан', 'اصفهان']],
+  ['Tabriz', 'Eron', 'IR', 38.0962, 46.2738, ['тебриз', 'تبریز']],
+  ['Sheroz', 'Eron', 'IR', 29.5918, 52.5837, ['shiraz', 'шираз', 'شیراز']],
+  ['Saraxs', 'Eron', 'IR', 36.5449, 61.1582, ['sarakhs', 'серахс', 'сарахс']],
+  ['Zohidon', 'Eron', 'IR', 29.4963, 60.8629, ['zahedan', 'захедан']],
+  ["Chorjo'y", 'Turkmaniston', 'TM', 39.0833, 63.5667, ['turkmenabat', 'чарджоу', 'туркменабад', 'chardzhou', 'choʻrjoʻy', 'chorjoy']],
+  ['Turkmanboshi', 'Turkmaniston', 'TM', 40.0225, 52.9553, ['turkmenbashi', 'туркменбаши']],
+  ['Mari', 'Turkmaniston', 'TM', 37.5994, 61.8306, ['mary', 'мары']],
+  ['Hayraton', "Afg'oniston", 'AF', 37.2236, 67.7917, ['hairatan', 'хайратон']],
+  ['Mozori Sharif', "Afg'oniston", 'AF', 36.7069, 67.1127, ['mazar-i-sharif', 'mazar', 'мазари шариф', 'мазари-шариф']],
+  ['Hirot', "Afg'oniston", 'AF', 34.3529, 62.204, ['herat', 'герат']],
+  ['Qandahor', "Afg'oniston", 'AF', 31.628, 65.7372, ['kandahar', 'кандагар']],
+  ['Xo\'jand', 'Tojikiston', 'TJ', 40.2826, 69.6222, ['khujand', 'худжанд', 'xujand']],
+  ['Aktau', "Qozog'iston", 'KZ', 43.65, 51.15, ['aqtau', 'актау']],
+  ["Aqto'ba", "Qozog'iston", 'KZ', 50.2839, 57.167, ['aktobe', 'актобе']],
+  ['Turkiston', "Qozog'iston", 'KZ', 43.2973, 68.2517, ['turkistan', 'туркестан']],
+  ['Taraz', "Qozog'iston", 'KZ', 42.9, 71.3667, ['тараз']],
+  ['Izmir', 'Turkiya', 'TR', 38.4237, 27.1428, ['izmir', 'измир']],
+  ['Mersin', 'Turkiya', 'TR', 36.8, 34.6333, ['мерсин']],
+  ['Samsun', 'Turkiya', 'TR', 41.2867, 36.33, ['самсун']],
+  ['Batumi', 'Gruziya', 'GE', 41.6168, 41.6367, ['батуми']],
+  ['Volgograd', 'Rossiya', 'RU', 48.708, 44.5133, ['волгоград']],
+  ['Rostov', 'Rossiya', 'RU', 47.2357, 39.7015, ['rostov-na-donu', 'ростов', 'ростов-на-дону']],
+  ['Omsk', 'Rossiya', 'RU', 54.9885, 73.3242, ['омск']],
+  ['Ufa', 'Rossiya', 'RU', 54.7388, 55.9721, ['уфа']],
+  ['Perm', 'Rossiya', 'RU', 58.0105, 56.2502, ['пермь', 'perm']],
+];
+
+// Foydalanuvchi yoza oladigan davlat nomlari -> ISO (Open-Meteo qidiruvini aniqlashtirish uchun)
+export const COUNTRY_ISO = {
+  "o'zbekiston": 'UZ', rossiya: 'RU', "qozog'iston": 'KZ', "qirg'iziston": 'KG', tojikiston: 'TJ', turkmaniston: 'TM', turkiya: 'TR', xitoy: 'CN', eron: 'IR',
+  baa: 'AE', germaniya: 'DE', polsha: 'PL', belarus: 'BY', ukraina: 'UA', ozarbayjon: 'AZ', gruziya: 'GE', "afg'oniston": 'AF', hindiston: 'IN', pokiston: 'PK',
+  armaniston: 'AM', fransiya: 'FR', italiya: 'IT', ispaniya: 'ES', niderlandiya: 'NL', belgiya: 'BE', chexiya: 'CZ', slovakiya: 'SK', vengriya: 'HU', ruminiya: 'RO',
+  bolgariya: 'BG', serbiya: 'RS', gretsiya: 'GR', avstriya: 'AT', litva: 'LT', latviya: 'LV', estoniya: 'EE', moldova: 'MD', iroq: 'IQ', misr: 'EG', koreya: 'KR',
+  yaponiya: 'JP', vetnam: 'VN', tailand: 'TH', 'buyuk britaniya': 'GB', aqsh: 'US', kanada: 'CA',
+};
+
+// Qidiruv kaliti: kichik harf, apostroflarsiz, faqat harf/raqam
+export const key = (s) => String(s || '').toLowerCase().replace(/[ʻʼ'’`´‘]/g, '').replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
+
+const INDEX = new Map();
+export const CITIES = CITY_ROWS.map(([name, country, iso, lat, lon, aliases]) => {
+  const c = { name, country, iso, lat, lon };
+  for (const k of [name, ...aliases]) INDEX.set(key(k), c);
+  return c;
+});
+
+// Ruscha/turkcha kelishik qo'shimchalarini ham hisobga olib shaharni topadi: Ташкента, Москву, Taşkent'ten
+export function findCity(word) {
+  const w = String(word || '').trim();
+  if (!w) return null;
+  const variants = [w, w.split(/['’]/)[0]];
+  for (const v of variants) {
+    const k = key(v);
+    if (INDEX.has(k)) return INDEX.get(k);
+    for (const cut of [1, 2, 3]) {
+      if (k.length - cut < 3) break;
+      const stem = k.slice(0, -cut);
+      for (const cand of [stem, `${stem}а`, `${stem}ь`, `${stem}a`]) if (INDEX.has(cand)) return INDEX.get(cand);
+    }
+  }
+  return null;
+}
+
+// Kirill (rus/o'zbek) -> o'zbekcha lotin. Lug'atda yo'q shaharlar uchun.
+const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x',
+  ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', қ: 'q', ғ: "g'", ҳ: 'h', ў: "o'", ҷ: 'j', ӣ: 'i' };
+export const translit = (s) => String(s || '').replace(/\p{Script=Cyrillic}/gu, (ch) => {
+  const lo = ch.toLowerCase(), t = TR[lo] ?? ch;
+  return ch !== lo ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+});
+
+// ---- masofa ----
+const rad = (d) => (d * Math.PI) / 180;
+export function haversineKm(a, b) {
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+// Ochiq xizmatlar (Open-Meteo, OSRM) User-Agent'siz so'rovni rad etadi
+const HEADERS = { 'user-agent': 'YukLine-logistics/1.0 (freight listings; distance calc)' };
+// Davlat noma'lum bo'lsa, bizning mintaqadagi natija ustun (masalan "Olot" Ispaniyadagi emas, Buxorodagi)
+const REGION = ['UZ', 'TM', 'IR', 'AF', 'KZ', 'KG', 'TJ', 'RU', 'TR', 'AZ', 'GE', 'CN', 'PK', 'IN', 'AE', 'AM', 'BY', 'UA'];
+
+// Shahar koordinatasi: lug'at -> bazadagi kesh -> Open-Meteo geokodlash (har bir shahar bir marta so'raladi)
+export async function geocode(db, city, country, fetchFn = fetch) {
+  const known = findCity(city);
+  if (known) return { lat: known.lat, lon: known.lon };
+  const k = key(city);
+  if (k.length < 2) return null;
+  const cached = db.prepare('SELECT lat, lon FROM places WHERE k = ?').get(k);
+  if (cached) return cached.lat == null ? null : { lat: cached.lat, lon: cached.lon };
+  let found = null;
+  try {
+    const r = await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(translit(city))}&count=10&language=en&format=json`, { headers: HEADERS });
+    const data = await r.json();
+    const iso = COUNTRY_ISO[String(country || '').toLowerCase()];
+    const list = data.results || [];
+    const rank = (x) => { const i = REGION.indexOf(x.country_code); return i < 0 ? 99 : i; };
+    const hit = (iso && list.find((x) => x.country_code === iso)) || [...list].sort((x, y) => rank(x) - rank(y))[0];
+    if (hit) found = { lat: hit.latitude, lon: hit.longitude };
+  } catch { return null; } // tarmoq xatosi: keshga yozmaymiz, keyin qayta urinamiz
+  db.prepare('INSERT OR REPLACE INTO places (k, lat, lon) VALUES (?, ?, ?)').run(k, found?.lat ?? null, found?.lon ?? null);
+  return found;
+}
+
+// Avtomobil yo'li bo'yicha masofa (OSRM); bo'lmasa to'g'ri chiziq x 1.3 taxmin
+export async function roadKm(a, b, fetchFn = fetch) {
+  const hosts = ['https://router.project-osrm.org/route/v1/driving', 'https://routing.openstreetmap.de/routed-car/route/v1/driving'];
+  for (const host of hosts) {
+    try {
+      const r = await fetchFn(`${host}/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`, { headers: HEADERS });
+      const data = await r.json();
+      const m = data.routes?.[0]?.distance;
+      if (data.code === 'Ok' && m > 0) return { km: Math.round(m / 1000), src: 'road' };
+    } catch { /* keyingisini sinaymiz */ }
+  }
+  return { km: Math.round(haversineKm(a, b) * 1.3), src: 'estimate' };
+}
+
+// E'lon uchun masofani hisoblab bazaga yozadi. Shaharlardan biri topilmasa, null.
+export async function computeDistance(db, listingId, fetchFn = fetch) {
+  const l = db.prepare('SELECT * FROM listings WHERE id = ?').get(listingId);
+  if (!l || l.distance_km != null) return null;
+  db.prepare('UPDATE listings SET distance_try = distance_try + 1 WHERE id = ?').run(listingId);
+  const [a, b] = [await geocode(db, l.from_city, l.from_country, fetchFn), await geocode(db, l.to_city, l.to_country, fetchFn)];
+  if (!a || !b) return null;
+  const { km, src } = await roadKm(a, b, fetchFn);
+  db.prepare('UPDATE listings SET distance_km = ?, distance_src = ? WHERE id = ?').run(km, src, listingId);
+  return { km, src };
+}

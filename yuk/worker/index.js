@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/telegram.js';
+import { makeAiParser } from '../server/ai.js';
+import { renormalize } from '../server/parser.js';
 
 // node:sqlite o'rniga Durable Object ichidagi SQLite (bir xil sinxron interfeys)
 function doDb(sql) {
@@ -19,11 +21,14 @@ export class Core extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.env = env;
+    this.seen = []; // so'nggi guruh xabarlari va qarori (faqat xotirada; DIAG_KEY bilan ko'riladi)
     this.db = doDb(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); });
-    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db);
+    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); });
+    const defer = (p) => ctx.waitUntil(p);
+    const ai = env.AI ? makeAiParser((model, input) => env.AI.run(model, input)) : undefined; // Workers AI bog'langan bo'lsa
+    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, defer, onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
     this.app = createApp({
-      db: this.db, botToken: env.BOT_TOKEN, devAuth: false, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
+      db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
       notify: (chatId, text, markup) => { ctx.waitUntil(this.bot.notify(chatId, text, markup)); },
     });
@@ -38,7 +43,43 @@ export class Core extends DurableObject {
       if (update) this.ctx.waitUntil(this.bot.handleUpdate(update).catch(console.error));
       return new Response('ok');
     }
+    if (url.pathname.startsWith('/diag/') && this.env.DIAG_KEY && request.headers.get('x-diag-key') === this.env.DIAG_KEY) return this.diag(url, request);
     return this.app.handle(request);
+  }
+
+  // Vaqtinchalik tekshiruv yo'li: guruhlar holati va tahlil natijasi. DIAG_KEY sirri o'chirilsa ishlamaydi.
+  async diag(url, request) {
+    const rows = (sql, ...a) => this.db.prepare(sql).all(...a);
+    if (url.pathname === '/diag/state') {
+      return Response.json({
+        groups: rows('SELECT chat_id, title, owner_id, ingest, autopost, created_at FROM groups'),
+        users: rows('SELECT COUNT(*) AS n FROM users')[0].n,
+        listings: rows("SELECT source, kind, COUNT(*) AS n, SUM(distance_km IS NOT NULL) AS with_distance FROM listings GROUP BY source, kind"),
+        recent: rows("SELECT id, kind, from_city, from_country, to_city, to_country, weight, truck_type, distance_km, distance_src, distance_try, source_title, author, created_at FROM listings ORDER BY id DESC LIMIT 10"),
+        has_ai: !!this.env.AI,
+        seen: this.seen,
+      });
+    }
+    if (url.pathname === '/diag/parse' && request.method === 'POST') {
+      const { text } = await request.json();
+      const { parseListing, looksLikeListing } = await import('../server/parser.js');
+      const rule = parseListing(text);
+      const ai = !rule && this.env.AI && looksLikeListing(text) ? await makeAiParser((m, i) => this.env.AI.run(m, i))(text) : null;
+      return Response.json({ rule, ai, looks: looksLikeListing(text) });
+    }
+    if (url.pathname === '/diag/distance' && request.method === 'POST') {
+      const { from, to } = await request.json();
+      const { geocode, roadKm } = await import('../server/geo.js');
+      const [a, b] = [await geocode(this.db, from, ''), await geocode(this.db, to, '')];
+      return Response.json({ a, b, route: a && b ? await roadKm(a, b) : null });
+    }
+    if (url.pathname === '/diag/fetch' && request.method === 'POST') {
+      const { url: target } = await request.json();
+      if (!/^https:\/\/(router\.project-osrm\.org|routing\.openstreetmap\.de|geocoding-api\.open-meteo\.com)\//.test(target)) return new Response('bad url', { status: 400 });
+      const r = await fetch(target, { headers: { 'user-agent': 'YukLine-logistics/1.0 (freight listings; distance calc)' } }).catch((e) => ({ status: 0, text: async () => String(e) }));
+      return Response.json({ status: r.status, body: (await r.text()).slice(0, 400) });
+    }
+    return new Response('not found', { status: 404 });
   }
 }
 

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { openDb } from './db-node.js';
 import { createApp } from './app.js';
 import { createBot } from './telegram.js';
+import { renormalize } from './parser.js';
 
 // .env faylini o'qish (qo'shimcha kutubxonasiz)
 if (fs.existsSync('.env')) {
@@ -14,6 +15,7 @@ const { BOT_TOKEN, WEBAPP_URL, PORT = 3000, DEV_AUTH, ADMIN_TG_IDS = '', BOT_USE
 if (!BOT_TOKEN && DEV_AUTH !== '1') { console.error('BOT_TOKEN .env faylida yo‘q'); process.exit(1); }
 
 const db = openDb();
+renormalize(db);
 const bot = BOT_TOKEN ? createBot(BOT_TOKEN, WEBAPP_URL, db) : null;
 const app = createApp({
   db, botToken: BOT_TOKEN, devAuth: DEV_AUTH === '1',

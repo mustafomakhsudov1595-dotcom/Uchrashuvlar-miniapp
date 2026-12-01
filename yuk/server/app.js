@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { validateInitData } from './telegram.js';
 import { PLANS, planById } from './plans.js';
 import { hashPassword, verifyPassword, newToken, createLimiter } from './security.js';
+import { computeDistance } from './geo.js';
 
 const ROLES = ['carrier', 'dispatcher', 'shipper'];
 const LANGS = ['uz', 'uz_cyr', 'ru', 'en', 'fa', 'tr'];
@@ -20,12 +21,15 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {} }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {}, defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
   const limiter = createLimiter();
 
+  // Masofani javobni kutdirmasdan hisoblaydi (Workers'da ctx.waitUntil orqali)
+  const background = (promise) => { const p = promise.catch(() => {}); if (defer) defer(p); };
+  const ensureDistance = (id) => { if (distance) background(computeDistance(db, id)); };
   const get = (sql, ...a) => db.prepare(sql).get(...a);
   const all = (sql, ...a) => db.prepare(sql).all(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
@@ -189,8 +193,17 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (from) { where.push('(l.from_city LIKE ? OR l.from_country LIKE ?)'); args.push(`%${from}%`, `%${from}%`); }
     if (to) { where.push('(l.to_city LIKE ? OR l.to_country LIKE ?)'); args.push(`%${to}%`, `%${to}%`); }
     if (truck_type) { where.push('l.truck_type = ?'); args.push(truck_type); }
+    const UZ = "O'zbekiston";
+    if (req.query.scope === 'uz') { // ikkala tomon ham O'zbekiston (kamida biri aniq)
+      where.push("l.from_country IN (?, '—') AND l.to_country IN (?, '—') AND (l.from_country = ? OR l.to_country = ?)"); args.push(UZ, UZ, UZ, UZ);
+    } else if (req.query.scope === 'intl') { // kamida bir tomoni boshqa davlat
+      where.push("(l.from_country NOT IN (?, '—') OR l.to_country NOT IN (?, '—'))"); args.push(UZ, UZ);
+    }
+    if (req.query.fc) { where.push('l.from_country LIKE ?'); args.push(`%${req.query.fc}%`); }
+    if (req.query.tc) { where.push('l.to_country LIKE ?'); args.push(`%${req.query.tc}%`); }
     const rows = all(`${listingSql} WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT 100`, ...args);
     const total = get(`SELECT COUNT(*) AS n FROM listings l WHERE ${where.join(' AND ')}`, ...args.slice(1)).n;
+    for (const r of rows.filter((x) => x.distance_km == null && x.distance_try < 3).slice(0, 3)) ensureDistance(r.id); // eski e'lonlarga ham masofa qo'shiladi
     res.json({ total, items: hideContact(rows) });
   });
 
@@ -207,6 +220,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       b.payment || null, num(b.price), str(b.description, 1000), str(b.trailer_type), num(b.trailer_capacity));
     const created = get(`${listingSql} WHERE l.id = ?`, req.user.id, r.lastInsertRowid);
     postToGroups(req.user, created);
+    ensureDistance(created.id);
     res.status(201).json(hideContact([created])[0]);
   });
 
@@ -218,6 +232,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     l.owner_phone = sub ? get('SELECT phone FROM users WHERE id = ?', l.owner_id).phone : null;
     l.contact_text = sub ? l.contact : null; // guruhdan olingan e'londagi aloqa (telefon yoki @username)
     l.contact_locked = !sub;
+    if (l.distance_km == null && l.distance_try < 3) ensureDistance(l.id);
     res.json(hideContact([l])[0]);
   });
 
@@ -404,6 +419,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       `${l.from_city} (${l.from_country}) → ${l.to_city} (${l.to_country})`,
       [l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · '),
       l.trailer_type && `Tirkama: ${l.trailer_type}${l.trailer_capacity ? ` · ${l.trailer_capacity} t` : ''}`,
+      l.distance_km ? `Masofa: ${Number(l.distance_km).toLocaleString('ru')} km` : null,
       l.price != null ? `Narx: ${Number(l.price).toLocaleString('ru')} so'm` : null,
       l.payment && `To'lov: ${PAY[l.payment]}`,
       l.description,

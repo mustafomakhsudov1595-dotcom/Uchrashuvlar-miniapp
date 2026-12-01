@@ -6,7 +6,7 @@ import { createApp } from './app.js';
 import { validateInitData } from './telegram.js';
 
 async function setup() {
-  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true, adminTgIds: [99] });
+  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true, adminTgIds: [99], distance: false });
   const server = app.listen(0);
   const base = `http://localhost:${server.address().port}/api`;
   const call = async (who, method, url, body) => {
@@ -160,8 +160,8 @@ test("Telegram guruhini ulash va e'lonni guruhga yuborish", async () => {
   try {
     const db = openDb(':memory:');
     let bot;
-    const app = createApp({ db, botToken: 't', devAuth: true, botUsername: 'mybot', notify: (...a) => bot.notify(...a) });
-    bot = createBot('t', '', db);
+    const app = createApp({ db, botToken: 't', devAuth: true, botUsername: 'mybot', notify: (...a) => bot.notify(...a), distance: false });
+    bot = createBot('t', '', db, { distance: false });
     const server = app.listen(0), base = `http://localhost:${server.address().port}/api`;
     const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
     await onboard(call, 1, 'shipper');
@@ -192,7 +192,7 @@ test("bot oqimi: til → telefon → menyu; boshqa raqam rad etiladi; veb akkaun
   globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
   try {
     const db = openDb(':memory:');
-    const bot = createBot('t', 'https://app.example.com/', db);
+    const bot = createBot('t', 'https://app.example.com/', db, { distance: false });
     const from = { id: 55, first_name: 'Ali' }, chat = { id: 55, type: 'private' };
     const send = (extra) => bot.handleUpdate({ message: { message_id: 1, from, chat, ...extra } });
     const last = (method) => [...calls].reverse().find((c) => c.method === method);
@@ -244,8 +244,8 @@ test("guruhdagi yuk xabari avtomatik e'longa saqlanadi", async () => {
   globalThis.fetch = async (url, init) => { sent.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
   try {
     const db = openDb(':memory:');
-    const bot = createBot('t', '', db);
-    const app = createApp({ db, botToken: 't', devAuth: true, adminTgIds: [99], notify: bot.notify });
+    const bot = createBot('t', '', db, { distance: false });
+    const app = createApp({ db, botToken: 't', devAuth: true, adminTgIds: [99], notify: bot.notify, distance: false });
     server = app.listen(0);
     const base = `http://localhost:${server.address().port}/api`;
     const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
@@ -297,4 +297,98 @@ test("guruhdagi yuk xabari avtomatik e'longa saqlanadi", async () => {
     await bot.handleUpdate({ my_chat_member: { chat, from: { id: 1 }, old_chat_member: { status: 'administrator' }, new_chat_member: { status: 'kicked' } } });
     assert.equal((await call(1, 'GET', '/groups')).body.length, 0);
   } finally { globalThis.fetch = realFetch; server?.close(); }
+});
+
+test("O'zbekiston va xalqaro bo'limlar, davlat filtri", async () => {
+  const { call, close } = await setup();
+  await onboard(call, 1, 'shipper'); await onboard(call, 2, 'carrier');
+  await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Samarqand' });                            // ichki
+  await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Moskva', to_country: 'Rossiya' });       // xalqaro
+  await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Hamburg', from_country: 'Germaniya', to_city: 'Toshkent' });   // xalqaro
+  const n = async (q) => (await call(2, 'GET', `/listings?kind=cargo${q}`)).body.total;
+  assert.equal(await n(''), 3); assert.equal(await n('&scope=uz'), 1); assert.equal(await n('&scope=intl'), 2);
+  assert.equal(await n('&scope=intl&tc=ross'), 1); assert.equal(await n('&scope=intl&fc=german'), 1);
+  close();
+});
+
+test("masofa (km): lug'at, geokodlash keshi va OSRM", async () => {
+  const realFetch = globalThis.fetch, jobs = [], urls = [];
+  globalThis.fetch = async (url, init) => {
+    urls.push(String(url));
+    if (String(url).includes('router.project-osrm.org')) return { json: async () => ({ code: 'Ok', routes: [{ distance: 4123456 }] }) };
+    if (String(url).includes('geocoding-api.open-meteo.com')) return { json: async () => ({ results: [{ latitude: 48.8, longitude: 2.3, country_code: 'FR' }] }) };
+    return realFetch(url, init);
+  };
+  let server;
+  try {
+    const db = openDb(':memory:');
+    const app = createApp({ db, botToken: 't', devAuth: true, defer: (p) => jobs.push(p) });
+    server = app.listen(0);
+    const base = `http://localhost:${server.address().port}/api`;
+    const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    await onboard(call, 1, 'shipper');
+    const a = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Hamburg', to_country: 'Germaniya' })).body;
+    await Promise.all(jobs.splice(0));
+    let d = (await call(1, 'GET', `/listings/${a.id}`)).body;
+    assert.equal(d.distance_km, 4123); assert.equal(d.distance_src, 'road');
+    assert.equal(urls.filter((u) => u.includes('open-meteo')).length, 0);          // ikkala shahar lug'atda: geokodlash kerak emas
+
+    const b = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Parij', to_country: 'Fransiya' })).body;
+    const c = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Samarqand', to_city: 'Parij', to_country: 'Fransiya' })).body;
+    await Promise.all(jobs.splice(0));
+    assert.equal(urls.filter((u) => u.includes('open-meteo')).length, 1);          // noma'lum shahar bir marta so'raladi, keyin keshdan
+    assert.equal((await call(1, 'GET', `/listings/${b.id}`)).body.distance_km, 4123);
+    assert.equal((await call(1, 'GET', `/listings/${c.id}`)).body.distance_km, 4123);
+
+    // OSRM ishlamasa: to'g'ri chiziq x 1.3 taxmin
+    globalThis.fetch = async (url) => { if (String(url).includes('osrm')) throw new Error('down'); return { json: async () => ({}) }; };
+    const e = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Samarqand' })).body;
+    await Promise.all(jobs.splice(0));
+    const de = (await call(1, 'GET', `/listings/${e.id}`)).body;
+    assert.equal(de.distance_src, 'estimate'); assert.ok(de.distance_km > 250 && de.distance_km < 400, `taxmin: ${de.distance_km}`);
+  } finally { globalThis.fetch = realFetch; server?.close(); }
+});
+
+test("bot har qanday tilda yozilgan yukni qabul qiladi (qoida + sun'iy intellekt zaxirasi)", async () => {
+  const { createBot } = await import('./telegram.js');
+  const { _validate } = await import('./ai.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ json: async () => ({ ok: true, result: {} }) });
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (1, 'Egasi', 'dispatcher', 1)").run();
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-9, ?, 1)').run('G');
+    let aiCalls = 0;
+    const ai = async (text) => { aiCalls++; return text.includes('NOQONUNIY') ? _validate({ is_listing: true, kind: 'cargo', from_city: 'Ташкент', to_city: 'Dubai', weight_tons: 12, truck_type: 'Ref', phone: '+998 90 111 22 33' }) : null; };
+    const bot = createBot('t', '', db, { distance: false, ai });
+    let id = 100;
+    const say = (text, from = { id: 7, first_name: 'X', username: 'xuser1' }) => bot.handleUpdate({ message: { message_id: ++id, from, chat: { id: -9, type: 'supergroup', title: 'G' }, text } });
+    const rows = () => db.prepare("SELECT from_city, from_country, to_city, to_country, weight, truck_type, kind, contact FROM listings WHERE source = 'group' ORDER BY id").all();
+
+    await say('Тошкентдан Самарқандга юк бор 5 тонна лабо +998901112233');                         // o'zbek kirill
+    await say('из Ташкента в Москву груз 20т тент срочно +79161234567');                           // rus
+    await say('Looking for cargo from Tashkent to Hamburg, 22 tons reefer truck available');       // ingliz
+    await say("Taşkent'ten İstanbul'a yük var 22 ton tır +905551112233");                          // turk
+    await say('从广州到塔什干 20吨 集装箱 +8613812345678');                                          // xitoy
+    await say('Ofis bugun yopiq, ertaga ishga kelinglar, hammaga rahmat');                          // suhbat
+    assert.equal(aiCalls, 0);                                                                       // qoida yetarli bo'lsa AI chaqirilmaydi
+    const r = rows();
+    assert.equal(r.length, 5);
+    assert.deepEqual(r.map((x) => `${x.from_city}>${x.to_city}`), ['Toshkent>Samarqand', 'Toshkent>Moskva', 'Toshkent>Hamburg', 'Toshkent>Istanbul', 'Guanchjou>Toshkent']);
+    assert.equal(r[1].to_country, 'Rossiya'); assert.equal(r[2].kind, 'transport'); assert.equal(r[4].weight, 20);
+
+    // Qoida tushunmagan, lekin e'longa o'xshagan xabar: AI zaxirasi
+    await say('NOQONUNIY yozilgan: yuk 12 t, aloqa 901112233, Ташкент dubai yo‘nalishi');
+    assert.equal(aiCalls, 1);
+    const last = rows().at(-1);
+    assert.equal(last.from_city, 'Toshkent'); assert.equal(last.to_city, 'Dubay'); assert.equal(last.weight, 12); assert.equal(last.truck_type, 'Ref'); assert.equal(last.contact, '+998901112233');
+
+    // AI chiqishi qat'iy tekshiriladi
+    assert.equal(_validate({ is_listing: false }), null);
+    assert.equal(_validate({ is_listing: true, from_city: '', to_city: 'X' }), null);
+    const v = _validate({ is_listing: true, from_city: 'A'.repeat(100), to_city: 'Moskva', weight_tons: -5, truck_type: '<script>', phone: 'abc', username: 'bad name!' });
+    assert.equal(v, null);                                                                          // juda uzun nom rad etiladi
+    const ok = _validate({ is_listing: true, from_city: 'Samarqand', to_city: 'Boshqa joy', weight_tons: -5, truck_type: '<script>', phone: 'abc', username: 'bad name!' });
+    assert.equal(ok.weight, null); assert.equal(ok.truck_type, null); assert.equal(ok.contact, null);
+  } finally { globalThis.fetch = realFetch; }
 });

@@ -116,6 +116,7 @@ function Card({ l, onOpen, onFav }) {
       </div>
       <hr /><div>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
       {trailerText(l) && <div className="muted">🚛 {trailerText(l)}</div>}
+      {l.distance_km != null && <div className="muted">📏 {km(l)}</div>}
       {l.source === 'group' && <div className="srcbadge">👥 {l.source_title || 'Guruh'}{l.author ? ` · ${l.author}` : ''}</div>}
     </div>
   );
@@ -125,28 +126,35 @@ function Card({ l, onOpen, onFav }) {
 function Search({ kind, setKind, go }) {
   const saved = (() => { try { const f = JSON.parse(sessionStorage.getItem('yuk_filter') || 'null'); sessionStorage.removeItem('yuk_filter'); return f; } catch { return null; } })();
   const [q, setQ] = useState('');
-  const [f, setF] = useState(saved || { from: '', to: '', truck_type: '' });
+  const EMPTY = { from: '', to: '', fc: '', tc: '', truck_type: '' };
+  const [f, setF] = useState({ ...EMPTY, ...(saved || {}) });
+  const [scope, setScope] = useState('all'); // all | uz (O'zbekiston ichida) | intl (xalqaro)
   const [showF, setShowF] = useState(false);
-  const qs = () => new URLSearchParams({ kind, ...(q && { q }), ...(f.from && { from: f.from }), ...(f.to && { to: f.to }), ...(f.truck_type && { truck_type: f.truck_type }) });
-  const [data, reload, err] = useLoad(() => api.get('/listings?' + qs()), [kind, f]);
+  const qs = () => new URLSearchParams({ kind, ...(q && { q }), ...(f.from && { from: f.from }), ...(f.to && { to: f.to }), ...(f.truck_type && { truck_type: f.truck_type }), ...(scope !== 'all' && { scope }), ...(scope === 'intl' && f.fc && { fc: f.fc }), ...(scope === 'intl' && f.tc && { tc: f.tc }) });
+  const [data, reload, err] = useLoad(() => api.get('/listings?' + qs()), [kind, f, scope]);
   const fav = (l) => guard(async () => { await api.post(`/favorites/${l.id}`); reload(); });
   const saveFilter = () => guard(async () => {
     if (!f.from && !f.to && !f.truck_type) return notice("Avval filtrni belgilang (filtr tugmasi)");
-    await api.post('/filters', { kind, ...f }); notice('Filtr saqlandi');
+    await api.post('/filters', { kind, from: f.from, to: f.to, truck_type: f.truck_type }); notice('Filtr saqlandi');
   });
   return (
     <div className="pad">
       <Tabs value={kind} onChange={setKind} items={[['cargo', '📦 Yuk'], ['transport', '🚚 Transport']]} />
+      <div className="scopes">{[['all', 'Hammasi'], ['uz', "🇺🇿 O'zbekiston"], ['intl', '🌍 Xalqaro']].map(([k, label]) => (
+        <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{label}</button>))}</div>
       <form className="card searchbox" onSubmit={(e) => { e.preventDefault(); reload(); }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Misol: Toshkentdan Samarqandga" /><button aria-label="Izlash">⌕</button></form>
       <div className="card row"><b className="grow">{data ? `${data.total} ta e'lon` : '…'}</b>
         <button className="round soft" onClick={saveFilter} aria-label="Filtrni saqlash">🔔</button>
         <button className="round dark" onClick={() => setShowF(!showF)} aria-label="Filtr">⏷</button></div>
       {showF && <div className="card">
-        <Field label="Qayerdan (shahar yoki davlat)"><input list="cities" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-        <Field label="Qayerga (shahar yoki davlat)"><input list="cities" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+        <Field label="Qayerdan (shahar)"><input list="cities" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
+        <Field label="Qayerga (shahar)"><input list="cities" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+        {scope === 'intl' && <>
+          <Field label="Qaysi davlatdan"><input list="countries" value={f.fc} onChange={(e) => setF({ ...f, fc: e.target.value })} placeholder="Masalan: Rossiya" /></Field>
+          <Field label="Qaysi davlatga"><input list="countries" value={f.tc} onChange={(e) => setF({ ...f, tc: e.target.value })} placeholder="Masalan: Germaniya" /></Field></>}
         <Field label="Transport turi"><Select value={f.truck_type} onChange={(v) => setF({ ...f, truck_type: v })} options={TRUCKS} placeholder="Barchasi" /></Field>
-        <button className="link" onClick={() => setF({ from: '', to: '', truck_type: '' })}>Tozalash</button></div>}
+        <button className="link" onClick={() => setF(EMPTY)}>Tozalash</button></div>}
       {err && <p className="muted">{err}</p>}
       {!data && !err && <Skeleton />}
       {data?.items.length === 0 && <Empty title="E'lon topilmadi" text="Boshqa so'rov bilan urinib ko'ring." />}
@@ -156,6 +164,8 @@ function Search({ kind, setKind, go }) {
 }
 
 /* ---------- E'lon sahifasi ---------- */
+const km = (l) => `${l.distance_src === 'estimate' ? '≈ ' : ''}${Number(l.distance_km).toLocaleString('ru')} km`;
+
 function Contact({ value }) {
   if (!value) return <span className="muted">Aloqa ko'rsatilmagan</span>;
   const href = value.startsWith('@') ? `https://t.me/${value.slice(1)}` : `tel:${value}`;
@@ -173,6 +183,7 @@ function Detail({ id, user, go, back }) {
         <hr />
         <p>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ')}</p>
         {trailerText(l) && <p>🚛 {trailerText(l)}</p>}
+        {l.distance_km != null && <p>📏 Masofa: <b>{km(l)}</b></p>}
         <p><b>{money(l.price)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
         {l.description && <p>{l.description}</p>}
         <p className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'Guruh'} · ${l.author || ''}` : (l.owner_org || l.owner_name)} · {ago(l.created_at)}</p>

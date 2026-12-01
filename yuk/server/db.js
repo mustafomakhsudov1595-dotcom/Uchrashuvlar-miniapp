@@ -64,6 +64,9 @@ export const SCHEMA = `
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       expires_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS places (
+      k TEXT PRIMARY KEY, lat REAL, lon REAL
+    );
     CREATE TABLE IF NOT EXISTS subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -93,6 +96,9 @@ const MIGRATIONS = [
   'ALTER TABLE listings ADD COLUMN author TEXT',
   'ALTER TABLE listings ADD COLUMN contact TEXT',
   'ALTER TABLE groups ADD COLUMN ingest INTEGER NOT NULL DEFAULT 1',
+  'ALTER TABLE listings ADD COLUMN distance_km INTEGER',
+  'ALTER TABLE listings ADD COLUMN distance_src TEXT',
+  'ALTER TABLE listings ADD COLUMN distance_try INTEGER NOT NULL DEFAULT 0',
 ];
 export function migrate(db) {
   for (const sql of MIGRATIONS) {

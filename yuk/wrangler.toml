@@ -7,11 +7,17 @@ compatibility_flags = ["nodejs_compat"]
 [alias]
 express = "./worker/mini-express.js"
 
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
 [assets]
 directory = "./web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/telegram/*"]
+run_worker_first = ["/api/*", "/telegram/*", "/diag/*"]
 
 [[durable_objects.bindings]]
 name = "CORE"
