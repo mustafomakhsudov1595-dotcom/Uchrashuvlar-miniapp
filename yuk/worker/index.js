@@ -1,6 +1,6 @@
-// build: 1796143945 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796145322 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
-import { SCHEMA, migrate } from '../server/db.js';
+import { SCHEMA, migrate, dedupeGroupListings } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/telegram.js';
 import { makeAiParser, makeAiQuery } from '../server/ai.js';
@@ -26,7 +26,7 @@ export class Core extends DurableObject {
     this.env = env;
     this.seen = []; // so'nggi guruh xabarlari va qarori (faqat xotirada; DIAG_KEY bilan ko'riladi)
     this.db = doDb(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); });
+    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); dedupeGroupListings(this.db); });
     const defer = (p) => ctx.waitUntil(p);
     // Workers AI (bepul kunlik limit ichida): agent, guruh xabarlarini o'qish va qidiruv tushunish — hammasi bitta byudjet nazoratidan o'tadi
     this.runner = env.AI ? createRunner({ ai: env.AI, db: this.db, daily: Number(env.AI_DAILY_NEURONS) || 10000 }) : null;
@@ -38,6 +38,7 @@ export class Core extends DurableObject {
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
       notify: (chatId, text, markup) => { ctx.waitUntil(this.bot.notify(chatId, text, markup)); },
       sendDocument: (chatId, name, text) => { ctx.waitUntil(this.bot.sendDocument(chatId, name, text)); },
+      reingest: (id) => this.bot.reingest(id),
     });
   }
 
@@ -64,21 +65,18 @@ export class Core extends DurableObject {
         listings: rows("SELECT source, kind, COUNT(*) AS n, SUM(distance_km IS NOT NULL) AS with_distance FROM listings GROUP BY source, kind"),
         recent: rows("SELECT id, kind, from_city, from_country, to_city, to_country, weight, truck_type, distance_km, distance_src, distance_try, source_title, author, created_at FROM listings ORDER BY id DESC LIMIT 10"),
         has_ai: !!this.env.AI,
+        log_stats: rows('SELECT reason, COUNT(*) AS n FROM ingest_log GROUP BY reason ORDER BY n DESC'),
+        log_skipped: rows("SELECT at, title, reason, substr(text, 1, 90) AS text FROM ingest_log WHERE saved = 0 ORDER BY id DESC LIMIT 12"),
+        by_group: rows("SELECT source_title, COUNT(*) AS n, SUM(status = 'active') AS active FROM listings WHERE source = 'group' GROUP BY source_title"),
         seen: this.seen,
       });
     }
-    if (url.pathname === '/diag/parse' && request.method === 'POST') {
-      const { text } = await request.json();
-      const { parseListing, looksLikeListing } = await import('../server/parser.js');
-      const rule = parseListing(text);
-      const ai = !rule && this.env.AI && looksLikeListing(text) ? await makeAiParser((m, i) => this.env.AI.run(m, i))(text) : null;
+    if (url.pathname === '/diag/parse' && request.method === 'POST') { // yozilmaydi: faqat tahlil natijasini ko'rsatadi
+      const { text, ai: wantAi = true } = await request.json();
+      const { parseMessage, looksLikeListing } = await import('../server/parser.js');
+      const rule = parseMessage(text);
+      const ai = wantAi && this.runner ? await makeAiParser(this.runner.run)(text) : [];
       return Response.json({ rule, ai, looks: looksLikeListing(text) });
-    }
-    if (url.pathname === '/diag/ai' && request.method === 'POST') { // modelni sinash: { model, input }
-      const { model, input } = await request.json();
-      const t0 = Date.now();
-      try { const out = await this.env.AI.run(model, input); return Response.json({ ok: true, ms: Date.now() - t0, out }); }
-      catch (e) { return Response.json({ ok: false, ms: Date.now() - t0, error: String(e).slice(0, 300) }); }
     }
     if (url.pathname === '/diag/budget') return Response.json(this.runner?.status() ?? null);
     if (url.pathname === '/diag/agent' && request.method === 'POST') { // AI agentni Telegramsiz sinash

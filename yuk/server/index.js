@@ -21,7 +21,7 @@ const app = createApp({
   db, botToken: BOT_TOKEN, devAuth: DEV_AUTH === '1',
   botUsername: BOT_USERNAME, supportUrl: SUPPORT_URL,
   adminTgIds: ADMIN_TG_IDS.split(',').map(Number).filter(Boolean),
-  notify: bot ? bot.notify : undefined, sendDocument: bot ? bot.sendDocument : undefined,
+  notify: bot ? bot.notify : undefined, sendDocument: bot ? bot.sendDocument : undefined, reingest: bot ? bot.reingest : undefined,
 });
 app.listen(PORT, () => console.log(`Server: http://localhost:${PORT}`));
 bot?.start();

@@ -1,11 +1,11 @@
 // Guruhdagi erkin matnli yuk/transport xabarini e'longa aylantiradi (ko'p tilli, qoida asosida).
 // Qoidalar tushunmagan xabar uchun bot sun'iy intellektga (ai.js) murojaat qiladi.
 // Maqsad: oddiy suhbatni e'lon deb adashmaslik, shuning uchun yo'nalish topilmasa null qaytaradi.
-import { findCity, translit } from './geo.js';
+import { findCity, findCountry, fuzzyCity, translit } from './geo.js';
 
 const L = "[\\p{L}'’ʻ`]"; // istalgan yozuvdagi harf
 const STOP = new Set(['tent', 'ref', 'fura', 'tonna', 'tonn', 'ton', 'tn', 'yuk', 'груз', 'тент', 'рефка', 'тонна', 'тонн', 'нужен', 'kerak', 'bor', 'narx', 'цена', 'srochno',
-  'срочно', 'tel', 'тел', 'dan', 'ga', 'material', 'mahsulot', 'товар', 'kimyo', 'oziq', 'mebel', 'qop', 'cargo', 'load', 'truck', 'need', 'urgent', 'price', 'yük', 'lazım']);
+  'срочно', 'tel', 'тел', 'dan', 'ga', 'material', 'mahsulot', 'товар', 'kimyo', 'oziq', 'mebel', 'qop', 'cargo', 'load', 'truck', 'need', 'urgent', 'price', 'yük', 'lazım', 'mashina', 'mashinalar', 'машина', 'avto', 'avtomobil', 'transport', 'reys', 'рейс', 'bo\'sh', 'свободна', 'tayyor']);
 
 const TRUCKS = [
   [/(?<![\p{L}])(kia\s*)?bongo(?![\p{L}])|бонго/iu, 'Kia Bongo'], [/(?<![\p{L}])sprinter(?![\p{L}])|спринтер/iu, 'Sprinter'],
@@ -31,11 +31,13 @@ const okCity = (c) => c.length >= 1 && c.length <= 40 && /\p{L}/u.test(c);
 
 // Yo'nalish ishonchli ko'rinadimi: shaharlardan biri lug'atda, yoki ikkalasi bosh harf bilan (yoki harfi bosh/kichik bo'lmagan yozuv)
 function cased(c) { return c !== c.toLowerCase() || c !== c.toUpperCase(); }
-const plausible = (f, t) => !!(findCity(f) || findCity(t)) || ((!cased(f) || /^\p{Lu}/u.test(f)) && (!cased(t) || /^\p{Lu}/u.test(t)));
+const knownPlace = (x) => !!(findCity(x) || findCountry(x));
+const upperOk = (x) => !cased(x) || /^\p{Lu}/u.test(x);
+const plausible = (f, t) => (knownPlace(f) && knownPlace(t)) || ((knownPlace(f) || knownPlace(t)) && upperOk(knownPlace(f) ? t : f)) || (upperOk(f) && upperOk(t));
 
 function findRoute(text) {
   const pair = (a, b) => { const f = clean(a), t = clean(b); return okCity(f) && okCity(t) && plausible(f, t) ? [f, t] : null; };
-  const lines = text.split('\n').map((l) => l.replace(/[🚚🚛📦📍🏁➡️✅🔥❗️🛣🚩]/gu, ' ').trim()).filter(Boolean);
+  const lines = text.split('\n').map((l) => l.replace(/[➡⏩▶🔜⏭⇒➔⟶🔄↔]\uFE0F?/gu, ' → ').replace(/[🚚🚛📦📍🏁✅🔥❗️🛣🚩⭐️⚡️📞☎️📲🔹🔸▪️▫️💰]/gu, ' ').trim()).filter(Boolean);
   const arrow = new RegExp(`(${L}[\\p{L}'’ʻ\`. -]{0,28}?)\\s*(?:→|⟶|➔|=>|->|—|–|-|>|⇒|<->|<-->)\\s*(${L}[\\p{L}'’ʻ\`. -]{0,28})`, 'u');
   for (const line of lines) {
     const m = line.match(/^(?:yo['’ʻ]?nalish|маршрут|route|rota|direction)?\s*[:\-]?\s*(.*)$/iu);
@@ -51,9 +53,70 @@ function findRoute(text) {
     [/从\s*(\p{L}{1,6}?)\s*(?:到|至|运往|发往)\s*(\p{L}{1,6})/u, 1, 2],                                                               // Chinese
   ];
   for (const [re, i, j] of tries) { const m = text.match(re); if (m) { const r = pair(m[i], m[j]); if (r) return r; } }
-  const from = text.match(/(?<![\p{L}])(?:qayerdan|откуда|from|nereden|çıkış)\s*[:\-]\s*([^\n]+)/iu), to = text.match(/(?<![\p{L}])(?:qayerga|куда|to|nereye|varış)\s*[:\-]\s*([^\n]+)/iu);
+  const adj = adjacentPlaces(lines);
+  if (adj) return adj;
+  const from = text.match(/(?<![\p{L}])(?:qayerdan|қаердан|откуда|from|nereden|çıkış|yuklash|юклаш|zagruzka|загрузка|погрузка|pogruzka|olib\s*ketish|jo'natish)\s*[:\-]\s*([^\n]+)/iu), to = text.match(/(?<![\p{L}])(?:qayerga|қаерга|куда|to|nereye|varış|tushirish|тушириш|razgruzka|разгрузка|выгрузка|vygruzka|yetkazish|manzil)\s*[:\-]\s*([^\n]+)/iu);
   if (from && to) { const r = pair(from[1], to[1]); if (r) return r; }
   return null;
+}
+
+// Bir qatordagi tanish joylar tartibi: birinchisi — qayerdan, ikkinchisi — qayerga (shahar yoki davlat)
+const SUFFIX_FROM = /(dan|den|tan|ten|дан|ден)$/iu, SUFFIX_TO = /(gacha|ga|ka|qa|ya|ye|na|ne|гача|га|ка|қа|у|ю)$/iu;
+function placeOf(word, exact = false) {
+  const w = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+  if (w.length < 3) return null;
+  const city = findCity(w, { exact }); if (city) return city.name;
+  const country = findCountry(w, { exact }); return country || null;
+}
+function adjacentPlaces(lines) {
+  for (const line of lines) {
+    if (line.length > 110) continue;
+    const found = [];
+    const words = line.split(/[\s,;:()«»"]+/u).filter(Boolean);
+    for (let i = 0; i < words.length; i++) {
+      const two = i + 1 < words.length ? (placeOf(`${words[i]} ${words[i + 1]}`, true) || twoWordWithSuffix(words[i], words[i + 1])) : null;
+      const one = two ? null : placeOf(words[i]);
+      const hit = two || one;
+      if (hit && !found.includes(hit)) { found.push(hit); if (two) i++; }
+    }
+    if (found.length >= 2) return [found[0], found[1]];
+  }
+  return null;
+}
+// Ikki so'zli nom oxirida qo'shimcha bilan: "Mozori Sharifga", "Nijniy Novgoroddan" (aniq lug'at mosligi, qirqilgan qo'shimcha bilan)
+function twoWordWithSuffix(w1, w2) {
+  const b = w2.replace(/[^\p{L}'’]+$/u, '');
+  for (const suf of ['gacha', 'ning', 'dan', 'den', 'ga', 'ka', 'qa', 'da', 'de', 'ya', 'ye', 'a', 'e']) {
+    if (b.length - suf.length >= 3 && b.toLowerCase().endsWith(suf)) { const hit = placeOf(`${w1} ${b.slice(0, -suf.length)}`, true); if (hit) return hit; }
+  }
+  return null;
+}
+// Faqat bir tomon yozilgan ("Moskvaga yuk kerak 20t", "Toshkentdan mashina bor"): [from, '—'] yoki ['—', to]
+function partialRoute(text) {
+  const t = text.replace(/#[\p{L}\p{N}_]+/gu, ' ');
+  const words = t.split(/[\s,;:()«»"]+/u).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const prev = (words[i - 1] || '').toLowerCase(), isFromPrep = ['из', 'от', 'from', 'iz'].includes(prev), isToPrep = ['в', 'на', 'до', 'to'].includes(prev);
+    const bare = placeOf(w);
+    if (bare && isFromPrep) return [bare, '—'];
+    if (bare && isToPrep) return ['—', bare];
+    if (SUFFIX_FROM.test(w)) { const stem = placeOf(w.replace(SUFFIX_FROM, '').replace(/['’]$/, '')); if (stem) return [stem, '—']; }
+    if (SUFFIX_TO.test(w)) { const stem = placeOf(w.replace(SUFFIX_TO, '').replace(/['’]$/, '')); if (stem) return ['—', stem]; }
+  }
+  return null;
+}
+// Matndagi yo'nalishli qatorlar soni (bir xabarda bir nechta yuk bormi?)
+const hasRoute = (l) => !!findRoute(l.replace(/#[\p{L}\p{N}_]+/gu, ' '));
+// Bir qatordagi ro'yxatni ajratadi: "A B 20t, C D 10t; E F 5t" — har bir bo'lakda yo'nalish bo'lsagina (oddiy "Toshkent, Moskva" bo'linmaydi)
+function explodeLine(line) {
+  if (!/[;|•,]/.test(line)) return [line];
+  const parts = line.split(/\s*[;|•]\s*|,\s+(?=\p{L})/u).filter((x) => x.trim());
+  return parts.length >= 2 && parts.filter(hasRoute).length >= 2 ? parts : [line];
+}
+const explode = (text) => String(text || '').split('\n').flatMap(explodeLine).join('\n');
+export function countRouteLines(text) {
+  return explode(text).split('\n').filter((l) => l.trim() && hasRoute(l)).length;
 }
 
 // #yuk / #transport belgisi: xabar aniq e'lon ekanini bildiradi (kind: cargo | transport | any)
@@ -99,7 +162,12 @@ export function looksLikeListing(raw) {
 
 export function cityInfo(name) {
   const c = findCity(name);
-  return c ? { city: c.name, country: c.country } : { city: titleCase(translit(name)), country: '—' };
+  if (c) return { city: c.name, country: c.country };
+  const country = findCountry(name);
+  if (country) return { city: country, country }; // shahar emas, davlat nomi: "Eron"
+  const fz = fuzzyCity(name); // imlo xatosi: "Tehrbon" -> Tehron
+  if (fz) return { city: fz.name, country: fz.country };
+  return { city: titleCase(translit(name)), country: '—' };
 }
 
 const DIGITS = (s) => s.replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x06f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x0660);
@@ -146,7 +214,9 @@ export function mergeParsed(rule, ai) {
 export function parseListing(raw, { explicit = false } = {}) {
   const text = DIGITS(String(raw || '').trim());
   if (text.length < 8 || text.length > 2000 || text.startsWith('/')) return null;
-  const route = findRoute(text.replace(/#[\p{L}\p{N}_]+/gu, ' ')); // #yuk kabi belgilar shahar nomiga aralashmasin
+  const clean0 = text.replace(/#[\p{L}\p{N}_]+/gu, ' '); // #yuk kabi belgilar shahar nomiga aralashmasin
+  let route = findRoute(clean0);
+  if (!route) { const part = partialRoute(clean0); const sig = extractFields(text); if (part && (explicit || sig.weight || sig.truck_type || sig.phone || sig.user)) route = part; }
   if (!route) return null;
 
   const f = extractFields(text);
@@ -169,4 +239,51 @@ export function renormalize(db) {
     db.prepare('UPDATE listings SET from_city = ?, from_country = ?, to_city = ?, to_country = ?, distance_km = NULL, distance_src = NULL, distance_try = 0 WHERE id = ?')
       .run(a.city, a.country, b.city, b.country, r.id);
   }
+}
+
+// ---- bir xabarda bir nechta yuk (ro'yxat) ----
+const MAX_ITEMS = 12;
+// Xabarni bloklarga ajratadi: har bir yo'nalishli abzats/qator — alohida e'lon, qolgan qatorlar unga tegishli
+export function splitBlocks(text0) {
+  const text = explode(text0);
+  const paras = String(text || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const withRoute = paras.filter((x) => countRouteLines(x) >= 1);
+  if (withRoute.length >= 2) {
+    const blocks = [];
+    for (const para of paras) {
+      if (countRouteLines(para) >= 2) blocks.push(...splitLines(para)); // abzatning o'zi ro'yxat
+      else if (countRouteLines(para) === 1) blocks.push(para);
+      else if (blocks.length && paras.indexOf(para) < paras.length - 1) blocks[blocks.length - 1] += `\n${para}`; // tafsilot abzatsi oldingi yukka tegishli
+    }
+    return blocks.slice(0, MAX_ITEMS);
+  }
+  if (countRouteLines(text) >= 2) return splitLines(text).slice(0, MAX_ITEMS);
+  return [String(text || '').trim()];
+}
+function splitLines(text) {
+  const lines = text.split('\n');
+  const blocks = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    if (countRouteLines(line) >= 1 || !blocks.length) blocks.push(line);
+    else blocks[blocks.length - 1] += `\n${line}`; // yo'nalishsiz qator oldingi yo'nalishning tafsiloti
+  }
+  return blocks.filter((b) => countRouteLines(b) >= 1);
+}
+
+// Xabarni e'lon(lar)ga aylantiradi: [{...parseListing natijasi, text, part}]. Umumiy aloqa (xabar oxiridagi telefon) bloklarga tarqatiladi.
+export function parseMessage(raw, { explicit = false } = {}) {
+  const text = DIGITS(String(raw || '').trim());
+  if (!text) return [];
+  const blocks = splitBlocks(text);
+  const shared = extractFields(text).contact;
+  const multi = blocks.length >= 2;
+  const out = [];
+  blocks.forEach((b, i) => {
+    const r = parseListing(b, { explicit: explicit || (multi && (shared || /(\d|yuk|груз|cargo|tent|тент|ref|реф)/iu.test(b))) });
+    if (r) out.push({ ...r, contact: r.contact ?? shared ?? null, text: b.slice(0, 500), part: i });
+  });
+  // bloklarga bo'lish hech narsa bermasa butun xabarni bitta e'lon deb sinaymiz
+  if (!out.length && multi) { const r = parseListing(text, { explicit }); if (r) out.push({ ...r, text: text.slice(0, 500), part: 0 }); }
+  return out.map((x, i) => ({ ...x, part: i }));
 }

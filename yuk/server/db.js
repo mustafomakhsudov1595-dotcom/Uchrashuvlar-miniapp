@@ -87,6 +87,11 @@ export const SCHEMA = `
     CREATE TABLE IF NOT EXISTS ai_drafts (
       id TEXT PRIMARY KEY, tg_id INTEGER NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS ingest_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
+      chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, title TEXT, from_id INTEGER, author TEXT, username TEXT,
+      text TEXT NOT NULL, reason TEXT NOT NULL, saved INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -125,6 +130,7 @@ const MIGRATIONS = [
   'ALTER TABLE subscriptions ADD COLUMN reject_reason TEXT',
   'ALTER TABLE subscriptions ADD COLUMN reviewed_by INTEGER',
   'ALTER TABLE subscriptions ADD COLUMN reviewed_at TEXT',
+  'ALTER TABLE listings ADD COLUMN source_part INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE listings ADD COLUMN distance_km INTEGER',
   'ALTER TABLE listings ADD COLUMN distance_src TEXT',
   'ALTER TABLE listings ADD COLUMN distance_try INTEGER NOT NULL DEFAULT 0',
@@ -134,5 +140,26 @@ export function migrate(db) {
     try { db.exec(sql); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
   }
   // Bir xabar ikki marta e'lon bo'lib qolmasligi uchun
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_src ON listings (source_chat, source_msg) WHERE source_chat IS NOT NULL');
+  // Bir xabardan bir nechta e'lon bo'lishi mumkin (source_part); bir xabar ikki marta saqlanmasin
+  db.exec('DROP INDEX IF EXISTS idx_listings_src');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_src2 ON listings (source_chat, source_msg, source_part) WHERE source_chat IS NOT NULL');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_ingest_log ON ingest_log (id)');
+}
+
+// Guruhdan olingan e'lonlar tez eskiradi: N kundan eskilari avtomatik yopiladi (qidiruvda ko'rinmaydi). Tez-tez chaqirilsa ham arzon.
+let lastExpire = 0;
+export function expireGroupListings(db, days = 4, force = false) {
+  if (!force && Date.now() - lastExpire < 600000) return;
+  lastExpire = Date.now();
+  db.prepare("UPDATE listings SET status = 'closed' WHERE source = 'group' AND status = 'active' AND created_at < datetime('now', ?)").run(`-${days} days`);
+}
+
+// Avvalgi versiyalarda bir nechta guruhdan saqlangan bir xil e'lonlarning takrorlarini o'chiradi (eng birinchisi qoladi). Xavfsiz, qayta ishga tushirsa ham.
+export function dedupeGroupListings(db) {
+  const dup = `SELECT b.id FROM listings a JOIN listings b ON a.source = 'group' AND b.source = 'group' AND a.id < b.id AND a.kind = b.kind
+    AND a.from_city = b.from_city AND a.to_city = b.to_city AND a.from_city != '—' AND COALESCE(a.weight, 0) = COALESCE(b.weight, 0)
+    AND COALESCE(a.truck_type, '') = COALESCE(b.truck_type, '') AND COALESCE(a.contact, '') = COALESCE(b.contact, '')
+    AND ABS(julianday(b.created_at) - julianday(a.created_at)) < 2`; // faqat 2 kun ichidagi takrorlar
+  db.exec(`DELETE FROM favorites WHERE listing_id IN (${dup})`);
+  db.exec(`DELETE FROM listings WHERE id IN (${dup})`);
 }

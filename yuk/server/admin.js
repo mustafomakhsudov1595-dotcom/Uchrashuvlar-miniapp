@@ -7,7 +7,7 @@ export const toCsv = (rows, cols) => '﻿' + [cols.join(','), ...rows.map((r) =>
 const SETTING_KEYS = ['card_number', 'card_holder', 'card_bank', 'pay_note'];
 
 export function registerAdmin(app, h) {
-  const { get, all, run, notify, sendDocument, isAdmin, planById, approveSub, grantSub, adminChats, nowIso } = h;
+  const { reingest, get, all, run, notify, sendDocument, isAdmin, planById, approveSub, grantSub, adminChats, nowIso } = h;
   const need = (req, res, next) => (isAdmin(req.user) ? next() : res.status(403).json({ error: 'Ruxsat yo‘q' }));
   const days = (n) => Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * 86400000).toISOString().slice(0, 10));
   const like = (q) => `%${String(q).replace(/[%_]/g, '')}%`;
@@ -169,6 +169,21 @@ export function registerAdmin(app, h) {
     run('DELETE FROM favorites WHERE listing_id = ?', req.params.id);
     run('DELETE FROM listings WHERE id = ?', req.params.id);
     res.json({ ok: true });
+  });
+
+  // ---- guruh jurnali: bot guruhdagi xabarlar bilan nima qilgani (e'longa o'xshagan xabarlar) ----
+  app.get('/api/admin/ingest-log', need, (req, res) => {
+    const f = req.query.filter;
+    const W = f === 'saved' ? 'WHERE saved > 0' : f === 'skipped' ? 'WHERE saved = 0' : '';
+    res.json({
+      stats: all("SELECT reason, COUNT(*) AS n FROM ingest_log GROUP BY reason ORDER BY n DESC"),
+      items: all(`SELECT id, at, chat_id, title, author, username, text, reason, saved FROM ingest_log ${W} ORDER BY id DESC LIMIT 60`),
+    });
+  });
+  app.post('/api/admin/ingest-log/:id/import', need, async (req, res) => {
+    const r = await reingest(Number(req.params.id));
+    if (!r.ok) return res.status(404).json({ error: r.error });
+    res.json(r);
   });
 
   // ---- CSV eksport: fayl adminning Telegramiga yuboriladi (WebView'da yuklab olishdan ishonchliroq) ----

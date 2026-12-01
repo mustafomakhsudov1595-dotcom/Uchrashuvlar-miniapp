@@ -5,6 +5,7 @@ import { validateInitData } from './telegram.js';
 import { PLANS, planById } from './plans.js';
 import { hashPassword, verifyPassword, newToken, createLimiter } from './security.js';
 import { computeDistance } from './geo.js';
+import { expireGroupListings } from './db.js';
 import { TEMPLATE } from './parser.js';
 import { registerAdmin } from './admin.js';
 import { groupPostText } from './format.js';
@@ -24,7 +25,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {}, sendDocument = async () => {}, defer, distance = true }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
@@ -183,6 +184,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
 
   const hideContact = (rows) => rows.map(({ contact, ...rest }) => ({ ...rest, has_contact: !!contact }));
   app.get('/api/listings', (req, res) => {
+    expireGroupListings(db); // eskirgan guruh e'lonlari yopiladi
     const kind = req.query.kind === 'transport' ? 'transport' : 'cargo';
     const where = ['l.kind = ?'], args = [req.user.id, kind];
     if (req.query.mine) { where.push('l.owner_id = ?'); args.push(req.user.id); }
@@ -387,7 +389,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   }
   function isAdmin(u) { return !!u && (u.is_admin === 1 || (!!u.tg_id && adminTgIds.includes(u.tg_id))); }
   const adminChats = () => [...new Set([...adminTgIds, ...all('SELECT tg_id FROM users WHERE is_admin = 1 AND tg_id IS NOT NULL').map((r) => r.tg_id)])];
-  registerAdmin(app, { get, all, run, notify, sendDocument, isAdmin, planById, approveSub, grantSub, adminChats, nowIso });
+  registerAdmin(app, { reingest, get, all, run, notify, sendDocument, isAdmin, planById, approveSub, grantSub, adminChats, nowIso });
 
   // ---- do'stlarni taklif qilish: har 3 ta tasdiqlangan do'st = 3 kunlik obuna ----
   const REF_GOAL = 3;

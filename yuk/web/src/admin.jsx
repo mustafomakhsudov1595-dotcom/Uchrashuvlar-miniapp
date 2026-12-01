@@ -74,11 +74,12 @@ export function Admin({ back }) {
   const queue = stats?.subs.queue || 0;
   return (
     <div className="pad"><Back onBack={back} title="Admin panel" />
-      <Tabs value={tab} onChange={setTab} items={[['stats', '📊 Statistika'], ['pay', `💳 To'lovlar${queue ? ` (${queue})` : ''}`], ['users', '👤 Odamlar'], ['lst', "📦 E'lonlar"], ['set', '⚙ Karta']]} />
+      <Tabs value={tab} onChange={setTab} items={[['stats', '📊 Statistika'], ['pay', `💳 To'lovlar${queue ? ` (${queue})` : ''}`], ['users', '👤 Odamlar'], ['lst', "📦 E'lonlar"], ['log', '📋 Jurnal'], ['set', '⚙ Karta']]} />
       {tab === 'stats' && <Stats s={stats} />}
       {tab === 'pay' && <Payments />}
       {tab === 'users' && <Users />}
       {tab === 'lst' && <AdminListings />}
+      {tab === 'log' && <GroupLog />}
       {tab === 'set' && <CardSettings />}
     </div>
   );
@@ -226,5 +227,32 @@ function CardSettings() {
       <Field label="Izoh (to'lovchiga ko'rsatiladi)"><input value={s.pay_note || ''} onChange={set('pay_note')} placeholder="Masalan: izohga telefon raqamingizni yozing" /></Field>
       <button className="btn" onClick={() => guard(async () => { setS(await api.put('/admin/settings', s)); notice('Saqlandi'); })}>Saqlash</button>
     </div>
+  );
+}
+
+/* ---- Guruh jurnali: bot guruh xabarlari bilan nima qildi ---- */
+const REASON = (r) => (r.startsWith('saved-manual') ? ['✅ Qo\'lda saqlandi', 'ok'] : r.startsWith('saved') ? [`✅ Saqlandi${/rule\+ai/.test(r) ? ' (qoida+AI)' : /-ai/.test(r) ? ' (AI)' : ''}${/-x(\d+)/.test(r) ? ` · ${r.match(/-x(\d+)/)[1]} ta` : ''}`, 'ok']
+  : r === 'duplicate' ? ['♻️ Takror (allaqachon bor)', ''] : r === 'not-listing' ? ["Yuk e'loni emas", ''] : r === 'ai-rejected' ? ["AI e'lon deb topmadi", 'warn'] : r === 'ai-limit' ? ['AI limiti tugagan', 'warn']
+  : r === 'no-hashtag' ? ["# belgisi yo'q", ''] : [r, '']);
+function GroupLog() {
+  const [filter, setFilter] = useState('skipped');
+  const [data, reload] = useLoad(() => api.get(`/admin/ingest-log?filter=${filter}`), [filter]);
+  return (
+    <>
+      <p className="muted">Bot faqat e'longa o'xshagan xabarlarni yozib boradi (oddiy suhbat yozilmaydi), so'nggi 300 tasi saqlanadi.</p>
+      <div className="scopes">{[['skipped', "O'tkazilgan"], ['saved', 'Saqlangan'], ['all', 'Hammasi']].map(([k, t]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{t}</button>)}</div>
+      {data?.stats?.length > 0 && <div className="chips">{data.stats.map((x) => <span key={x.reason} className="chip">{REASON(x.reason)[0]}: {x.n}</span>)}</div>}
+      {data?.items.length === 0 && <Empty title="Jurnal bo'sh" text="Guruhga yuk xabari tushganda shu yerda ko'rinadi." />}
+      {data?.items.map((l) => {
+        const [label, tone] = REASON(l.reason);
+        return (
+          <div key={l.id} className="card">
+            <div className="row"><b className="grow clip">{l.title || 'Guruh'}</b><span className={`chip ${tone === 'ok' ? 'full' : ''}`}>{label}</span></div>
+            <div className="muted">{[l.author, l.username && `@${l.username}`, ago(l.at)].filter(Boolean).join(' · ')}</div>
+            <div className="logtext">{l.text}</div>
+            {!l.saved && l.reason !== 'duplicate' && <button className="link" onClick={() => guard(async () => { const r = await api.post(`/admin/ingest-log/${l.id}/import`); notice(r.saved ? "E'lon saqlandi" : "Saqlanmadi"); reload(); })}>➕ E'lon sifatida saqlash</button>}
+          </div>);
+      })}
+    </>
   );
 }

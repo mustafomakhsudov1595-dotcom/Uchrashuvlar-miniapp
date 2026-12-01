@@ -18,7 +18,8 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
   try { return JSON.parse(params.get('user')); } catch { return null; }
 }
 
-import { parseListing, extractFields, mergeParsed, looksLikeListing, hashtagKind, TEMPLATE } from './parser.js';
+import { parseMessage, extractFields, mergeParsed, looksLikeListing, hashtagKind, countRouteLines, TEMPLATE } from './parser.js';
+import { expireGroupListings } from './db.js';
 import { computeDistance } from './geo.js';
 import { parseQuery, placeFromText, searchListings, formatItem, esc, placeLabel } from './search.js';
 import { takeQuota, clearMemory, toHtml } from './agent.js';
@@ -406,53 +407,101 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   // Ulangan guruhga tashlangan yuk/transport xabarini ilovadagi e'lonlarga saqlaydi
-  async function ingest(m, body, edited = false) {
+  // Ulangan guruhga tashlangan xabarni e'lon(lar)ga aylantiradi: qoidalar -> (kerak bo'lsa) AI -> birlashtirish -> takrorlarni tekshirish -> saqlash.
+  // opts.force: admin qo'lda import qilganda (guruh rejimi/belgi shart emas, AI ruxsat)
+  const MAX_PER_MESSAGE = 12;
+  const weakItem = (x) => x.weight == null || x.truck_type == null || x.contact == null || x.from_country === '—' || x.to_country === '—' || x.from_city === '—' || x.to_city === '—';
+  function logIngest(m, body, reason, saved = 0) {
+    try {
+      db.prepare('INSERT INTO ingest_log (at, chat_id, message_id, title, from_id, author, username, text, reason, saved) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .run(new Date().toISOString(), m.chat.id, m.message_id, m.chat.title || null, m.from?.id ?? null, m.from ? fullName(m.from) : null, m.from?.username || null, String(body).slice(0, 600), reason, saved);
+      db.prepare('DELETE FROM ingest_log WHERE id <= (SELECT MAX(id) FROM ingest_log) - 300').run(); // eng so'nggi 300 ta
+    } catch (e) { console.error('ingest log', String(e).slice(0, 120)); }
+  }
+  // Qoida va AI natijalarini bitta ro'yxatga birlashtiradi (AI ko'proq e'lon topgan bo'lsa, AI'ni afzal ko'radi)
+  function combine(rule, ai, body, shared) {
+    if (!ai.length) return rule;
+    const withText = (x, i) => ({ ...x, contact: x.contact ?? shared ?? null, text: (x.text || body).slice(0, 500), part: i });
+    if (!rule.length) return ai.map(withText);
+    if (ai.length > rule.length) return ai.map(withText);
+    if (ai.length === rule.length) return rule.map((r, i) => ({ ...mergeParsed(r, ai[i]), text: r.text, part: i }));
+    return rule;
+  }
+
+  async function ingest(m, body, edited = false, force = false) {
     const isAnon = m.from?.username === 'GroupAnonymousBot';
     if (!m.from || (m.from.is_bot && !isAnon)) return; // botlarning (shu jumladan o'z) xabarlari e'lon emas
     const g = db.prepare('SELECT * FROM groups WHERE chat_id = ? AND ingest = 1').get(m.chat.id);
     if (!g) { opts.onSkip?.(m.chat.id, body, 'group-not-connected'); return; }
-    // #yuk / #transport belgisi: xabar aniq e'lon. "Faqat # belgilisi" rejimida belgisiz xabarlar olinmaydi.
-    const tag = hashtagKind(body);
-    if (g.mode === 'hashtag' && !tag) { opts.onSkip?.(m.chat.id, body, 'no-hashtag'); return; }
-    // 1) qoida bo'yicha, 2) sun'iy intellekt (# belgisi bo'lsa har doim, bo'lmasa qoida tushunmaganda) 3) ikkalasi birlashtiriladi
-    const rule = parseListing(body, { explicit: !!tag });
-    const weak = !rule || rule.weight == null || rule.truck_type == null || rule.contact == null || rule.from_country === '—' || rule.to_country === '—';
-    let ai = null;
-    if (opts.ai && (tag ? weak : !rule && looksLikeListing(body)) && aiAllowed(m.chat.id, !!tag)) ai = await opts.ai(body, { explicit: !!tag });
-    let parsed = mergeParsed(rule, ai);
-    const how = ai ? (rule ? 'rule+ai' : 'ai') : 'rule';
-    if (!parsed && tag) { // # belgisi bor, lekin yo'nalish topilmadi: baribir saqlaymiz (matn e'londa turadi), tuzatish so'raymiz
-      const f = extractFields(body);
-      parsed = { kind: f.kind, from_city: '—', from_country: '—', to_city: '—', to_country: '—', weight: f.weight, truck_type: f.truck_type, price: f.price, contact: f.contact };
-      opts.onSkip?.(m.chat.id, body, 'saved-no-route');
-      await hint(m);
+    expireGroupListings(db); // eskirgan guruh e'lonlarini yopish (10 daqiqada bir marta)
+    const tag = hashtagKind(body) || (force ? 'any' : null);
+    const candidate = !!tag || looksLikeListing(body);
+    const log = (reason, saved = 0) => { if (candidate || saved) logIngest(m, body, reason, saved); }; // oddiy suhbat jurnalga yozilmaydi (maxfiylik)
+    if (g.mode === 'hashtag' && !tag) { log('no-hashtag'); return; }
+
+    let items = parseMessage(body, { explicit: !!tag });
+    const routes = countRouteLines(body);
+    const complex = routes >= 2 && items.length < routes;                // ro'yxat, lekin qoida hammasini ololmadi
+    const wantAi = tag ? (!items.length || items.some(weakItem) || complex) : ((!items.length && looksLikeListing(body)) || complex);
+    let ai = [];
+    if (opts.ai && wantAi) {
+      if (aiAllowed(m.chat.id, !!tag)) ai = [].concat(await opts.ai(body, { explicit: !!tag }) || []);
+      else log('ai-limit');
     }
-    if (!parsed) { opts.onSkip?.(m.chat.id, body, looksLikeListing(body) ? 'ai-rejected' : 'not-listing'); return; }
-    if (tag === 'cargo' || tag === 'transport') parsed.kind = tag; // # belgisi turni aniq belgilaydi
-    opts.onSkip?.(m.chat.id, body, `saved-${how}`);
+    const shared = extractFields(body).contact;
+    items = combine(items, ai, body, shared).slice(0, MAX_PER_MESSAGE);
+    const how = ai.length ? (items.some((x) => x.part != null) ? 'rule+ai' : 'ai') : 'rule';
+
+    if (!items.length && tag) { // # belgisi bor, lekin yo'nalish topilmadi: baribir saqlaymiz (matn e'londa turadi), tuzatish so'raymiz
+      const f = extractFields(body);
+      items = [{ kind: f.kind, from_city: '—', from_country: '—', to_city: '—', to_country: '—', weight: f.weight, truck_type: f.truck_type, price: f.price, contact: f.contact, text: body.slice(0, 500), part: 0 }];
+      if (!edited) await hint(m);
+    }
+    if (!items.length) { log(ai.length === 0 && opts.ai && wantAi ? 'ai-rejected' : 'not-listing'); return; }
+
     const poster = isAnon ? null : db.prepare('SELECT id FROM users WHERE tg_id = ?').get(m.from.id);
     const author = isAnon ? (m.sender_chat?.title || m.chat.title) : fullName(m.from);
-    const contact = parsed.contact || (m.from.username && !isAnon ? `@${m.from.username}` : null);
-    const vals = [parsed.kind, parsed.from_city, parsed.from_country, parsed.to_city, parsed.to_country, parsed.weight, parsed.truck_type, parsed.price, body.slice(0, 1000)];
-    let r;
-    if (edited) { // xabar tahrirlangan: mavjud e'lon yangilanadi (shahar o'zgarsa masofa qayta hisoblanadi)
-      r = db.prepare(`UPDATE listings SET kind=?, from_city=?, from_country=?, to_city=?, to_country=?, weight=?, truck_type=?, price=?, description=?, contact=COALESCE(?, contact),
-        distance_km=NULL, distance_src=NULL, distance_try=0 WHERE source_chat=? AND source_msg=?`).run(...vals, contact, m.chat.id, m.message_id);
-      if (r.changes) {
-        const row = db.prepare('SELECT id FROM listings WHERE source_chat = ? AND source_msg = ?').get(m.chat.id, m.message_id);
-        if (opts.distance !== false) { const job = computeDistance(db, row.id).catch(() => {}); if (opts.defer) opts.defer(job); else await job; }
-        return;
-      }
+    const fallbackContact = m.from.username && !isAnon ? `@${m.from.username}` : null;
+    if (edited) db.prepare('DELETE FROM listings WHERE source_chat = ? AND source_msg = ?').run(m.chat.id, m.message_id); // tuzatilgan xabar: eskilari qayta yoziladi
+    let saved = 0, dup = 0;
+    const ids = [];
+    for (const [i, it] of items.entries()) {
+      const kind = tag === 'cargo' || tag === 'transport' ? tag : it.kind;
+      const contact = it.contact || fallbackContact;
+      // Takrorlar: bir xil yo'nalish/yuk/aloqa 48 soat ichida (bir nechta guruhga yoki qayta yozilgan) bir marta saqlanadi
+      const same = db.prepare(`SELECT 1 FROM listings WHERE source = 'group' AND kind = ? AND from_city = ? AND to_city = ? AND COALESCE(weight, 0) = COALESCE(?, 0)
+        AND COALESCE(truck_type, '') = COALESCE(?, '') AND COALESCE(contact, '') = COALESCE(?, '') AND created_at > datetime('now', '-48 hours')
+        AND (? = 0 OR description = ?) LIMIT 1`)   // yo'nalishsiz e'lonlar matni bo'yicha solishtiriladi
+        .get(kind, it.from_city, it.to_city, it.weight, it.truck_type, contact, it.from_city === '—' && it.to_city === '—' ? 1 : 0, (it.text || body).slice(0, 1000));
+      if (same) { dup++; continue; }
+      const r = db.prepare(`INSERT OR IGNORE INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, description,
+          source, source_chat, source_msg, source_part, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?,?)`)
+        .run(kind, poster?.id || g.owner_id, it.from_city, it.from_country, it.to_city, it.to_country, it.weight, it.truck_type, it.price, (it.text || body).slice(0, 1000),
+          m.chat.id, m.message_id, i, m.chat.title || null, author || null, contact);
+      if (r.changes) { saved++; ids.push(r.lastInsertRowid); }
     }
-    r = db.prepare(`INSERT OR IGNORE INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, description,
-        source, source_chat, source_msg, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?)`)
-      .run(vals[0], poster?.id || g.owner_id, ...vals.slice(1), m.chat.id, m.message_id, m.chat.title || null, author || null, contact);
-    if (!r.changes) return;
-    await api('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
+    // shu xabar avval qayta ishlanganmi (Telegram qayta yuborishi)? Unda jurnal va reaksiya takrorlanmaydi
+    const seenBefore = !saved && !edited && (db.prepare('SELECT 1 FROM listings WHERE source_chat = ? AND source_msg = ?').get(m.chat.id, m.message_id)
+      || db.prepare("SELECT 1 FROM ingest_log WHERE chat_id = ? AND message_id = ? AND reason = 'duplicate'").get(m.chat.id, m.message_id));
+    if (seenBefore) return;
+    log(saved ? `saved-${how}${items.length > 1 ? `-x${items.length}` : ''}` : dup ? 'duplicate' : 'saved-none', saved);
+    opts.onSkip?.(m.chat.id, body, saved ? `saved-${how}` : 'duplicate');
+    if (!saved && !dup) return;
+    if (!edited) await api('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
     if (opts.distance !== false) {
-      const job = computeDistance(db, r.lastInsertRowid).catch(() => {});
-      if (opts.defer) opts.defer(job); else await job;
+      for (const id of ids) { const job = computeDistance(db, id).catch(() => {}); if (opts.defer) opts.defer(job); else await job; }
     }
+  }
+
+  // Admin jurnaldan o'tkazib yuborilgan xabarni qo'lda e'longa aylantiradi (AI ruxsat, shartlarsiz)
+  async function reingest(logId) {
+    const row = db.prepare('SELECT * FROM ingest_log WHERE id = ?').get(logId);
+    if (!row) return { ok: false, error: 'Topilmadi' };
+    const before = db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source_chat = ? AND source_msg = ?").get(row.chat_id, row.message_id).n;
+    await ingest({ chat: { id: row.chat_id, title: row.title, type: 'supergroup' }, message_id: row.message_id, from: { id: row.from_id || 1, first_name: row.author || 'admin', username: row.username || undefined } }, row.text, before > 0, true);
+    const after = db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source_chat = ? AND source_msg = ?").get(row.chat_id, row.message_id).n;
+    if (after) db.prepare("UPDATE ingest_log SET saved = ?, reason = 'saved-manual' WHERE id = ?").run(after, logId);
+    return { ok: true, saved: after };
   }
 
   // Tushunilmagan # xabarga javob: namuna ko'rsatadi (bir foydalanuvchiga 10 daqiqada bir marta)
@@ -528,5 +577,5 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     fd.append('document', new Blob([text], { type: 'text/csv' }), filename);
     return fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: fd }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
   }
-  return { start, setup, notify, api, sendDocument, handleUpdate: handle, template: TEMPLATE };
+  return { start, setup, notify, api, sendDocument, reingest, handleUpdate: handle, template: TEMPLATE };
 }

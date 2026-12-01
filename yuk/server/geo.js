@@ -166,6 +166,32 @@ export function findCountry(word, { exact = false } = {}) {
   return null;
 }
 
+// Imlo xatosini tuzatish: "Tehrbon" -> Tehron. Faqat bir ma'noli eng yaqin nom (1 harf xato, uzun nomlarda 2) olinadi.
+function lev(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let min = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); min = Math.min(min, cur[j]); }
+    if (min > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+export function fuzzyCity(word) {
+  const k = key(word);
+  if (k.length < 6 || /\p{Script=Han}|\p{Script=Arabic}/u.test(k)) return null;
+  const maxD = k.length >= 9 ? 2 : 1;
+  let best = null, bestD = 99, tie = false;
+  for (const [alias, city] of INDEX) {
+    const d = lev(k, alias, maxD);
+    if (d > maxD) continue;
+    if (d < bestD) { best = city; bestD = d; tie = false; } else if (d === bestD && city !== best) tie = true;
+  }
+  return best && !tie ? best : null;
+}
+
 // Kirill (rus/o'zbek) -> o'zbekcha lotin. Lug'atda yo'q shaharlar uchun.
 const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x',
   ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', қ: 'q', ғ: "g'", ҳ: 'h', ў: "o'", ҷ: 'j', ӣ: 'i' };

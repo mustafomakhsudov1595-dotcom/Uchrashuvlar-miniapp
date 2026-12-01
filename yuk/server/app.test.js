@@ -378,14 +378,15 @@ test("bot har qanday tilda yozilgan yukni qabul qiladi (qoida + sun'iy intellekt
     assert.equal(r[1].to_country, 'Rossiya'); assert.equal(r[2].kind, 'transport'); assert.equal(r[4].weight, 20);
 
     // Qoida tushunmagan, lekin e'longa o'xshagan xabar: AI zaxirasi
-    await say('NOQONUNIY yozilgan: yuk 12 t, aloqa 901112233, Ташкент dubai yo‘nalishi');
+    await say('NOQONUNIY yozilgan: yuk 12 t, aloqa 901112233, hamma narsa kelishilgan');
     assert.equal(aiCalls, 1);
     const last = rows().at(-1);
     assert.equal(last.from_city, 'Toshkent'); assert.equal(last.to_city, 'Dubay'); assert.equal(last.weight, 12); assert.equal(last.truck_type, 'Ref'); assert.equal(last.contact, '+998901112233');
 
     // AI chiqishi qat'iy tekshiriladi
     assert.equal(_validate({ is_listing: false }), null);
-    assert.equal(_validate({ is_listing: true, from_city: '', to_city: 'X' }), null);
+    assert.equal(_validate({ is_listing: true, from_city: '', to_city: '' }), null);
+    assert.equal(_validate({ is_listing: true, from_city: '', to_city: 'Moskva' }).from_city, '—');   // bir tomoni yozilgan e'lon ham saqlanadi
     const v = _validate({ is_listing: true, from_city: 'A'.repeat(100), to_city: 'Moskva', weight_tons: -5, truck_type: '<script>', phone: 'abc', username: 'bad name!' });
     assert.equal(v, null);                                                                          // juda uzun nom rad etiladi
     const ok = _validate({ is_listing: true, from_city: 'Samarqand', to_city: 'Boshqa joy', weight_tons: -5, truck_type: '<script>', phone: 'abc', username: 'bad name!' });
@@ -842,4 +843,119 @@ test("agent: xabar tilini aniqlash (modelga aniq ko'rsatma uchun)", async () => 
     ['Сколько километров от Бухары до Тегерана', 'Russian'], ['Тошкентдан Самарқандгача неча км?', 'Uzbek (Cyrillic'], ["İstanbul'dan Taşkent'e kaç km?", 'Turkish'],
     ['بخارا به تهران چند کیلومتر است', 'Persian'], ['从广州到塔什干多少公里', 'Chinese'], ['Toshkentdan Moskvagacha necha km?', 'Uzbek (Latin']];
   for (const [text, want] of cases) assert.ok(guessLang(text).startsWith(want), `${text} -> ${guessLang(text)}`);
+});
+
+test("guruh: bir xabarda bir nechta yuk, tahrirlash, takrorlar, eskirish, jurnal va admin import", async () => {
+  const { createBot } = await import('./telegram.js');
+  const { expireGroupListings } = await import('./db.js');
+  const sent = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  let server;
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded, is_admin) VALUES (1, 'Egasi', 'dispatcher', 1, 1)").run();
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-9, ?, 1)').run('A guruh');
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-8, ?, 1)').run('B guruh');
+    // AI: qoida topa olmagan xabarda ro'yxatdan 2 ta e'lon qaytaradi
+    const aiCalls = [];
+    const ai = async (text) => { aiCalls.push(text); return text.includes('AIROYXAT') ? [
+      { kind: 'cargo', from_city: 'Qarshi', from_country: "O'zbekiston", to_city: 'Chorjo\'y', to_country: 'Turkmaniston', weight: 18, truck_type: null, price: null, contact: '+998909990000' },
+      { kind: 'cargo', from_city: 'Termiz', from_country: "O'zbekiston", to_city: 'Mozori Sharif', to_country: "Afg'oniston", weight: 10, truck_type: null, price: null, contact: '+998909990000' }] : []; };
+    const bot = createBot('t', '', db, { distance: false, ai });
+    const app = createApp({ db, botToken: 't', devAuth: true, adminTgIds: [1], notify: bot.notify, reingest: bot.reingest, distance: false });
+    server = app.listen(0);
+    const base = `http://localhost:${server.address().port}/api`;
+    const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    const say = (chat, id, text, who = 7) => bot.handleUpdate({ message: { message_id: id, from: { id: who, first_name: 'Ali', username: 'ali_logist' }, chat: { id: chat, type: 'supergroup', title: chat === -9 ? 'A guruh' : 'B guruh' }, text } });
+    const edit = (chat, id, text) => bot.handleUpdate({ edited_message: { message_id: id, from: { id: 7, first_name: 'Ali', username: 'ali_logist' }, chat: { id: chat, type: 'supergroup', title: 'A guruh' }, text } });
+    const rows = () => db.prepare("SELECT source_msg, source_part, from_city, to_city, to_country, weight, truck_type, contact FROM listings WHERE source = 'group' ORDER BY id").all();
+
+    // 1) ro'yxat: 3 ta yo'nalish + umumiy telefon -> 3 ta e'lon, aloqa hammasiga
+    await say(-9, 100, "🚛 Namangan Moskva 22t tent\n🚛 Andijon Novosibirsk 20t ref\n🚛 Farg'ona➡️Engels 20t tent\n📞 +998901112233");
+    let r = rows();
+    assert.equal(r.length, 3); assert.deepEqual(r.map((x) => x.source_part), [0, 1, 2]);
+    assert.deepEqual(r.map((x) => x.to_city), ['Moskva', 'Novosibirsk', 'Engels']);
+    assert.ok(r.every((x) => x.contact === '+998901112233'));
+    assert.equal(aiCalls.length, 0);                                           // qoida hammasini topdi: AI kerak emas
+    assert.equal(sent.filter((c) => c.method === 'setMessageReaction').length, 1);   // xabarga bitta 👍
+
+    // 2) xabar tahrirlandi (bitta yo'nalish qoldi): eski qismlar o'chadi, yangisi yoziladi
+    await edit(-9, 100, 'Namangan Moskva 22t tent +998901112233');
+    r = rows(); assert.equal(r.length, 1); assert.equal(r[0].to_city, 'Moskva');
+
+    // 3) takrorlar: boshqa guruhga ham xuddi shu yuk/aloqa -> yangi e'lon ochilmaydi
+    await say(-8, 200, 'Namangan Moskva 22t tent +998901112233');
+    assert.equal(rows().length, 1);
+    sent.length = 0;
+    await say(-8, 200, 'Namangan Moskva 22t tent +998901112233');            // Telegram qayta yuborishi: hech narsa qilinmaydi
+    assert.equal(sent.filter((c) => c.method === 'setMessageReaction').length, 0);
+
+    // 4) qisman yo'nalish, strelkasiz joylar, davlat, yuklash/tushirish
+    await say(-9, 300, 'Moskvaga mashina kerak 20t +998905550000');
+    await say(-9, 301, 'Buxoro Eron 22t ref +998906660000');
+    await say(-9, 302, 'Zagruzka: Toshkent\nRazgruzka: Dubay\nOg\'irlik: 20t\nTel: 998907770000');
+    r = rows().slice(1);
+    assert.deepEqual(r.map((x) => `${x.from_city}>${x.to_city}`), ['—>Moskva', 'Buxoro>Eron', 'Toshkent>Dubay']);
+
+    // 5) AI: qoida topa olmagan ro'yxat -> AI ikkita e'lon qaytaradi
+    await say(-9, 400, 'AIROYXAT: ikki yuk, 18 t va 10 t, aloqa 909990000');                  // qoida yo\'nalish topa olmaydi: AI ro\'yxatni o\'qiydi
+    assert.equal(aiCalls.length, 1);
+    assert.deepEqual(rows().slice(-2).map((x) => x.to_city), ["Chorjo'y", 'Mozori Sharif']);
+
+    // 6) jurnal: faqat e'longa o'xshaganlar yoziladi (suhbat emas); tushunilmaganlarni admin qo'lda import qiladi
+    await say(-9, 500, 'Hammaga salom, ertaga uchrashamiz');                    // suhbat: jurnalga yozilmaydi
+    await say(-9, 501, 'Kimda 22 tonna tent mashina bor? Aloqa 901234567');      // e'longa o'xshaydi, lekin yo'nalish yo'q va AI ham topmaydi
+    const log = (await call(1, 'GET', '/admin/ingest-log?filter=skipped')).body;
+    assert.ok(log.items.some((x) => /Kimda 22 tonna/.test(x.text)));
+    assert.equal(log.items.some((x) => /Hammaga salom/.test(x.text)), false);
+    assert.equal((await call(2, 'GET', '/admin/ingest-log')).status, 403);
+    const skippedId = log.items.find((x) => /Kimda 22 tonna/.test(x.text)).id;
+    const before = rows().length;
+    assert.equal((await call(1, 'POST', `/admin/ingest-log/${skippedId}/import`)).body.saved, 1);   // admin qo'lda saqlaydi
+    assert.equal(rows().length, before + 1);
+    assert.equal((await call(1, 'GET', '/admin/ingest-log?filter=saved')).body.items.some((x) => x.reason === 'saved-manual'), true);
+
+    // 7) eskirish: guruh e'lonlari 4 kundan keyin yopiladi (ilova e'lonlari emas)
+    db.prepare("UPDATE listings SET created_at = datetime('now', '-5 days') WHERE source = 'group' AND from_city = 'Buxoro'").run();
+    db.prepare("INSERT INTO listings (kind, owner_id, from_city, to_city, source, created_at) VALUES ('cargo', 1, 'A', 'B', 'app', datetime('now', '-9 days'))").run();
+    expireGroupListings(db, 4, true);
+    assert.equal(db.prepare("SELECT status FROM listings WHERE from_city = 'Buxoro'").get().status, 'closed');
+    assert.equal(db.prepare("SELECT status FROM listings WHERE source = 'app'").get().status, 'active');
+  } finally { globalThis.fetch = realFetch; server?.close(); }
+});
+
+test("AI o'ylab topgan telefon/vazn/narx tashlab yuboriladi (faqat matnda bor ma'lumot saqlanadi)", async () => {
+  const { groundItem } = await import('./ai.js');
+  const base = { kind: 'cargo', from_city: 'Toshkent', to_city: 'Moskva', from_country: "O'zbekiston", to_country: 'Rossiya', truck_type: null };
+  const text = 'Toshkent - Moskva 20t, narx 3 500 000 so\'m, tel 90 123 45 67, @logist_tm';
+  assert.equal(groundItem({ ...base, weight: 20, price: 3500000, contact: '+998901234567' }, text).contact, '+998901234567');   // matnda bor
+  const g = groundItem({ ...base, weight: 33, price: 9999999, contact: '+99365555555' }, text);
+  assert.equal(g.weight, null); assert.equal(g.price, null); assert.equal(g.contact, null);                                    // o'ylab topilgan: tashlandi
+  assert.equal(groundItem({ ...base, weight: null, price: null, contact: '@logist_tm' }, text).contact, '@logist_tm');
+  assert.equal(groundItem({ ...base, weight: null, price: null, contact: '@boshqa_user' }, text).contact, null);
+  assert.equal(groundItem({ ...base, weight: 5, price: null, contact: null }, 'Namangan Engels 5000 kg').weight, 5);           // kg dan tonnaga
+});
+
+test("shahar imlo xatosi tuzatiladi va eski takror guruh e'lonlari tozalanadi", async () => {
+  const { cityInfo, parseMessage } = await import('./parser.js');
+  const { dedupeGroupListings } = await import('./db.js');
+  assert.equal(cityInfo('Tehrbon').city, 'Tehron');                    // 1 harf xato
+  assert.equal(cityInfo('Samarkandd').city, 'Samarqand');              // ortiqcha harf
+  assert.equal(cityInfo('Zangiota').country, '—');                     // lug'atda yo'q va yaqin nom yo'q: o'zgarmaydi
+  assert.equal(cityInfo('Olmazor').city, 'Olmazor');                   // yaqin ko'ringan begona nom adashib "tuzatilmaydi" (Olmaliq emas)
+  assert.equal(parseMessage('Buxoro - Tehrbon 22t tent')[0].to_city, 'Tehron');
+
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (1, 'E', 'dispatcher', 1)").run();
+  const ins = (from, to, w, extra = {}) => db.prepare("INSERT INTO listings (kind, owner_id, from_city, to_city, weight, source, contact, created_at) VALUES ('cargo', 1, ?, ?, ?, ?, ?, ?)")
+    .run(from, to, w, extra.source ?? 'group', extra.contact ?? null, extra.at ?? new Date().toISOString());
+  ins('Navoiy', 'Lutfobod', 24); ins('Navoiy', 'Lutfobod', 24);           // ikki guruhdan bir xil -> bittasi
+  ins('Navoiy', 'Lutfobod', 26);                                           // og'irligi boshqa -> qoladi
+  ins('Navoiy', 'Lutfobod', 24, { at: new Date(Date.now() - 5 * 864e5).toISOString() }); // 5 kun oldingi — haqiqiy yangi yuk bo'lishi mumkin
+  ins('Navoiy', 'Lutfobod', 24, { source: 'app' });                        // ilova e'lonlariga tegmaymiz
+  ins('—', '—', null); ins('—', '—', null);                                // yo'nalishsizlarga tegmaymiz
+  dedupeGroupListings(db);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source = 'group' AND from_city = 'Navoiy' AND weight = 24").get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listings WHERE from_city = '—'").get().n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source = 'app'").get().n, 1);
 });

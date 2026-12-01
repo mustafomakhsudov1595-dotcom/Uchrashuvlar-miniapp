@@ -56,6 +56,14 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 - Karta raqami faqat bazada (Admin panel -> Karta) saqlanadi, kodda yoki GitHub'da emas.
 
 
+
+### Guruh xabarlarini o'qish (to'liq tavsif)
+- **Bir xabarda bir nechta yuk** (ro'yxat, `;` yoki vergul bilan, bo'sh qator bilan ajratilgan) — har biri alohida e'lon; xabar oxiridagi umumiy telefon hammasiga beriladi. Xabar tahrirlansa e'lonlar yangilanadi.
+- **Yozuv usullari:** `A - B`, `A ➡️ B`, `A B` (strelkasiz), `Xdan Yga`, `из X в Y`, `Zagruzka/Razgruzka`, faqat bir tomon (`Moskvaga mashina kerak`), davlat nomi (`Toshkent - Eron`), shahar imlo xatolari avtomatik tuzatiladi.
+- **AI** (Workers AI, `server/ai.js`) qoida tushunmagan yoki ro'yxat to'liq ajratilmagan xabarlarda ishlaydi; AI chiqargan telefon/@username/og'irlik/narx **matnda bo'lmasa tashlab yuboriladi** (soxta ma'lumot saqlanmaydi).
+- **Takrorlar:** bir xil yo'nalish/yuk/aloqa 48 soat ichida (bir nechta guruhda) bir marta saqlanadi. **Eskirish:** guruh e'lonlari 4 kundan keyin avtomatik yopiladi.
+- **Jurnal** (Admin panel → 📋 Jurnal): bot e'longa o'xshagan har bir xabar bilan nima qilgani (saqlandi / takror / AI topmadi ...); o'tkazib yuborilganini "E'lon sifatida saqlash" bilan qo'lda qo'shish mumkin. Faqat e'longa o'xshagan xabarlar yoziladi, oxirgi 300 tasi saqlanadi.
+
 ## Botga yozib e'lon qidirish
 Foydalanuvchi botga yo'nalishni yozadi ("Buxoro Eron", "Toshkent Moskva tent", "из Ташкента в Москву", "Taşkent'ten İran'a") — bot e'lonlarni topib, natijani tugmalar bilan qaytaradi.
 Yo'nalish qoida bilan (`server/search.js`), tushunilmasa Cloudflare Workers AI bilan (`makeAiQuery`) aniqlanadi. Telefon/aloqa faqat faol obunachiga ko'rsatiladi.
