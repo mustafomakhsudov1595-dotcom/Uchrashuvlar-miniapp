@@ -7,36 +7,64 @@ export function openDb(file = process.env.DB_FILE || 'yuk.db') {
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      tg_id INTEGER UNIQUE NOT NULL,
-      name TEXT, phone TEXT,
-      role TEXT CHECK (role IN ('dispatcher','driver','broker')),
+      tg_id INTEGER UNIQUE,
+      phone TEXT UNIQUE, email TEXT UNIQUE, password_hash TEXT,
+      name TEXT,
+      role TEXT CHECK (role IN ('carrier','dispatcher','shipper')),
+      lang TEXT DEFAULT 'uz',
       inn TEXT, org TEXT,
+      onboarded INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS vehicles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      type TEXT NOT NULL, plate TEXT NOT NULL, capacity REAL,
-      tech_passport TEXT, insurance_until TEXT
+      brand TEXT NOT NULL, year INTEGER, type TEXT, load_side TEXT, plate TEXT
     );
-    CREATE TABLE IF NOT EXISTS loads (
+    -- kind: 'cargo' (yuk e'loni) yoki 'transport' (transport e'loni)
+    CREATE TABLE IF NOT EXISTS listings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      owner_id INTEGER NOT NULL REFERENCES users(id),
-      from_city TEXT NOT NULL, to_city TEXT NOT NULL,
-      weight REAL, truck_type TEXT, price REAL, commission REAL, description TEXT,
-      status TEXT NOT NULL DEFAULT 'open'
-        CHECK (status IN ('open','assigned','in_transit','delivered','cancelled')),
-      driver_id INTEGER REFERENCES users(id),
+      kind TEXT NOT NULL CHECK (kind IN ('cargo','transport')),
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_city TEXT NOT NULL, from_country TEXT NOT NULL DEFAULT 'O''zbekiston',
+      to_city TEXT NOT NULL, to_country TEXT NOT NULL DEFAULT 'O''zbekiston',
+      title TEXT, weight REAL, truck_type TEXT,
+      payment TEXT CHECK (payment IN ('full','partial','cash')),
+      price REAL, description TEXT,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed')),
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
-    CREATE TABLE IF NOT EXISTS offers (
+    CREATE INDEX IF NOT EXISTS idx_listings ON listings (kind, status, id DESC);
+    CREATE TABLE IF NOT EXISTS favorites (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, listing_id)
+    );
+    CREATE TABLE IF NOT EXISTS saved_filters (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      load_id INTEGER NOT NULL REFERENCES loads(id) ON DELETE CASCADE,
-      driver_id INTEGER NOT NULL REFERENCES users(id),
-      price REAL NOT NULL, comment TEXT,
-      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE (load_id, driver_id)
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL, from_city TEXT, to_city TEXT, truck_type TEXT
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      listing_id INTEGER, body TEXT NOT NULL,
+      read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL, amount INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active')),
+      starts_at TEXT, ends_at TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
   return db;

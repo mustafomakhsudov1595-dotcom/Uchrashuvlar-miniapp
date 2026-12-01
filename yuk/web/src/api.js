@@ -1,20 +1,29 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready?.();
 tg?.expand?.();
+export const inTelegram = !!tg?.initData;
 
 const devUser = new URLSearchParams(location.search).get('dev'); // faqat server DEV_AUTH=1 bo'lsa ishlaydi
+const KEY = 'yuk_token';
+export const getToken = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+export const setToken = (t) => { try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY); } catch { /* ignore */ } };
 
 async function req(method, url, body) {
-  const headers = { 'content-type': 'application/json', 'x-init-data': tg?.initData || '' };
+  const headers = { 'content-type': 'application/json' };
+  const token = getToken();
+  if (inTelegram) headers['x-init-data'] = tg.initData;
+  else if (token) headers.authorization = `Bearer ${token}`;
   if (devUser) headers['x-dev-user'] = devUser;
   const r = await fetch('/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Xatolik');
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Xatolik'), { status: r.status });
   return data;
 }
 export const api = {
   get: (u) => req('GET', u),
   post: (u, b) => req('POST', u, b || {}),
+  put: (u, b) => req('PUT', u, b || {}),
   del: (u) => req('DELETE', u),
 };
-export const toast = (m) => (tg?.showAlert ? tg.showAlert(m) : alert(m));
+export const notice = (m) => (tg?.showAlert ? tg.showAlert(m) : alert(m));
+export const openLink = (url) => (tg?.openLink ? tg.openLink(url) : window.open(url, '_blank'));

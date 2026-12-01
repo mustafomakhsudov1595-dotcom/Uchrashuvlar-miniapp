@@ -18,7 +18,19 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
   try { return JSON.parse(params.get('user')); } catch { return null; }
 }
 
-export function createBot(token, webAppUrl) {
+const LANGS = [
+  ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
+  ['ru', '🇷🇺 Русский'], ['en', '🇬🇧 English'],
+  ['fa', 'فارسی 🇮🇷'], ['tr', '🇹🇷 Türkçe'],
+];
+const TEXT = {
+  uz: { pick: 'Tilni tanlang', open: 'Ilovani ochish', welcome: "Bizning botimizga xush kelibsiz! Bu bot yuklarni topish va boshqarishda yordam beradi.\n\n/start - Botni qayta ishga tushiradi.\n/settings - Sozlamalar bo'limida ilova tilini o'zgartirishingiz mumkin." },
+  ru: { pick: 'Выберите язык', open: 'Открыть приложение', welcome: 'Добро пожаловать! Бот помогает находить грузы и управлять ими.\n\n/start - перезапуск бота.\n/settings - смена языка.' },
+  en: { pick: 'Choose your language', open: 'Open app', welcome: 'Welcome! This bot helps you find and manage cargo.\n\n/start - restart the bot.\n/settings - change the language.' },
+};
+const t = (lang) => TEXT[lang] || TEXT.uz;
+
+export function createBot(token, webAppUrl, db) {
   const api = (method, body) =>
     fetch(`https://api.telegram.org/bot${token}/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -26,25 +38,45 @@ export function createBot(token, webAppUrl) {
 
   const notify = (chatId, text) => api('sendMessage', { chat_id: chatId, text });
 
+  const userLang = (tgId) => db.prepare('SELECT lang FROM users WHERE tg_id = ?').get(tgId)?.lang;
+  const setLang = (from, lang) => {
+    db.prepare('INSERT INTO users (tg_id, name, lang) VALUES (?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET lang = excluded.lang')
+      .run(from.id, [from.first_name, from.last_name].filter(Boolean).join(' '), lang);
+  };
+  const langKeyboard = () => {
+    const rows = [];
+    for (let i = 0; i < LANGS.length; i += 2) rows.push(LANGS.slice(i, i + 2).map(([, label]) => ({ text: label })));
+    return { keyboard: rows, resize_keyboard: true, one_time_keyboard: true };
+  };
+  const askLang = (chatId, lang) => api('sendMessage', { chat_id: chatId, text: t(lang).pick, reply_markup: langKeyboard() });
+
   async function handle(update) {
     const m = update.message;
-    if (!m?.text) return;
-    if (m.text.startsWith('/start') || m.text.startsWith('/help')) {
-      await api('sendMessage', {
-        chat_id: m.chat.id,
-        text: "Yuk Logistika botiga xush kelibsiz!\nYuk e'lon qiling, yuk toping va reyslarni kuzating.",
-        reply_markup: webAppUrl
-          ? { inline_keyboard: [[{ text: 'Ilovani ochish', web_app: { url: webAppUrl } }]] }
-          : undefined,
-      });
+    if (!m?.text || m.chat.type !== 'private') return;
+    const lang = userLang(m.from.id) || 'uz';
+    if (m.text.startsWith('/start')) {
+      return userLang(m.from.id) ? sendWelcome(m.chat.id, lang) : askLang(m.chat.id, lang);
+    }
+    if (m.text.startsWith('/settings')) return askLang(m.chat.id, lang);
+    const picked = LANGS.find(([, label]) => label === m.text);
+    if (picked) {
+      setLang(m.from, picked[0]);
+      return sendWelcome(m.chat.id, picked[0]);
     }
   }
+  const sendWelcome = (chatId, lang) => api('sendMessage', {
+    chat_id: chatId, text: t(lang).welcome,
+    reply_markup: webAppUrl
+      ? { inline_keyboard: [[{ text: t(lang).open, web_app: { url: webAppUrl } }]] }
+      : { remove_keyboard: true },
+  });
 
   async function start() {
     const me = await api('getMe', {});
     if (!me.ok) { console.error('Bot token noto‘g‘ri yoki Telegramga ulanib bo‘lmadi:', me.description); return; }
     console.log(`Bot ishga tushdi: @${me.result.username}`);
     await api('deleteWebhook', {});
+    await api('setMyCommands', { commands: [{ command: 'start', description: 'Botni qayta ishga tushirish' }, { command: 'settings', description: 'Sozlamalar' }] });
     if (webAppUrl) {
       await api('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Ochish', web_app: { url: webAppUrl } } });
     }
@@ -52,7 +84,7 @@ export function createBot(token, webAppUrl) {
     for (;;) {
       const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] });
       if (!r.ok) { await new Promise((s) => setTimeout(s, 5000)); continue; }
-      for (const u of r.result) { offset = u.update_id + 1; handle(u).catch(console.error); }
+      for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }
   }
   return { start, notify };

@@ -6,40 +6,79 @@ import { createApp } from './app.js';
 import { validateInitData } from './telegram.js';
 
 async function setup() {
-  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true });
+  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true, adminTgIds: [99] });
   const server = app.listen(0);
   const base = `http://localhost:${server.address().port}/api`;
-  const call = async (uid, method, url, body) => {
-    const r = await fetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': uid },
-      body: body ? JSON.stringify(body) : undefined });
+  const call = async (who, method, url, body) => {
+    const headers = { 'content-type': 'application/json' };
+    if (typeof who === 'number') headers['x-dev-user'] = String(who);
+    else if (who) headers.authorization = `Bearer ${who}`;
+    const r = await fetch(base + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     return { status: r.status, body: await r.json() };
   };
   return { call, close: () => server.close() };
 }
+const onboard = (call, id, role) => call(id, 'PUT', '/me', { role, name: `U${id}` }).then(() => call(id, 'POST', '/me/complete'));
 
-test('to‘liq oqim: yuk → taklif → qabul → reys', async () => {
+test("ro'yxatdan o'tish, kirish va parol", async () => {
   const { call, close } = await setup();
-  await call(1, 'POST', '/profile', { role: 'dispatcher', inn: '123456789' });
-  await call(2, 'POST', '/profile', { role: 'driver' });
-  const load = (await call(1, 'POST', '/loads', { from_city: 'Toshkent', to_city: 'Samarqand', price: 100 })).body;
-  assert.equal((await call(2, 'GET', '/loads')).body.length, 1);
-  assert.equal((await call(2, 'POST', `/loads/${load.id}/offers`, { price: 90 })).status, 201);
-  const offers = (await call(1, 'GET', `/loads/${load.id}`)).body.offers;
-  assert.equal(offers.length, 1);
-  assert.equal((await call(1, 'POST', `/offers/${offers[0].id}/accept`)).status, 200);
-  assert.equal((await call(2, 'POST', `/loads/${load.id}/status`, { status: 'delivered' })).status, 400);
-  assert.equal((await call(2, 'POST', `/loads/${load.id}/status`, { status: 'in_transit' })).status, 200);
-  assert.equal((await call(2, 'POST', `/loads/${load.id}/status`, { status: 'delivered' })).status, 200);
+  assert.equal((await call(null, 'GET', '/me')).status, 401);
+  assert.equal((await call(null, 'POST', '/auth/register', { phone: '12', password: 'secret1' })).status, 400);
+  const reg = await call(null, 'POST', '/auth/register', { phone: '+998 97 777-77-77', password: 'secret1' });
+  assert.equal(reg.status, 201);
+  assert.equal((await call(null, 'POST', '/auth/register', { phone: '977777777', password: 'secret1' })).status, 409);
+  const me = (await call(reg.body.token, 'GET', '/me')).body;
+  assert.equal(me.phone, '+998977777777'); assert.equal(me.onboarded, false);
+  assert.equal((await call(null, 'POST', '/auth/login', { phone: '977777777', password: 'xxxxxx' })).status, 401);
+  assert.equal((await call(null, 'POST', '/auth/login', { phone: '977777777', password: 'secret1' })).status, 200);
+  for (let i = 0; i < 12; i++) await call(null, 'POST', '/auth/login', { phone: '977777777', password: 'bad' + i });
+  assert.equal((await call(null, 'POST', '/auth/login', { phone: '977777777', password: 'secret1' })).status, 429);
   close();
 });
 
-test('ruxsatlar va validatsiya', async () => {
+test("onboarding: INN, rol bir marta, rolga qarab e'lon", async () => {
   const { call, close } = await setup();
-  await call(1, 'POST', '/profile', { role: 'dispatcher' });
-  await call(2, 'POST', '/profile', { role: 'driver' });
-  assert.equal((await call(2, 'POST', '/loads', { from_city: 'a', to_city: 'b' })).status, 403);
-  assert.equal((await call(1, 'POST', '/profile', { role: 'driver', inn: '12' })).status, 400);
-  assert.equal((await call(3, 'GET', '/vehicles')).status, 403);
+  assert.equal((await call(1, 'PUT', '/me', { role: 'shipper', inn: '12' })).status, 400);
+  await onboard(call, 1, 'shipper'); await onboard(call, 2, 'carrier');
+  assert.equal((await call(1, 'PUT', '/me', { role: 'carrier' })).body.role, 'shipper');
+  assert.equal((await call(2, 'POST', '/listings', { kind: 'cargo', from_city: 'a', to_city: 'b' })).status, 403);
+  assert.equal((await call(1, 'POST', '/listings', { kind: 'transport', from_city: 'a', to_city: 'b' })).status, 403);
+  assert.equal((await call(2, 'POST', '/vehicles', { brand: 'Isuzu', year: 1800 })).status, 400);
+  assert.equal((await call(2, 'POST', '/vehicles', { brand: 'Isuzu', year: 2020 })).status, 201);
+  close();
+});
+
+test("e'lon, qidiruv, telefon obunaga bog'liq, xabar", async () => {
+  const { call, close } = await setup();
+  await onboard(call, 1, 'shipper'); await onboard(call, 2, 'carrier');
+  await call(1, 'PUT', '/me', { phone: '901112233' });
+  const l = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Samarqand', title: 'un', weight: 20, payment: 'full' })).body;
+  await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Namangan', to_city: 'Engels' });
+  const s = (await call(2, 'GET', '/listings?kind=cargo&q=Toshkentdan%20Samarqandga')).body;
+  assert.equal(s.items.length, 1); assert.equal(s.total, 1);
+  assert.equal((await call(2, 'GET', '/listings?kind=cargo')).body.total, 2);
+  assert.equal((await call(2, 'GET', '/listings?kind=transport')).body.total, 0);
+  const locked = (await call(2, 'GET', `/listings/${l.id}`)).body;
+  assert.equal(locked.contact_locked, true); assert.equal(locked.owner_phone, null);
+  assert.equal((await call(1, 'GET', `/listings/${l.id}`)).body.owner_phone, '+998901112233');
+  assert.equal((await call(2, 'POST', `/favorites/${l.id}`)).body.favorite, true);
+  assert.equal((await call(2, 'GET', '/listings?kind=cargo&favorites=1')).body.total, 1);
+
+  // obuna: kutilmoqda → admin faollashtiradi → telefon ochiladi
+  const sub = (await call(2, 'POST', '/subscriptions', { plan_id: 'd3' })).body;
+  assert.equal(sub.status, 'pending');
+  assert.equal((await call(2, 'POST', `/admin/subscriptions/${sub.id}/activate`)).status, 403);
+  await call(99, 'POST', `/admin/subscriptions/${sub.id}/activate`);
+  assert.equal((await call(2, 'GET', '/subscriptions')).body.active.length, 1);
+  assert.equal((await call(2, 'GET', `/listings/${l.id}`)).body.owner_phone, '+998901112233');
+
+  assert.equal((await call(2, 'POST', '/chats/1', { body: 'Salom' })).status, 201);
+  assert.equal((await call(1, 'GET', '/chats')).body[0].unread, 1);
+  assert.equal((await call(1, 'GET', '/chats/2')).body.messages.length, 1);
+  const st = (await call(2, 'GET', '/stats')).body;
+  assert.equal(st.cargo.total, 2); assert.equal(st.cargo.days.length, 5);
+  assert.equal((await call(2, 'DELETE', `/listings/${l.id}`)).status, 200);
+  assert.equal((await call(1, 'GET', '/listings?kind=cargo&mine=1')).body.total, 2);
   close();
 });
 
