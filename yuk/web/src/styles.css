@@ -44,3 +44,8 @@ input, select, textarea { width:100%; padding:13px 12px; border:1px solid var(--
 .bar button { flex:1; border:0; background:none; color:var(--muted); font-size:12px; font-weight:700; padding:8px 2px; border-radius:14px; } .bar button i { display:block; font-style:normal; font-size:22px; } .bar button.on { color:var(--accent); background:var(--soft); }
 .bar .plus { flex:0 0 64px; height:64px; margin-top:-34px; border-radius:99px; background:var(--accent); color:#fff; font-size:34px; line-height:1; box-shadow:0 4px 12px #5b3df580; }
 .sheet { position:fixed; inset:0; background:#0007; display:flex; align-items:flex-end; z-index:10; } .sheet .card { border-radius:24px 24px 0 0; margin:0; max-width:520px; margin-inline:auto; }
+
+.titlerow { display:flex; gap:14px; align-items:flex-start; } .titlerow h1 { font-size:22px; margin:0 0 6px; } .titlerow .ico { flex:none; }
+.inp { display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:12px; padding-left:14px; background:var(--card); } .inp span { font-size:18px; color:var(--muted); } .inp input { border:0; background:transparent; }
+.opt-tag { font-weight:400; color:var(--muted); font-size:13px; }
+.field small.opt-tag { display:inline; margin:0; }

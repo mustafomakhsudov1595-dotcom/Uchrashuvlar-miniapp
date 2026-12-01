@@ -68,7 +68,8 @@ function Onboarding({ user, onDone, onLogout }) {
   const steps = [!user.has_password && 'password', 'about', f.role === 'carrier' && 'vehicle', 'org'].filter(Boolean);
   const [i, setI] = useState(0);
   const step = steps[i];
-  const num = i + 1, total = steps.length;
+  const offset = user.has_password ? 1 : 0; // parol qadami allaqachon bajarilgan
+  const num = i + 1 + offset, total = steps.length + offset;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const years = Array.from({ length: new Date().getFullYear() - 1989 }, (_, k) => String(new Date().getFullYear() - k));
   const guard = (fn) => async () => { try { await fn(); } catch (e) { notice(e.message); } };
@@ -99,9 +100,9 @@ function Onboarding({ user, onDone, onLogout }) {
         {step === 'password' && <><h1>Parol yarating</h1><p className="muted">Keyinchalik telefon raqamingiz orqali kirish uchun parol o'rnating.</p></>}
         {step === 'about' && <><h1>O'zingiz haqingizda ayting</h1><p className="muted">Rolingizni tanlang va asosiy ma'lumotlarni kiriting.</p></>}
         {step === 'vehicle' && <><h1>Transport ma'lumotlari</h1><p className="muted">Yuk takliflarini olish uchun transport ma'lumotlarini kiriting.</p></>}
-        {step === 'org' && <><h1>Tashkilot ma'lumotlari <small className="pillx">Ixtiyoriy</small></h1><p className="muted">Ixtiyoriy — agar kompaniya orqali ishlasangiz, uni qo'shing. Keyinroq Sozlamalarda o'zgartirishingiz mumkin.</p></>}
+        {step === 'org' && <div className="titlerow"><span className="ico">🏢</span><div><h1>Tashkilot ma'lumotlari</h1><span className="pillx">Ixtiyoriy</span><p className="muted">Ixtiyoriy — agar kompaniya orqali ishlasangiz, uni qo'shing. Keyinroq Sozlamalarda qo'shishingiz yoki o'zgartirishingiz mumkin.</p></div></div>}
         <p className="muted">{total} dan {num}-qadam</p>
-        <div className="bars">{steps.map((_, n) => <i key={n} className={n < num ? 'on' : ''} />)}</div>
+        <div className="bars">{Array.from({ length: total }, (_, n) => <i key={n} className={n < num ? 'on' : ''} />)}</div>
 
         {step === 'password' && <>
           <Field label="Parol" required><input type="password" value={pw.password} onChange={(e) => setPw({ ...pw, password: e.target.value })} autoComplete="new-password" /></Field>
@@ -123,10 +124,11 @@ function Onboarding({ user, onDone, onLogout }) {
           <hr /><button className="link wide" onClick={skipVehicle}>Transportni keyin qo'shish</button>
         </>}
         {step === 'org' && <>
-          <Field label="INN (STIR)" hint="Tashkilot ma'lumotlarini avtomatik to'ldirish uchun 9 xonali INN kiriting."><input value={f.inn} onChange={set('inn')} inputMode="numeric" maxLength={9} placeholder="INN raqamini kiriting" /></Field>
-          <Field label="Tashkilot nomi"><input value={f.org} onChange={set('org')} placeholder="Tashkilot nomini kiriting" /></Field>
+          <Field label="INN (STIR)" hint="Tashkilot ma'lumotlarini avtomatik to'ldirish uchun 9 xonali INN kiriting."><div className="inp"><span>#</span><input value={f.inn} onChange={set('inn')} inputMode="numeric" maxLength={9} placeholder="INN raqamini kiriting" /></div></Field>
+          <Field label={<>Tashkilot nomi <small className="opt-tag">Ixtiyoriy</small></>}><div className="inp"><span>🏢</span><input value={f.org} onChange={set('org')} placeholder="Tashkilot nomini kiriting" /></div></Field>
+          <hr />
         </>}
-        <button className="btn" onClick={next}>{step === 'org' ? 'Sozlashni yakunlash' : 'Davom etish'}</button>
+        <button className="btn" onClick={next}>{step === 'org' ? '💾 Sozlashni yakunlash' : 'Davom etish'}</button>
         {i > 0 && <button className="link wide" onClick={() => setI(i - 1)}>Orqaga</button>}
       </div>
     </div>
