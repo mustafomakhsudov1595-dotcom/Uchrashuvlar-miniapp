@@ -1049,8 +1049,10 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     assert.match(msgs().at(-1).text, /obuna/); assert.doesNotMatch(JSON.stringify(calls), /998935551122/);
     assert.match(JSON.stringify(msgs().at(-1).reply_markup), /go=subs/);
     db.prepare("INSERT INTO subscriptions (user_id, plan_id, amount, status, pay_state, starts_at, ends_at) VALUES (2, 'm1', 60000, 'active', 'approved', ?, ?)").run(new Date().toISOString(), new Date(Date.now() + 864e5).toISOString());
-    await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `ph:${gid}`);
-    assert.match(msgs().at(-1).text, /998935551122/);
+    await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `ph:${gid}:1`);
+    const phoneEdit = calls.find((c) => c.method === 'editMessageText');       // raqam alohida xabar emas: shu xabar tahrirlanadi
+    assert.match(phoneEdit.text, /998935551122/); assert.equal(msgs().length, 0);
+    assert.deepEqual(phoneEdit.reply_markup.inline_keyboard.flat().map((b) => b.text), ['↗️ Xabarga o\'tish', '📍 Lokatsiya', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listing_events WHERE listing_id = ? AND kind = 'phone'").get(gid).n, 1);
 
     // 7) "E'lon eskirgan": ikki xil odam bildirsa yopiladi
@@ -1211,7 +1213,7 @@ test("bepul rejim (FREE_ACCESS): obunasiz ham telefon raqam ochiladi", async () 
       const bot = createBot('t', 'https://app.example.com', db, { distance: false, freeAccess: free });
       calls.length = 0;
       await bot.handleUpdate({ callback_query: { id: 'c' + free, from: { id: free ? 2 : 2 }, data: `ph:${lid}`, message: { message_id: 5, chat: { id: 2 } } } });
-      const txt = calls.filter((c) => c.method === 'sendMessage').map((c) => c.text).join(' ');
+      const txt = calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText').map((c) => c.text).join(' ');
       assert.equal(/998938200831/.test(txt), free);
       await new Promise((r) => setTimeout(r, 650));
     }

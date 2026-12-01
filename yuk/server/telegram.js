@@ -629,14 +629,14 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   // Batafsil ko'rinish: asl matn, hisoblagichlar va amallar
   const eventCount = (id, kind) => db.prepare('SELECT COUNT(*) AS n FROM listing_events WHERE listing_id = ? AND kind = ?').get(id, kind).n;
   const msgLink = (l) => (l.source === 'group' && String(l.source_chat).startsWith('-100') && l.source_msg ? `https://t.me/c/${String(l.source_chat).slice(4)}/${l.source_msg}` : null); // yozgan odamning guruhdagi xabari
-  function detailView(l, idx, lang) {
+  function detailView(l, idx, lang, phone) {
     const F = fl(lang);
     const card = formatCard(l, idx);
     const original = l.description ? `\n\n${esc(maskContacts(l.description).slice(0, 700))}` : '';
-    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}`;
+    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}${phone === undefined ? '' : `\n\n📞 <b>${phone ? esc(phone) : esc(F.noContact)}</b>`}`;
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
-    const rows = [[{ text: F.phone, callback_data: `ph:${l.id}` }, { text: F.goto, callback_data: `gt:${l.id}` }],
+    const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}` }],
       [{ text: bx(lang).loc, callback_data: `loc:${l.id}` }, { text: F.stale, callback_data: `old:${l.id}` }],
       [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
     return { text, rows };
@@ -720,8 +720,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       }
       await ack();
       markEvent('phone');
-      const contact = l.contact || l.owner_phone;
-      await say(chatId, contact ? `📞 <b>${esc(contact)}</b>` : F.noContact);
+      const v = detailView(l, Number(a2) || 1, lang, l.contact || l.owner_phone || null); // xabar tahrirlanadi: raqam shu xabarning o'zida chiqadi
+      await edit(v.text, v.rows);
       return true;
     }
     if (action === 'old') { // "e'lon eskirgan": 2 xil foydalanuvchi bildirsa e'lon yopiladi
