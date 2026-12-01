@@ -91,7 +91,7 @@ async function createOrder(req, env) {
       chat_id: adminId,
       text: `🍌 Yangi buyurtma #${seq}\n\n${lines}\n\n💰 Jami: ${money(total)}\n\n👤 ${name}\n📞 ${phone}\n📍 ${address}` +
         (order.note ? `\n💬 ${order.note}` : '') + (user ? `\n✈️ ${user.username ? '@' + user.username : user.id}` : ''),
-      reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: env.WEBAPP_URL + '/#admin' } }]] },
+      reply_markup: { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: env.WEBAPP_URL + '/?admin=1' } }]] },
     }).catch(() => {});
   }
   if (user) await tgApi(env, 'sendMessage', { chat_id: user.id, text: `✅ Buyurtma #${seq} qabul qilindi!\n💰 Jami: ${money(total)}\n🚚 Qo'qon bo'ylab 1 soat ichida yetkazamiz.\n📞 94 858 07 77` }).catch(() => {});
@@ -186,7 +186,7 @@ export default {
       await tgApi(env, 'sendMessage', { chat_id: chat, text: `Chat ID: ${chat}` });
     } else if (/^\/admin(\s|$)/.test(m.text || '')) {
       const arg = m.text.replace(/^\/admin\s*/, '').trim();
-      const btn = { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: env.WEBAPP_URL + '/#admin' } }]] };
+      const btn = { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: env.WEBAPP_URL + '/?admin=1' } }]] };
       if (arg) {
         // parol chatda qolmasligi uchun xabarni o'chiramiz
         await tgApi(env, 'deleteMessage', { chat_id: chat, message_id: m.message_id }).catch(() => {});

@@ -125,7 +125,7 @@ function Login({ onOk }) {
         <input type="password" autoFocus placeholder="Parol" value={pw} onChange={(e) => setPw(e.target.value)} />
         {err && <div className="err">{err}</div>}
         <button className="add big wide" disabled={!pw || busy}>{busy ? 'Tekshirilmoqda…' : 'Kirish'}</button>
-        <a className="link" href="#" onClick={() => { location.hash = ''; }}>← Do'konga qaytish</a>
+        <a className="link" href="#" onClick={() => { history.replaceState(null, '', location.pathname); location.reload(); }}>← Do'konga qaytish</a>
       </form>
     </div>
   );

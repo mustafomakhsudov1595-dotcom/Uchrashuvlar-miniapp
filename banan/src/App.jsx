@@ -8,6 +8,7 @@ const tg = window.Telegram?.WebApp;
 const fmt = (n) => n.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ' + CURRENCY;
 const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
 export const img = (f) => (f?.startsWith('u:') ? `${API}/img/${f.slice(2)}` : `./img/${f}`);
+const wantsAdmin = () => /(^|[?&#])admin(=|&|$)/.test(location.search + location.hash);
 const CatCtx = createContext({ cats: [], products: [] });
 const useCat = () => useContext(CatCtx);
 const STATUS = { new: ['Yangi', '#ffd60a'], accepted: ['Qabul qilindi', '#2ee59d'], delivering: ["Yo'lda", '#4db8ff'], done: ['Yetkazildi', '#2ee59d'], cancelled: ['Bekor qilindi', '#ff4d4d'] };
@@ -420,8 +421,8 @@ export default function App() {
 
   const TABS = [['home', 'Bosh', 'home'], ['catalog', 'Katalog', 'grid'], ['cart', 'Savat', 'cart'], ['orders', 'Buyurtmalar', 'bag'], ['info', 'Info', 'info']];
 
-  const [isAdmin, setIsAdmin] = useState(location.hash === '#admin');
-  useEffect(() => { const h = () => setIsAdmin(location.hash === '#admin'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h); }, []);
+  const [isAdmin, setIsAdmin] = useState(wantsAdmin());
+  useEffect(() => { const h = () => setIsAdmin(wantsAdmin()); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h); }, []);
   if (isAdmin) return <Admin defaults={DEFAULT_CATALOG} />;
 
   return (
