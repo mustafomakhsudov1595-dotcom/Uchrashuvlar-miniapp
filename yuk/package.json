@@ -1,0 +1,23 @@
+{
+  "name": "yuk-logistika",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev:server": "DEV_AUTH=1 node --experimental-sqlite server/index.js",
+    "dev:web": "vite web",
+    "build": "vite build web",
+    "start": "node server/index.js",
+    "test": "node --test server/app.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.1.2",
+    "vite": "^8.3.5"
+  }
+}
