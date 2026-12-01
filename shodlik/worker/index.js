@@ -285,6 +285,12 @@ async function adminApi(env, req, url, user) {
     await env.KV.put('promos', JSON.stringify(promos)); return json({ ok: true });
   }
   if (path === 'promodel' && req.method === 'POST') { const promos = await getPromos(env); delete promos[normCode(body.code)]; await env.KV.put('promos', JSON.stringify(promos)); return json({ ok: true }); }
+  if (path === 'imgtarget' && req.method === 'POST') { // rasmlarni bot chatidan qabul qilish uchun mahsulotni belgilash
+    const pr = (await getCatalog(env)).find((x) => x.id === Number(body.id)); if (!pr) return json({ error: 'not found' }, 404);
+    await env.KV.put('imgt:' + user.id, JSON.stringify({ id: pr.id, ts: Date.now() }), { expirationTtl: 1800 });
+    await tg(env, 'sendMessage', { chat_id: user.id, parse_mode: 'HTML', text: `📷 <b>${esc(pr.name)}</b> uchun rasmlarni shu chatga yuboring (jami 10 tagacha, hozir ${pr.images.length} ta).\n\nRasmlarni <b>oddiy rasm</b> sifatida yuboring (fayl emas). Tugagach /tayyor deb yozing.` });
+    return json({ ok: true });
+  }
   if (path === 'cats') return json({ cats: await getCats(env) });
   if (path === 'cat' && req.method === 'POST') { // yangi kategoriya yoki mavjudini tahrirlash
     const cats = [...(await getCats(env))]; const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
@@ -359,6 +365,7 @@ async function adminCmd(env, chat, raw, text) {
   const send = (t) => tg(env, 'sendMessage', { chat_id: chat, parse_mode: 'HTML', text: t });
   const ovr = await getOvr(env); const save = () => env.KV.put('ovr', JSON.stringify(ovr));
   const pr = PRODUCTS.find((p) => p.id === id);
+  if (c === '/tayyor') { await env.KV.delete('imgt:' + chat); await send('✅ Tayyor! Rasmlar saqlandi. Admin ilovada ko‘rishingiz mumkin.'); return true; }
   if (c === '/admin_yordam') { await send(ADMIN_HELP); return true; }
   if (c === '/mahsulotlar') {
     const cat = await getCatalog(env); let out = '📋 <b>Mahsulotlar</b> (ID · nom · narx)\n'; const parts = [];
@@ -393,6 +400,23 @@ async function adminCmd(env, chat, raw, text) {
   return false;
 }
 
+async function handlePhoto(env, chat, msg) {
+  const t = JSON.parse((await env.KV.get('imgt:' + chat)) || 'null'); const say = (x) => tg(env, 'sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x });
+  if (!t) return say('ℹ️ Rasm qaysi mahsulotga qo‘shilishini bilmayman. Admin ilovada mahsulotni oching va «📨 Rasmni bot orqali yuborish» tugmasini bosing.');
+  const pr = (await getCatalog(env)).find((x) => x.id === t.id); if (!pr) return say('❌ Mahsulot topilmadi.');
+  if (pr.images.length >= 10) return say('⚠️ 10 ta rasm to‘ldi. Ortiqchasi qo‘shilmadi. /tayyor');
+  const ph = msg.photo[msg.photo.length - 1]; const f = await tg(env, 'getFile', { file_id: ph.file_id });
+  if (!f.ok) return say('❌ Rasmni olib bo‘lmadi, qayta yuboring.');
+  const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`); if (!res.ok) return say('❌ Rasm yuklanmadi, qayta yuboring.');
+  const buf = new Uint8Array(await res.arrayBuffer()); if (buf.length > 3e6) return say('❌ Rasm juda katta.');
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  const key = `${t.id}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; await env.KV.put('img:' + key, btoa(bin)); const url = '/api/img/' + key;
+  const images = [...pr.images, url];
+  if (PRODUCTS.some((x) => x.id === t.id)) { const ovr = await getOvr(env); (ovr[t.id] = ovr[t.id] || {}).images = images; await env.KV.put('ovr', JSON.stringify(ovr)); }
+  else { const custom = await getCustom(env); const c = custom.find((x) => x.id === t.id); if (c) { c.images = images; delete c.art; await env.KV.put('custom', JSON.stringify(custom)); } }
+  return say(`✅ Rasm qo‘shildi: <b>${esc(pr.name)}</b> (${images.length}/10)${images.length < 10 ? '\nYana yuborishingiz mumkin yoki /tayyor' : ''}`);
+}
+
 async function handle(env, msg, origin) {
   const chat = msg.chat.id, app = origin + '/', name = esc(msg.from?.first_name || "do'stim");
   const raw = (msg.text || '').trim(); const text = raw.toLowerCase().split('@')[0];
@@ -404,6 +428,7 @@ async function handle(env, msg, origin) {
     return tg(env, 'sendMessage', { chat_id: chat, text: r.reason === 'locked' ? '⛔ Juda ko‘p urinish. 1 soatdan keyin qayta urinib ko‘ring.' : '⛔ Noto‘g‘ri yoki ishlatilgan kod.' });
   }
   const admins = await getAdmins(env);
+  if (admins.includes(chat) && msg.photo) return handlePhoto(env, chat, msg);
   if (admins.includes(chat) && text.startsWith('/') && (await adminCmd(env, chat, raw, text))) return;
   if (text.startsWith('/start')) {
     await tg(env, 'sendPhoto', { chat_id: chat, photo: origin + '/banner.jpg', parse_mode: 'HTML', reply_markup: replyKb(app, (await getAdmins(env)).includes(chat)),

@@ -108,11 +108,21 @@ function Orders() {
 
 /* ---------- Mahsulotlar (kategoriyalar bo'yicha) ---------- */
 const MAXIMG = 10;
-const resize = (file) => new Promise((res) => {
+const readImg = (file) => new Promise((res) => {
   const im = new Image(); const url = URL.createObjectURL(file);
-  im.onload = () => { const s = Math.min(1, 800 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8)); };
-  im.onerror = () => res(null); im.src = url;
+  im.onload = () => res({ src: im, w: im.naturalWidth || im.width, h: im.naturalHeight || im.height, done: () => URL.revokeObjectURL(url) });
+  im.onerror = () => { URL.revokeObjectURL(url); res(null); }; im.src = url;
 });
+async function resize(file) { // katta telefon rasmini 800px JPEG ga kichraytiradi; o'qib bo'lmasa null
+  let r = await readImg(file);
+  if (!r && window.createImageBitmap) { try { const b = await createImageBitmap(file); r = { src: b, w: b.width, h: b.height, done: () => b.close?.() }; } catch { r = null; } }
+  if (!r || !r.w || !r.h) return null;
+  try {
+    const s = Math.min(1, 800 / Math.max(r.w, r.h)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r.w * s)); c.height = Math.max(1, Math.round(r.h * s));
+    c.getContext('2d').drawImage(r.src, 0, 0, c.width, c.height); r.done(); const d = c.toDataURL('image/jpeg', 0.8);
+    return d.startsWith('data:image/jpeg') ? d : null;
+  } catch { return null; }
+}
 
 // Rasm bo'lmasa kategoriyaga mos qadoq avtomatik tanlanadi (qo'lda tanlash shart emas)
 const DEFART = { oil: ['bottle', '#ffd84d'], drink: ['bottle', '#ff9a3c'], sweet: ['bar', '#7a4a2a'], bread: ['loaf'], grocery: ['bag', '#e2c36b'], dairy: ['carton', '#cfe3ff'], meat: ['meat'], fruit: ['fruit', '#ff7a5a', null, 'apple'], tea: ['tea', '#3b6b3a'], home: ['box', '#3a8fe8'] };
@@ -124,16 +134,24 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false });
   const [f, setF] = useState(() => (isNew ? blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id) : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const file = useRef(null); const nameRef = useRef(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const [prog, setProg] = useState(''); const nameRef = useRef(null);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const addFiles = async (e) => {
-    const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return; setBusy(true);
-    const out = []; for (const x of fl) { const d = await resize(x); if (d) out.push({ url: d, src: d }); }
-    setImgs((l) => [...l, ...out].slice(0, MAXIMG)); setBusy(false); haptic();
+    const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return;
+    setBusy(true); setErr(''); const out = []; let bad = 0;
+    for (let k = 0; k < fl.length; k++) { setProg(`Rasm ${k + 1}/${fl.length} tayyorlanmoqda…`); const d = await resize(fl[k]); if (d) out.push({ url: d, src: d }); else bad++; }
+    setImgs((l) => [...l, ...out].slice(0, MAXIMG)); setBusy(false); setProg(''); haptic();
+    if (bad) setErr(`${bad} ta rasmni o'qib bo'lmadi (format qo'llab-quvvatlanmaydi). Boshqa rasm tanlang yoki «Rasmni bot orqali yuborish» tugmasini bosing.`);
   };
   const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
   const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
-  const save = async (again) => {
+  const toBot = async (id) => {
+    const r = await api('imgtarget', { id });
+    if (!r.ok) { setErr("Botga ulab bo'lmadi, qayta urinib ko'ring"); return; }
+    const msg = 'Endi rasmlarni shu bot chatiga yuboring (10 tagacha, oddiy rasm sifatida). Tugagach /tayyor deb yozing.';
+    tg?.showPopup ? tg.showPopup({ title: 'Rasm yuborish', message: msg, buttons: [{ type: 'ok' }] }, () => tg.close()) : window.alert(msg);
+  };
+  const save = async (again, bot) => {
     setBusy(true); setErr('');
     const body = { id: p?.id || 0, name: f.name.trim(), cat: f.cat, size: f.size, desc: f.desc, price: Number(f.price), oldPrice: Number(f.oldPrice) || 0, hidden: f.hidden, images: imgs.map((i) => i.url) };
     if (isNew && !imgs.length) body.art = defArt(f.cat, f.name.trim(), f.size);
@@ -141,9 +159,10 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     if (r.ok) {
       notify();
       if (isNew) { try { localStorage.setItem('adm-cat', f.cat); } catch {} }
-      if (again) { onAdded(); setFlash(`✓ «${body.name}» qo'shildi`); setF(blank(f.cat)); setImgs([]); setTimeout(() => setFlash(''), 2200); setTimeout(() => nameRef.current?.focus(), 50); }
+      if (bot) { await toBot(r.product?.id || p?.id); onSaved(); }
+      else if (again) { onAdded(); setFlash(`✓ «${body.name}» qo'shildi`); setF(blank(f.cat)); setImgs([]); setTimeout(() => setFlash(''), 2200); setTimeout(() => nameRef.current?.focus(), 50); }
       else onSaved();
-    } else { setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : r.status === 413 ? 'Rasmlar juda katta, kamroq rasm tanlang' : "Saqlanmadi, qayta urinib ko'ring"); notify('error'); }
+    } else { setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : `Saqlanmadi (${r.status || 'internet yo\'q'}${r.error ? ': ' + r.error : ''}). Qayta urinib ko'ring.`); notify('error'); }
     setBusy(false);
   };
   const ask = (t, go) => (tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go());
@@ -153,9 +172,9 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
 
   const Photos = (
     <>
-      <input ref={file} type="file" accept="image/*" multiple hidden onChange={addFiles} />
       <div className="igrid">
-        {imgs.length < MAXIMG && <button className="iadd" disabled={busy} onClick={() => file.current.click()}>{busy ? '…' : '📷'}<small>{busy ? 'Yuklanmoqda' : "Rasm qo'shish"}</small></button>}
+        {imgs.length < MAXIMG && <label className={'iadd' + (busy ? ' dis' : '')}>{busy ? '⏳' : '📷'}<small>{busy ? (prog || 'Yuklanmoqda') : "Rasm qo'shish"}</small>
+          <input className="fileover" type="file" accept="image/*" multiple disabled={busy} onChange={addFiles} /></label>}
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
             <img src={im.src} alt="" />
@@ -183,6 +202,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
       {err && <div className="err">{err}</div>}
       <button className="cta" disabled={!ok} onClick={() => save(false)}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
       <button className="cta ghost" disabled={!ok} onClick={() => save(true)}>＋ Saqlash va yana qo'shish</button>
+      <button className="link" disabled={!ok} onClick={() => save(false, true)}>📨 Saqlash va rasmni bot orqali yuborish</button>
     </Sheet>
   );
 
@@ -204,6 +224,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
       <p className="muted small left">Birinchi rasm — asosiy. ★ bosib boshqasini asosiy qilishingiz mumkin.</p>
       {err && <div className="err">{err}</div>}
       <button className="cta" disabled={!ok} onClick={() => save(false)}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      <button className="link" disabled={busy} onClick={() => toBot(p.id)}>📨 Rasmni bot orqali yuborish</button>
       {p?.custom && <button className="link dngt" onClick={del}>Mahsulotni o'chirish</button>}
       {builtin && <button className="link dngt" onClick={reset}>Asl holatiga qaytarish</button>}
     </Sheet>
