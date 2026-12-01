@@ -1036,7 +1036,7 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     const det = calls.find((c) => c.method === 'editMessageText');
     assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1\s+📞 0/);
     const btns = det.reply_markup.inline_keyboard.flat();
-    assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '📍 Lokatsiya', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
+    assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
     await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `gt:${gid}`);   // xabarga o'tish: ikki tugma (mini ilova + guruh)
     const two = msgs().at(-1).reply_markup.inline_keyboard.flat();
     assert.match(two[0].web_app.url, new RegExp(`go=listing&id=${gid}`));
@@ -1138,14 +1138,7 @@ test("menyu bot ichida: e'lonlarim, e'lon qo'shish (yuk/prisep), sozlamalar, lok
     await wait(); await press('set:role:carrier');
     assert.equal(db.prepare('SELECT role FROM users WHERE tg_id = 7').get().role, 'carrier');
 
-    // lokatsiya (Batafsil ichida)
     const lid = db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country) VALUES ('cargo', 1, 'Buxoro', 'O''zbekiston', 'Moskva', 'Rossiya')").run().lastInsertRowid;
-    await wait(); calls.length = 0; await press(`loc:${lid}:1`);
-    assert.equal(calls.filter((c) => c.method === 'sendLocation' || c.method === 'sendMessage').length, 0);   // alohida xabar yo'q: shu xabar tahrirlanadi
-    const le = calls.find((c) => c.method === 'editMessageText');
-    const lb = le.reply_markup.inline_keyboard.flat();
-    assert.equal(lb.filter((b) => /google\.com\/maps/.test(b.url || '')).length, 2); assert.equal(lb.filter((b) => /yandex\.com\/maps/.test(b.url || '')).length, 2);
-    assert.equal(lb.at(-1).callback_data, `d:${lid}:1`);                                                   // Orqaga
     // admin "E'lon eskirgan" bossa e'lon darhol yopiladi
     db.prepare('UPDATE users SET is_admin = 1 WHERE tg_id = 7').run();
     await wait(); await press(`old:${lid}`);

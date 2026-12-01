@@ -637,7 +637,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
     const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}` }],
-      [{ text: bx(lang).loc, callback_data: `loc:${l.id}:${idx}` }, { text: F.stale, callback_data: `old:${l.id}` }],
+      [{ text: F.stale, callback_data: `old:${l.id}` }],
       [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
     if (places) { // lokatsiya ko'rinishi: shu xabarning o'zida joylar va xarita havolalari (Google Maps, Yandex Navigator) + Orqaga
       const lines = places.map((p) => `${p.label}: <b>${esc(p.city)}</b>`).join('\n');
