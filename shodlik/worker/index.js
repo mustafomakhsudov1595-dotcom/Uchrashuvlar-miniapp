@@ -317,6 +317,10 @@ async function adminApi(env, req, url, user) {
     await env.KV.put('promos', JSON.stringify(promos)); return json({ ok: true });
   }
   if (path === 'promodel' && req.method === 'POST') { const promos = await getPromos(env); delete promos[normCode(body.code)]; await env.KV.put('promos', JSON.stringify(promos)); return json({ ok: true }); }
+  if (path === 'addimage' && req.method === 'POST') { // fonda tayyorlangan rasmni keyin qo'shish
+    const d = String(body.image || ''); if (!d.startsWith('data:image/jpeg;base64,') || d.length > 900000) return json({ error: 'invalid' }, 400);
+    const r = await addImageToProduct(env, Number(body.id), d.split(',')[1]); return json(r, r.ok ? 200 : r.error === 'full' ? 409 : 404);
+  }
   if (path === 'imgtarget' && req.method === 'POST') { // rasmlarni bot chatidan qabul qilish uchun mahsulotni belgilash
     const pr = (await getCatalog(env)).find((x) => x.id === Number(body.id)); if (!pr) return json({ error: 'not found' }, 404);
     await env.KV.put('imgt:' + user.id, JSON.stringify({ id: pr.id, ts: Date.now() }), { expirationTtl: 1800 });
@@ -437,6 +441,15 @@ async function adminCmd(env, chat, raw, text) {
     return true;
   }
   return false;
+}
+
+async function addImageToProduct(env, pid, b64) { // bitta rasmni (base64 JPEG) mahsulotga qo'shadi
+  const pr = (await getCatalog(env)).find((x) => x.id === pid); if (!pr) return { error: 'not found' };
+  if (pr.images.length >= 10) return { error: 'full', n: pr.images.length };
+  const key = `${pid}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; await env.KV.put('img:' + key, b64); const url = '/api/img/' + key; const images = [...pr.images, url];
+  if (PRODUCTS.some((x) => x.id === pid)) { const ovr = await getOvr(env); (ovr[pid] = ovr[pid] || {}).images = images; await env.KV.put('ovr', JSON.stringify(ovr)); }
+  else { const custom = await getCustom(env); const c = custom.find((x) => x.id === pid); if (c) { c.images = images; delete c.art; await env.KV.put('custom', JSON.stringify(custom)); } }
+  return { ok: true, n: images.length, name: pr.name };
 }
 
 async function handlePhoto(env, chat, msg) {

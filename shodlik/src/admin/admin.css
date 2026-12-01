@@ -128,3 +128,11 @@
 .procbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:12px 14px;border-radius:14px;background:rgba(255,138,0,.14)}
 .procbar div{display:flex;flex-direction:column;min-width:0}.procbar b{font-size:13.5px;font-weight:700;line-height:1.25}.procbar small{color:var(--muted);font-size:12px;margin-top:2px}
 .procbar button{flex:none;padding:9px 14px;border-radius:11px;background:rgba(255,59,48,.14);color:#ff3b30;font-weight:700;font-size:13.5px}
+/* fon rasm navbati */
+.islot.pend{display:flex;align-items:center;justify-content:center;background:var(--fill);box-shadow:none}.islot.pend.bad{background:rgba(255,59,48,.12)}
+.pspin,.pbad{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px;text-align:center}.pspin small,.pbad small{font-size:10.5px;line-height:1.2;color:var(--muted);font-weight:600}.pbad{font-size:26px}
+.sp{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--tint);animation:spin .8s linear infinite;display:block;flex:none}
+.iadd.cam{border-color:rgba(0,122,255,.5);color:#007aff}
+.bgstat{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--sb));max-width:536px;margin:0 auto;z-index:50;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.25);border:1px solid var(--line);animation:vin .3s var(--ease)}
+.bgstat div{flex:1;min-width:0;display:flex;flex-direction:column}.bgstat b{font-size:13.5px;line-height:1.25}.bgstat small{font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bgstat button{flex:none;width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--muted)}.bgstat.okk{border-color:rgba(48,161,78,.5)}.bgstat.okk b{color:var(--green)}.bgstat.bad{border-color:rgba(255,59,48,.5)}

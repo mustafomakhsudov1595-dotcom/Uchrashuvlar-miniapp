@@ -32,67 +32,39 @@ export async function sniff(file) { // faylning haqiqiy turi (kengaytma yoki MIM
   return t.replace('image/', '') || ext || "noma'lum";
 }
 
-/* ---------- Worker (asosiy yo'l) ---------- */
-const WORKER_SRC = `
-self.onmessage = async (e) => {
-  try {
-    if (e.data.hang) return; // sinov uchun
-    const { file, max } = e.data; let bmp = null;
-    const tries = file.size > 5e6 ? [1600, 1000, 600] : [0, 1000, 600];
-    for (const w of tries) { try { bmp = await createImageBitmap(file, w ? { resizeWidth: w, resizeQuality: 'medium' } : {}); if (bmp && bmp.width) break; } catch (_) {} }
-    if (!bmp) { self.postMessage({ ok: false }); return; }
-    const s = Math.min(1, max / Math.max(bmp.width, bmp.height)); const w = Math.max(1, Math.round(bmp.width * s)), h = Math.max(1, Math.round(bmp.height * s));
-    const oc = new OffscreenCanvas(w, h); const g = oc.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
-    const blob = await oc.convertToBlob({ type: 'image/jpeg', quality: 0.82 }); self.postMessage({ ok: true, blob });
-  } catch (_) { self.postMessage({ ok: false }); }
-};`;
+/* ---------- Workerlar (haqiqiy fayllar: /vendor/*.js — Blob/CSP muammosi yo'q, OffscreenCanvas talab qilinmaydi) ---------- */
 const blobToURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(blob); });
-async function viaWorker(file) {
-  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || dbg().noWorker) return null;
-  let url, w;
+const workerUrl = (name) => new URL('../vendor/' + name, location.href).href;
+const canvasJpeg = (draw, w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); draw(g, c); const d = c.toDataURL('image/jpeg', 0.82); return d.startsWith('data:image/jpeg') && d.length > 200 ? d : null; };
+
+async function viaWorker(file, ctl) { // data URL | 'timeout' | null
+  if (typeof Worker === 'undefined' || dbg().noWorker) return null;
+  let w;
   try {
-    url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })); w = new Worker(url);
+    w = new Worker(workerUrl('img-worker.js')); ctl.kill = () => { try { w.terminate(); } catch { /* */ } };
     const r = await T(new Promise((res) => { w.onmessage = (e) => res(e.data); w.onerror = () => res(null); w.postMessage({ file, max: MAXSIDE, hang: dbg().workerHang }); }), 14000);
-    if (r === TIMEOUT) return 'timeout'; if (!r || !r.ok || !r.blob) return null;
-    const d = await T(blobToURL(r.blob), 6000); return typeof d === 'string' && d.startsWith('data:image/jpeg') ? d : null;
-  } catch { return null; } finally { try { w?.terminate(); } catch { /* */ } try { url && URL.revokeObjectURL(url); } catch { /* */ } }
+    if (r === TIMEOUT) return 'timeout'; if (!r || !r.ok || !r.bmp) return null;
+    const b = r.bmp; const d = canvasJpeg((g) => g.drawImage(b, 0, 0), b.width, b.height); b.close?.(); return d;
+  } catch { return null; } finally { try { w?.terminate(); } catch { /* */ } ctl.kill = null; }
 }
 
-/* ---------- HEIC/HEIF: libheif (WASM) fon oqimida — UI qotmaydi, to'xtatish mumkin ---------- */
-const HEIC_WORKER = `
-self.onmessage = async (e) => {
+async function viaHeicWorker(file, stage, ctl) { // data URL | 'timeout' | 'stall' | 'err:<sabab>' | null (Worker yo'q)
+  if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined' || dbg().noHeicWorker) return null;
+  let w, iv;
   try {
-    const { file, libUrl, max, hang } = e.data; if (hang) return;
-    self.postMessage({ stage: 'dekoder yuklanmoqda' }); importScripts(libUrl);
-    const lib = await Promise.resolve(self.libheif());
-    self.postMessage({ stage: 'HEIC ochilmoqda' });
-    const buf = new Uint8Array(await file.arrayBuffer()); const imgs = new lib.HeifDecoder().decode(buf);
-    if (!imgs || !imgs.length) throw new Error('bosh');
-    const img = imgs[0]; const w = img.get_width(), h = img.get_height();
-    self.postMessage({ stage: 'rasm dekodlanmoqda (' + w + '×' + h + ')' });
-    const out = { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
-    await new Promise((res, rej) => img.display(out, (r) => (r ? res() : rej(new Error('display')))));
-    self.postMessage({ stage: 'kichraytirilmoqda' });
-    const s = Math.min(1, max / Math.max(w, h)); const rw = Math.max(1, Math.round(w * s)), rh = Math.max(1, Math.round(h * s));
-    const bmp = await createImageBitmap(new ImageData(out.data, w, h), { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'high' });
-    const oc = new OffscreenCanvas(rw, rh); const g = oc.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, rw, rh); g.drawImage(bmp, 0, 0);
-    self.postMessage({ ok: true, blob: await oc.convertToBlob({ type: 'image/jpeg', quality: 0.82 }) });
-  } catch (err) { self.postMessage({ ok: false, why: String((err && err.message) || err).slice(0, 60) }); }
-};`;
-async function viaHeicWorker(file, stage) { // natija: data URL | 'timeout' (dekodlash 5 daqiqadan oshdi) | 'stall' (dekoder ishga tushmadi) | null
-  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || dbg().noHeicWorker) return null;
-  let url, w, iv;
-  try {
-    url = URL.createObjectURL(new Blob([HEIC_WORKER], { type: 'text/javascript' })); w = new Worker(url);
+    w = new Worker(workerUrl('heic-worker.js')); ctl.kill = () => { try { w.terminate(); } catch { /* */ } };
     const r = await new Promise((res) => {
-      let cur = 'start', since = Date.now(); const limit = (s) => (s.startsWith('rasm dekodlanmoqda') || s === 'kichraytirilmoqda' ? 300000 : s === 'HEIC ochilmoqda' ? 25000 : 45000) * K();
-      w.onmessage = (e) => { if (e.data?.stage) { cur = e.data.stage; since = Date.now(); stage?.(cur); } else res(e.data); }; w.onerror = () => res(null);
-      iv = setInterval(() => { if (Date.now() - since > limit(cur)) res(cur.startsWith('rasm dekodlanmoqda') || cur === 'kichraytirilmoqda' ? 'timeout' : 'stall'); }, 500);
-      w.postMessage({ file, libUrl: new URL('../vendor/libheif-bundle.js', location.href).href, max: MAXSIDE, hang: dbg().heicHang });
+      let cur = 'start', since = Date.now(); const heavy = (s) => s.startsWith('rasm dekodlanmoqda') || s === 'kichraytirilmoqda';
+      const limit = (s) => (heavy(s) ? 300000 : s === 'HEIC ochilmoqda' ? 25000 : 45000) * K();
+      w.onmessage = (e) => { if (e.data?.stage) { cur = e.data.stage; since = Date.now(); stage?.(cur); } else res(e.data); };
+      w.onerror = (ev) => res({ ok: false, why: 'worker yuklanmadi' + (ev?.message ? ': ' + String(ev.message).slice(0, 40) : '') });
+      iv = setInterval(() => { if (ctl.cancelled) res({ ok: false, why: 'bekor qilindi' }); else if (Date.now() - since > limit(cur)) res(heavy(cur) ? 'timeout' : 'stall'); }, 400);
+      w.postMessage({ file, max: MAXSIDE, hang: dbg().heicHang });
     });
-    if (r === 'timeout' || r === 'stall') return r; if (!r || !r.ok || !r.blob) return null;
-    const d = await T(blobToURL(r.blob), 8000); return typeof d === 'string' && d.startsWith('data:image/jpeg') ? d : null;
-  } catch { return null; } finally { clearInterval(iv); try { w?.terminate(); } catch { /* */ } try { url && URL.revokeObjectURL(url); } catch { /* */ } }
+    if (r === 'timeout' || r === 'stall') return r;
+    if (!r || !r.ok || !r.buf) return 'err:' + (r?.why || 'noma\'lum');
+    return canvasJpeg((g) => g.putImageData(new ImageData(new Uint8ClampedArray(r.buf), r.w, r.h), 0, 0), r.w, r.h);
+  } catch (e) { return 'err:' + String(e?.message || e).slice(0, 40); } finally { clearInterval(iv); try { w?.terminate(); } catch { /* */ } ctl.kill = null; }
 }
 
 /* ---------- Asosiy oyna bosqichlari (har biri vaqt chegarali) ---------- */
@@ -151,45 +123,48 @@ function drawToJpeg(dec, kind) {
   const data = c.toDataURL('image/jpeg', 0.82); return data.startsWith('data:image/jpeg') && data.length > 200 ? data : null;
 }
 
-async function pipeline(file, stage) {
-  const log = []; stage?.('fayl turi aniqlanmoqda'); const kind = await sniff(file);
+async function pipeline(file, stage, ctl) {
+  const log = []; const dead = () => !!ctl.cancelled; const CANCEL = { ok: false, why: 'bekor qilindi' };
+  stage?.('fayl turi aniqlanmoqda'); const kind = await sniff(file); if (dead()) return CANCEL;
   const fail = (extra = '') => ({ ok: false, why: `${kind.toUpperCase()}, ${mb(file)}${extra}${log.length ? ' — ' + log.slice(-3).join(', ') : ''}` });
   if (!file.size) return { ok: false, why: "fayl bo'sh (0 MB) — rasm telefonda to'liq yuklanmagan bo'lishi mumkin (Google Photos'dan telefonga yuklab oling)" };
-  const heic = ['heic', 'avif'].includes(kind) || kind.startsWith('ftyp');
-  let d;
-  if (heic) { // HEIC/AVIF: libheif fon oqimida (eng ishonchli va UI qotmaydi)
-    stage?.('HEIC o‘girilmoqda'); const hw = await viaHeicWorker(file, stage);
-    if (typeof hw === 'string' && hw.startsWith('data:')) return { ok: true, data: hw }; log.push(hw === 'timeout' ? 'HEIC: vaqt tugadi (5 daqiqa)' : hw === 'stall' ? 'HEIC dekoder ishga tushmadi' : 'HEIC worker: ishlamadi');
+  const heic = kind === 'heic' || kind.startsWith('ftyp'); // AVIF avval brauzerning o'zida o'qiladi
+  const ok = (data) => ({ ok: true, data }); let d;
+  if (heic) { // HEIC/AVIF: libheif fon oqimida (UI qotmaydi, bekor qilish mumkin)
+    stage?.('HEIC o‘girilmoqda'); const hw = await viaHeicWorker(file, stage, ctl);
+    if (typeof hw === 'string' && hw.startsWith('data:')) return ok(hw);
+    if (dead()) return CANCEL;
+    log.push(hw === 'timeout' ? 'HEIC: vaqt tugadi (5 daqiqa)' : hw === 'stall' ? 'HEIC dekoder ishga tushmadi' : hw === null ? 'Worker/WASM yo‘q' : 'HEIC: ' + hw.slice(4));
     if (hw === 'timeout') return fail();
+    if (typeof hw === 'string' && hw.startsWith('err:') && /xotira|memory/i.test(hw)) return fail(' — rasm juda katta; «📸 Kamera» tugmasi bilan suratga oling');
+  } else { // 1) oddiy rasm: Worker
+    stage?.("rasm o'qilmoqda"); const w = await viaWorker(file, ctl);
+    if (typeof w === 'string' && w.startsWith('data:')) return ok(w); if (dead()) return CANCEL; log.push(w === 'timeout' ? 'worker: vaqt tugadi' : 'worker: ishlamadi');
+    // 2) asosiy oynada
+    const big = file.size > 5e6;
+    for (const [label, fn] of [['createImageBitmap', () => viaBitmap(file, big ? 1600 : 0)], ['<img>', () => viaImg(file)], ['FileReader', () => viaReader(file)]]) {
+      d = await step(label, fn, 9000, log, stage); if (dead()) return CANCEL; if (d) { const j = drawToJpeg(d, kind); if (j) return ok(j); }
+    }
+    // 3) MIME bilan qayta o'rash + kichraytirib ochish
+    const tb = await typedBlob(file, kind);
+    if (tb) { d = await step('MIME', async () => (await viaBitmap(tb, big ? 1600 : 0)) || (await viaImg(tb)), 9000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return ok(j); } }
+    for (const w2 of [1000, 600, 400]) { d = await step('kichraytirish ' + w2, () => viaBitmap(tb || file, w2), 7000, log, stage); if (dead()) return CANCEL; if (d) { const j = drawToJpeg(d, kind); if (j) return ok(j); } }
   }
-  // 1) Worker: asosiy oyna band bo'lmaydi, qotsa to'xtatiladi
-  if (!heic) {
-    stage?.("rasm o'qilmoqda"); const w = await viaWorker(file);
-    if (typeof w === 'string' && w.startsWith('data:')) return { ok: true, data: w }; log.push(w === 'timeout' ? 'worker: vaqt tugadi' : 'worker: ishlamadi');
+  // 4) zaxira: heic2any (asosiy oynada, sekinroq) — faqat HEIC/AVIF yoki noma'lum fayl uchun
+  if (heic || kind === 'avif' || kind === "noma'lum") {
+    stage?.('HEIC o‘girilmoqda (zaxira usul, sekinroq)'); try { d = await T(viaHeic(file), 120000); if (dead()) return CANCEL; if (d && d !== TIMEOUT) { const j = drawToJpeg(d, kind); if (j) return ok(j); } else if (d === TIMEOUT) log.push('HEIC zaxira: vaqt tugadi'); } catch (e) { log.push(e?.message === 'net' ? 'HEIC konvertor yuklanmadi — internetni tekshiring' : 'HEIC zaxira o‘girmadi'); }
   }
-  // 2) asosiy oynada
-  const big = file.size > 5e6;
-  d = !heic && (await step('createImageBitmap', () => viaBitmap(file, big ? 1600 : 0), 9000, log, stage)); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; }
-  d = !heic && (await step('<img>', () => viaImg(file), 9000, log, stage)); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; }
-  d = !heic && (await step('FileReader', () => viaReader(file), 9000, log, stage)); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; }
-  // 3) MIME bilan qayta o'rash + kichraytirib ochish
-  const tb = await typedBlob(file, kind);
-  if (tb) { d = await step('MIME', async () => (await viaBitmap(tb, big ? 1600 : 0)) || (await viaImg(tb)), 9000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; } }
-  for (const w of [1000, 600, 400]) { d = await step('kichraytirish ' + w, () => viaBitmap(tb || file, w), 7000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; } }
-  // 4) HEIC/AVIF (WASM) va boshqalar
-  if (heic || kind === "noma'lum" || !log.length) {
-    stage?.('HEIC o‘girilmoqda (zaxira usul, sekinroq)'); try { d = await T(viaHeic(file), 120000); if (d && d !== TIMEOUT) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; } else if (d === TIMEOUT) log.push('HEIC: vaqt tugadi'); } catch (e) { log.push(e?.message === 'net' ? 'HEIC konvertor yuklanmadi — internetni tekshiring' : 'HEIC o‘girilmadi'); }
-  }
-  if (kind === 'tiff') { d = await step('TIFF', () => viaTiff(file), 30000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; } }
-  d = await step('preview', () => viaEmbedded(file), 20000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return { ok: true, data: j }; }
+  if (kind === 'tiff') { d = await step('TIFF', () => viaTiff(file), 30000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return ok(j); } }
+  d = await step('preview', () => viaEmbedded(file), 20000, log, stage); if (d) { const j = drawToJpeg(d, kind); if (j) return ok(j); }
   return fail(kind === 'tiff' ? ' (RAW/TIFF)' : '');
 }
 
-export async function toJpeg(file, stage) {
-  let kind = "noma'lum";
+// ctl: { cancelled, kill } — tashqaridan bekor qilish uchun (ishlayotgan Worker darhol to'xtatiladi)
+export async function toJpeg(file, stage, ctl = {}) {
+  let wdId;
   try {
     if (!file) return { ok: false, why: 'fayl yo‘q' };
-    const wd = new Promise((r) => setTimeout(() => r({ ok: false, why: `vaqt tugadi (${mb(file)}) — rasm juda katta yoki telefon sekin. Rasmni bot orqali yuboring` }), 330000 * K()));
-    return await Promise.race([pipeline(file, stage), wd]);
-  } catch (e) { return { ok: false, why: `${kind.toUpperCase()}, ${mb(file)} — ${String(e?.message || e).slice(0, 60)}` }; }
+    const wd = new Promise((r) => { wdId = setTimeout(() => r({ ok: false, why: `vaqt tugadi (${mb(file)}) — rasm juda katta yoki telefon sekin. «📸 Kamera» yoki bot orqali yuboring` }), 330000 * K()); });
+    return await Promise.race([pipeline(file, stage, ctl), wd]);
+  } catch (e) { return { ok: false, why: `${mb(file)} — ${String(e?.message || e).slice(0, 60)}` }; } finally { clearTimeout(wdId); }
 }
