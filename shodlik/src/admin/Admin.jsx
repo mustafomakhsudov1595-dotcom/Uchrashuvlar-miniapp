@@ -124,12 +124,15 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const addFiles = async (e) => {
     const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return;
     setBusy(true); setErr(''); const out = []; const bad = [];
-    for (let k = 0; k < fl.length; k++) {
-      setProg(`Rasm ${k + 1}/${fl.length} tayyorlanmoqda…`);
-      const r = await toJpeg(fl[k]); if (r.ok) out.push({ url: r.data, src: r.data }); else bad.push(r.why);
-    }
-    setImgs((l) => [...l, ...out].slice(0, MAXIMG)); setBusy(false); setProg(''); haptic();
-    if (bad.length) setErr(`${bad.length} ta rasmni o'qib bo'lmadi: ${bad.join('; ')}. Boshqa rasm tanlang yoki «Rasmni bot orqali yuborish» tugmasini bosing.`);
+    try {
+      for (let k = 0; k < fl.length; k++) {
+        setProg(`Rasm ${k + 1}/${fl.length} tayyorlanmoqda…`);
+        const r = await toJpeg(fl[k]); if (r.ok) out.push({ url: r.data, src: r.data }); else bad.push(r.why);
+      }
+      setImgs((l) => [...l, ...out].slice(0, MAXIMG)); haptic();
+      if (bad.length) setErr(`${bad.length} ta rasmni o'qib bo'lmadi: ${bad.join('; ')}. Boshqa rasm tanlang yoki «Rasmni bot orqali yuborish» tugmasini bosing.`);
+    } catch (x) { setErr('Kutilmagan xato: ' + String(x?.message || x).slice(0, 80)); }
+    finally { setBusy(false); setProg(''); }
   };
   const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
   const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
