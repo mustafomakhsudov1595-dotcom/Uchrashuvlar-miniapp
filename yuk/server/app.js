@@ -26,7 +26,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', freeAccess = false, notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
@@ -250,7 +250,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     const l = get(`${listingSql} WHERE l.id = ?`, req.user.id, req.params.id);
     if (!l) return res.status(404).json({ error: 'Topilmadi' });
     // Telefon raqamni faqat egasi yoki faol obunachi ko'radi
-    const sub = l.owner_id === req.user.id || activeSub(req.user.id);
+    const sub = freeAccess || l.owner_id === req.user.id || activeSub(req.user.id); // freeAccess: hozircha hamma narsa bepul
     l.owner_phone = sub ? get('SELECT phone FROM users WHERE id = ?', l.owner_id).phone : null;
     l.contact_text = sub ? l.contact : null; // guruhdan olingan e'londagi aloqa (telefon yoki @username)
     l.contact_locked = !sub;
@@ -339,6 +339,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     const rows = all('SELECT * FROM subscriptions WHERE user_id = ? ORDER BY id DESC', req.user.id).map((s) => ({ ...s, title: planById(s.plan_id)?.title }));
     const now = nowIso();
     res.json({
+      free: !!freeAccess,
       active: rows.filter((s) => s.status === 'active' && s.ends_at > now),
       expired: rows.filter((s) => s.status === 'active' && s.ends_at <= now),
       pending: rows.filter((s) => s.status === 'pending' && s.pay_state !== 'cancelled'),

@@ -453,7 +453,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   const supportUser = (opts.supportUrl || '').split('/').pop();
   const supportText = (lang) => (supportUser || opts.supportPhone ? `\n\n${bx(lang).supportTitle}:\n${supportUser ? `✈️ @${supportUser}\n` : ''}${opts.supportPhone ? `📞 ${opts.supportPhone}` : ''}` : '');
   const supportRows = (lang) => (opts.supportUrl ? [[{ text: bx(lang).supportBtn, url: opts.supportUrl }]] : []);
-  const isSubscribed = (user) => !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
+  const isSubscribed = (user) => !!opts.freeAccess || !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
 
   // Topilgan e'lonlar (erkin matn va AI agent uchun ham): har biri alohida kartochka, "Batafsil" va guruhdagi xabarga o'tish tugmasi bilan
   async function sendResults(chatId, lang, q, { items }, user) {

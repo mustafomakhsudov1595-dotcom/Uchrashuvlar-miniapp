@@ -33,3 +33,4 @@ WEBAPP_URL = "https://yuk-logistika.uchrashuvlar-mini-app.workers.dev"
 BOT_USERNAME = "YukFarGo_bot"
 SUPPORT_URL = "https://t.me/YukFarGo_Admin"
 SUPPORT_PHONE = "+998953332380"
+FREE_ACCESS = "1"   # 1: hozircha hamma narsa bepul (telefonlar hammaga ochiq); pullikka o'tkazish uchun "0" qiling

@@ -278,7 +278,7 @@ function Menu({ user, go }) {
   const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['👥', 'Guruhlar', 'groups'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings'], ...(user.is_admin ? [['🛠', 'Admin panel', 'admin']] : [['🛠', 'Admin panel (parol bilan)', 'adminlogin']])];
   return (
     <div className="pad">
-      <div className="card row">{subs && (active
+      <div className="card row">{subs?.free ? <b className="grow">🎁 Hozircha hamma narsa bepul</b> : subs && (active
         ? <><b className="grow">Obuna faol: {days} kun qoldi</b></>
         : <><b className="grow bad">Faol obuna yo'q</b><button className="btn auto sm" onClick={() => go('subs')}>Obuna bo'lish</button></>)}</div>
       {items.map(([ic, t, v]) => <button key={v} className="card row item" onClick={() => go(v)}><span className="ico sm">{ic}</span><b className="grow">{t}</b><span className="chev">›</span></button>)}

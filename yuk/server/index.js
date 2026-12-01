@@ -16,10 +16,10 @@ if (!BOT_TOKEN && DEV_AUTH !== '1') { console.error('BOT_TOKEN .env faylida yoâ€
 
 const db = openDb();
 renormalize(db);
-const bot = BOT_TOKEN ? createBot(BOT_TOKEN, WEBAPP_URL, db, { adminClaim: process.env.ADMIN_PASSWORD || process.env.ADMIN_CLAIM_CODE, supportUrl: SUPPORT_URL, supportPhone: SUPPORT_PHONE, adminIds: ADMIN_TG_IDS.split(',').map(Number).filter(Boolean) }) : null;
+const bot = BOT_TOKEN ? createBot(BOT_TOKEN, WEBAPP_URL, db, { adminClaim: process.env.ADMIN_PASSWORD || process.env.ADMIN_CLAIM_CODE, freeAccess: process.env.FREE_ACCESS === '1', supportUrl: SUPPORT_URL, supportPhone: SUPPORT_PHONE, adminIds: ADMIN_TG_IDS.split(',').map(Number).filter(Boolean) }) : null;
 const app = createApp({
   db, botToken: BOT_TOKEN, devAuth: DEV_AUTH === '1',
-  botUsername: BOT_USERNAME, supportUrl: SUPPORT_URL, supportPhone: SUPPORT_PHONE, adminPassword: process.env.ADMIN_PASSWORD || process.env.ADMIN_CLAIM_CODE || '',
+  botUsername: BOT_USERNAME, supportUrl: SUPPORT_URL, supportPhone: SUPPORT_PHONE, freeAccess: process.env.FREE_ACCESS === '1', adminPassword: process.env.ADMIN_PASSWORD || process.env.ADMIN_CLAIM_CODE || '',
   adminTgIds: ADMIN_TG_IDS.split(',').map(Number).filter(Boolean),
   notify: bot ? bot.notify : undefined, sendDocument: bot ? bot.sendDocument : undefined, reingest: bot ? bot.reingest : undefined,
 });

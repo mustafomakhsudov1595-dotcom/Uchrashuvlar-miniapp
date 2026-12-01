@@ -1197,3 +1197,23 @@ test("telefon raqam, @username va havolalar matnda yashiriladi", async () => {
   assert.doesNotMatch(m, /998938200831|820 08 31|yuk_admin|yukgroup/);
   assert.match(m, /22 tonna 1500\$/);                                    // oddiy raqamlar (vazn, narx) qoladi
 });
+
+test("bepul rejim (FREE_ACCESS): obunasiz ham telefon raqam ochiladi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, lang) VALUES (1, 'Egasi', 'uz')").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang) VALUES (2, 'Boshqa', 'uz')").run();
+    const lid = db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, contact, source) VALUES ('cargo', 1, 'Buxoro', 'O''zbekiston', 'Moskva', 'Rossiya', '+998938200831', 'group')").run().lastInsertRowid;
+    for (const free of [false, true]) {
+      const bot = createBot('t', 'https://app.example.com', db, { distance: false, freeAccess: free });
+      calls.length = 0;
+      await bot.handleUpdate({ callback_query: { id: 'c' + free, from: { id: free ? 2 : 2 }, data: `ph:${lid}`, message: { message_id: 5, chat: { id: 2 } } } });
+      const txt = calls.filter((c) => c.method === 'sendMessage').map((c) => c.text).join(' ');
+      assert.equal(/998938200831/.test(txt), free);
+      await new Promise((r) => setTimeout(r, 650));
+    }
+  } finally { globalThis.fetch = realFetch; }
+});
