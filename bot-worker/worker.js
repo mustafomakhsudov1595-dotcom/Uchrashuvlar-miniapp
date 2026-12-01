@@ -24,10 +24,18 @@ export default {
     } else if (m.text === '/id') {
       await api('sendMessage', { chat_id: chat, text: `Chat ID: ${chat}` });
     } else {
-      // /start va istalgan boshqa xabar -> do'kon tugmasi
+      // /start va istalgan boshqa xabar -> chiroyli salom + do'kon tugmasi
+      const name = m.from?.first_name ? `, ${m.from.first_name}` : '';
       await api('sendMessage', {
         chat_id: chat,
-        text: "🍌 bananchi_bola — Banan bu hayot!\n\nTabiiy · Mazali · Sifatli\n🚚 Qo'qon shahar ichida bepul yetkazib berish, 1 soatda.\n\nDo'konni ochish uchun pastdagi tugmani bosing 👇",
+        text:
+          `✨ Assalomu alaykum${name}!\n\n` +
+          "🍌 <b>Madina banan markazi</b> ostonasiga xush kelibsiz.\n\n" +
+          "<i>Har bir meva — quyoshning mehri, tabiatning saxiy tortig'i. " +
+          "Shirin banan, xushbo'y mandarin, sershira olma va noyob tropik ne'matlar — barchasi dasturxoningiz ko'rki uchun sinchiklab saralab keltirilgan.</i>\n\n" +
+          "🚚 Qo'qon shahri bo'ylab yetkazish — <b>bepul</b>,\n⏱ atigi <b>1 soatda</b> eshigingizgacha.\n\n" +
+          "Mazali hayot bir tugma uzoqda 👇",
+        parse_mode: 'HTML',
         reply_markup: { keyboard: [[{ text: "🛒 Do'konni ochish", web_app: { url: env.WEBAPP_URL } }]], resize_keyboard: true },
       });
     }

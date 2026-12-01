@@ -6,6 +6,6 @@ import './styles.css';
 const tg = window.Telegram?.WebApp;
 if (tg) {
   tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#0b0b0b'); tg.setBackgroundColor('#0b0b0b'); } catch {}
+  try { tg.setHeaderColor('#070707'); tg.setBackgroundColor('#070707'); } catch {}
 }
 createRoot(document.getElementById('root')).render(<App />);

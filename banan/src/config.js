@@ -1,6 +1,6 @@
 // ====== SOZLAMALAR ======
-export const SHOP_NAME = 'bananchi_bola';
-export const SLOGAN = 'Banan bu hayot!';
+export const SHOP_NAME = 'Madina banan markazi';
+export const SLOGAN = 'Tabiiy · Mazali · Sifatli';
 export const PHONE = '+998948580777';
 export const PHONE_VIEW = '94 858 07 77';
 export const CITY = "Qo'qon";

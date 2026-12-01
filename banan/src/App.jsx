@@ -7,12 +7,28 @@ const fmt = (n) => n.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ' + CURRENC
 const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
 const img = (f) => `./img/${f}`;
 const key = (id, o) => `${id}:${o}`;
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || ''); } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const dateStr = (ts) => new Date(ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+const ICONS = {
+  home: 'M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  cart: 'M3 4h2l2.4 11.2a1 1 0 001 .8h9.2a1 1 0 001-.8L20 8H6M9 20.5a1 1 0 100-2 1 1 0 000 2zM17 20.5a1 1 0 100-2 1 1 0 000 2z',
+  bag: 'M6 7h12l1 13H5zM9 7a3 3 0 016 0',
+  info: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 11v6M12 7.5v.01',
+  search: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
+  back: 'M15 5l-7 7 7 7',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+};
+const Icon = ({ n, s = 22 }) => (
+  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[n]} /></svg>
+);
 
 function useCart() {
-  const [cart, setCart] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('banan-cart') || '{}'); } catch { return {}; }
-  });
-  useEffect(() => { try { localStorage.setItem('banan-cart', JSON.stringify(cart)); } catch {} }, [cart]);
+  const [cart, setCart] = useState(() => load('banan-cart', {}));
+  useEffect(() => save('banan-cart', cart), [cart]);
   const change = (k, d) => {
     haptic();
     setCart((c) => {
@@ -22,7 +38,7 @@ function useCart() {
       return n;
     });
   };
-  return [cart, change, () => setCart({})];
+  return [cart, change, () => setCart({}), setCart];
 }
 
 function Qty({ q, onChange, big }) {
@@ -39,38 +55,29 @@ function Opts({ p, sel, onSel }) {
   if (p.opts.length < 2) return null;
   return (
     <div className="opts">
-      {p.opts.map((o, i) => (
-        <button key={i} className={i === sel ? 'on' : ''} onClick={() => onSel(i)}>{o.label}</button>
-      ))}
-    </div>
-  );
-}
-
-function Price({ p, o }) {
-  const opt = p.opts[o];
-  return (
-    <div className="price">
-      <b>{fmt(opt.price)}</b>
-      <small>{opt.label}{p.note && o === 0 ? ` · ${p.note}` : ''}</small>
+      {p.opts.map((o, i) => <button key={i} className={i === sel ? 'on' : ''} onClick={() => onSel(i)}>{o.label}</button>)}
     </div>
   );
 }
 
 function Card({ p, cart, onChange, onOpen }) {
   const [o, setO] = useState(0);
+  const opt = p.opts[o];
   const q = cart[key(p.id, o)];
   return (
     <div className="card">
       <div className="thumb" onClick={() => onOpen(p)}>
         <img src={img(p.img)} alt={p.name} loading="lazy" />
-        {p.badge && <span className="badge">{p.badge}</span>}
+        <div className="shade" />
+        {p.badge && <span className={'badge ' + (p.badge === 'Hit' ? 'hit' : '')}>{p.badge === 'Hit' ? '🔥 Hit' : '✨ ' + p.badge}</span>}
+        <span className="pricechip">{fmt(opt.price)}</span>
       </div>
       <div className="info">
         <div className="name" onClick={() => onOpen(p)}>{p.name}</div>
+        <div className="unit">{opt.label}{p.note && o === 0 ? ` · ${p.note}` : ''}</div>
         <Opts p={p} sel={o} onSel={setO} />
-        <Price p={p} o={o} />
         {q ? <Qty q={q} onChange={(d) => onChange(key(p.id, o), d)} /> : (
-          <button className="add" onClick={() => onChange(key(p.id, o), 1)}>Savatga</button>
+          <button className="add" onClick={() => onChange(key(p.id, o), 1)}>Savatga <span>＋</span></button>
         )}
       </div>
     </div>
@@ -81,6 +88,7 @@ function Sheet({ onClose, children }) {
   return (
     <div className="overlay" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="grab" />
         <button className="close" onClick={onClose} aria-label="Yopish">✕</button>
         {children}
       </div>
@@ -90,15 +98,24 @@ function Sheet({ onClose, children }) {
 
 function Detail({ p, cart, onChange, onClose }) {
   const [o, setO] = useState(0);
+  const opt = p.opts[o];
   const q = cart[key(p.id, o)];
+  const cat = CATEGORIES.find((c) => c.id === p.cat);
   return (
     <Sheet onClose={onClose}>
-      <div className="dimg"><img src={img(p.img)} alt={p.name} /></div>
+      <div className="dimg"><img src={img(p.img)} alt={p.name} />{p.badge && <span className="badge hit">{p.badge}</span>}</div>
+      <div className="dcat">{cat?.icon} {cat?.name}</div>
       <h2>{p.name}</h2>
       <p className="desc">{p.desc}</p>
+      <div className="facts">
+        {p.opts.map((x, i) => <div key={i}><small>{x.label}</small><b>{fmt(x.price)}</b></div>)}
+        {p.note && <div><small>Kilogrammiga</small><b>{p.note}</b></div>}
+        <div><small>Yetkazish</small><b>{CITY}da bepul</b></div>
+        <div><small>Muddat</small><b>1 soat</b></div>
+      </div>
       <Opts p={p} sel={o} onSel={setO} />
       <div className="drow">
-        <Price p={p} o={o} />
+        <div className="dprice"><small>Narxi</small><b>{fmt(opt.price)}</b></div>
         {q ? <Qty big q={q} onChange={(d) => onChange(key(p.id, o), d)} /> : (
           <button className="add big" onClick={() => onChange(key(p.id, o), 1)}>Savatga qo'shish</button>
         )}
@@ -107,15 +124,83 @@ function Detail({ p, cart, onChange, onClose }) {
   );
 }
 
-function Checkout({ items, total, onChange, onClose, onDone }) {
+function Perks() {
+  return (
+    <div className="perks">
+      <div><i>🚚</i><b>Bepul</b><small>{CITY} ichida</small></div>
+      <div><i>⏱</i><b>1 soat</b><small>eshigingizgacha</small></div>
+      <div><i>✅</i><b>Sifat</b><small>kafolati</small></div>
+    </div>
+  );
+}
+
+function Home({ go, openCat, cart, change, onOpen }) {
+  const hits = PRODUCTS.filter((p) => p.badge);
+  return (
+    <>
+      <section className="hero">
+        <div className="ring"><img src={img('logo.jpg')} alt="" /></div>
+        <div className="kicker">✦ Meva · Yetkazib berish ✦</div>
+        <h1>{SHOP_NAME}</h1>
+        <p>{SLOGAN}. Quyoshning mehri — dasturxoningizga.</p>
+        <button className="cta" onClick={() => go('catalog')}>Katalogni ochish <span>→</span></button>
+      </section>
+      <Perks />
+      <div className="sec"><h3>Kategoriyalar</h3></div>
+      <div className="cattiles">
+        {CATEGORIES.filter((c) => c.id !== 'all').map((c) => {
+          const ps = PRODUCTS.filter((p) => p.cat === c.id);
+          return (
+            <button key={c.id} className="cattile" onClick={() => openCat(c.id)}>
+              <img src={img(ps[0].img)} alt="" />
+              <div className="shade" />
+              <span className="ci">{c.icon}</span>
+              <b>{c.name}</b><small>{ps.length} xil mahsulot</small>
+            </button>
+          );
+        })}
+        <button className="cattile all" onClick={() => openCat('all')}>
+          <span className="ci">🍌</span><b>Hammasi</b><small>{PRODUCTS.length} ta mahsulot</small>
+        </button>
+      </div>
+      <div className="sec"><h3>Hit va yangi mahsulotlar</h3><button onClick={() => go('catalog')}>Barchasi</button></div>
+      <div className="hscroll">
+        {hits.map((p) => (
+          <div className="hcard" key={p.id}>
+            <Card p={p} cart={cart} onChange={change} onOpen={onOpen} />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Catalog({ cat, setCat, cart, change, onOpen }) {
+  const [query, setQuery] = useState('');
+  const list = useMemo(() => PRODUCTS.filter((p) =>
+    (cat === 'all' || p.cat === cat) && p.name.toLowerCase().includes(query.trim().toLowerCase())), [cat, query]);
+  return (
+    <>
+      <div className="searchbox"><Icon n="search" s={18} /><input placeholder="Mahsulot qidirish..." value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+      <div className="cats">
+        {CATEGORIES.map((c) => (
+          <button key={c.id} className={c.id === cat ? 'on' : ''} onClick={() => setCat(c.id)}>{c.icon} {c.name}</button>
+        ))}
+      </div>
+      {list.length === 0 ? <p className="empty">Hech narsa topilmadi 😕</p> : (
+        <div className="grid">{list.map((p) => <Card key={p.id} p={p} cart={cart} onChange={change} onOpen={onOpen} />)}</div>
+      )}
+    </>
+  );
+}
+
+function CartView({ items, total, count, change, onClear, go, addOrder }) {
   const [step, setStep] = useState('cart');
   const [msg, setMsg] = useState('');
   const [copied, setCopied] = useState(false);
   const [f, setF] = useState(() => {
     const u = tg?.initDataUnsafe?.user;
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem('banan-form') || '{}'); } catch {}
-    return { name: [u?.first_name, u?.last_name].filter(Boolean).join(' '), phone: '', address: '', note: '', ...saved };
+    return { name: [u?.first_name, u?.last_name].filter(Boolean).join(' '), phone: '', address: '', note: '', ...load('banan-form', {}) };
   });
   const ok = f.name.trim() && f.phone.replace(/\D/g, '').length >= 9 && f.address.trim();
 
@@ -128,82 +213,145 @@ function Checkout({ items, total, onChange, onClose, onDone }) {
   const submit = () => {
     const m = text();
     haptic('medium');
-    try { localStorage.setItem('banan-form', JSON.stringify({ name: f.name, phone: f.phone, address: f.address })); } catch {}
+    save('banan-form', { name: f.name, phone: f.phone, address: f.address });
+    addOrder({ items: items.map((i) => ({ k: i.k, name: i.name, label: i.label, price: i.price, q: i.q, img: i.img })), total, ...f });
     setMsg(m);
+    setStep('done');
+    onClear();
     if (MANAGER_USERNAME) {
       const url = `https://t.me/${MANAGER_USERNAME}?text=${encodeURIComponent(m)}`;
       tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url, '_blank');
     } else {
-      // Bot orqali (reply-tugma bilan ochilgan bo'lsa) buyurtma botga yuboriladi
       try { tg?.sendData?.(JSON.stringify({ items: items.map((i) => ({ name: i.name, opt: i.label, q: i.q, price: i.price })), total, ...f })); } catch {}
     }
-    setStep('done');
   };
-
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(msg); setCopied(true); } catch {}
-  };
+  const copy = async () => { try { await navigator.clipboard.writeText(msg); setCopied(true); } catch {} };
 
   if (step === 'done') {
     return (
-      <Sheet onClose={onClose}>
-        <div className="done">
-          <div className="big-emoji">✅</div>
-          <h2>Buyurtma qabul qilindi!</h2>
-          <p className="desc">{CITY} bo'ylab 1 soat ichida yetkazib beramiz. Agar buyurtma o'zi yuborilmagan bo'lsa — matnni nusxalab yuboring yoki qo'ng'iroq qiling.</p>
-          <div className="ordertxt">{msg}</div>
-          <div className="row2">
-            <button className="add" onClick={copy}>{copied ? '✔ Nusxalandi' : '📋 Nusxalash'}</button>
-            <a className="add" href={`tel:${PHONE}`}>📞 Qo'ng'iroq</a>
-          </div>
-          <button className="add big wide" onClick={() => { onDone(); onClose(); }}>Yopish</button>
+      <div className="done">
+        <div className="big-emoji">🎉</div>
+        <h2>Buyurtma qabul qilindi!</h2>
+        <p className="desc">{CITY} bo'ylab 1 soat ichida eshigingizgacha yetkazamiz. Buyurtmangiz «Buyurtmalar» bo'limida saqlanadi.</p>
+        <div className="ordertxt">{msg}</div>
+        <p className="hint">Agar buyurtma o'zi yuborilmagan bo'lsa — matnni nusxalab yuboring yoki qo'ng'iroq qiling.</p>
+        <div className="row2">
+          <button className="ghost" onClick={copy}>{copied ? '✔ Nusxalandi' : '📋 Nusxalash'}</button>
+          <a className="ghost" href={`tel:${PHONE}`}>📞 Qo'ng'iroq</a>
         </div>
-      </Sheet>
+        <button className="add big wide" onClick={() => go('orders')}>Buyurtmalarimni ko'rish</button>
+      </div>
     );
   }
 
+  if (items.length === 0) {
+    return (
+      <div className="emptybox">
+        <div className="big-emoji">🛒</div>
+        <h3>Savat hozircha bo'sh</h3>
+        <p>Mazali mevalarni tanlang — biz tez yetkazamiz.</p>
+        <button className="cta" onClick={() => go('catalog')}>Katalogga o'tish</button>
+      </div>
+    );
+  }
+
+  return step === 'cart' ? (
+    <>
+      <div className="sec"><h3>Savat · {count} ta</h3><button onClick={onClear}><Icon n="trash" s={14} /> Tozalash</button></div>
+      {items.map((i) => (
+        <div className="crow" key={i.k}>
+          <img src={img(i.img)} alt="" />
+          <div className="cinfo">
+            <div className="name">{i.name}</div>
+            <div className="csub">{i.label} · {fmt(i.price)}</div>
+            <Qty q={i.q} onChange={(d) => change(i.k, d)} />
+          </div>
+          <b className="csum">{fmt(i.price * i.q)}</b>
+        </div>
+      ))}
+      <div className="summary">
+        <div><span>Mahsulotlar</span><b>{fmt(total)}</b></div>
+        <div><span>Yetkazib berish</span><b className="free">Bepul</b></div>
+        <div className="tot"><span>Jami</span><b>{fmt(total)}</b></div>
+      </div>
+      <div className="note">🚚 {CITY} shahar ichida <b>bepul</b> · buyurtma <b>1 soatda</b> yetkaziladi.</div>
+      <button className="add big wide" onClick={() => setStep('form')}>Rasmiylashtirish</button>
+    </>
+  ) : (
+    <>
+      <div className="sec"><h3>Buyurtma ma'lumotlari</h3></div>
+      <label>Ismingiz<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ism familiya" /></label>
+      <label>Telefon<input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+998 90 123 45 67" /></label>
+      <label>Yetkazish manzili ({CITY})<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Ko'cha, uy, mo'ljal" /></label>
+      <label>Izoh (ixtiyoriy)<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+      <div className="summary"><div className="tot"><span>Jami</span><b>{fmt(total)}</b></div></div>
+      <button className="add big wide" disabled={!ok} onClick={submit}>Buyurtma berish</button>
+      <button className="link" onClick={() => setStep('cart')}>← Savatga qaytish</button>
+    </>
+  );
+}
+
+function Orders({ orders, reorder, go }) {
+  if (!orders.length) {
+    return (
+      <div className="emptybox">
+        <div className="big-emoji">📦</div>
+        <h3>Buyurtmalar yo'q</h3>
+        <p>Birinchi buyurtmangizni bering — u shu yerda ko'rinadi.</p>
+        <button className="cta" onClick={() => go('catalog')}>Xarid qilish</button>
+      </div>
+    );
+  }
   return (
-    <Sheet onClose={onClose}>
-      <h2>{step === 'cart' ? '🛒 Savat' : '📋 Buyurtma'}</h2>
-      {items.length === 0 ? <p className="desc">Savat bo'sh</p> : step === 'cart' ? (
-        <>
-          {items.map((i) => (
-            <div className="crow" key={i.k}>
-              <img src={img(i.img)} alt="" />
-              <div className="cinfo">
-                <div className="name">{i.name}</div>
-                <div className="csub">{i.label} · {fmt(i.price)}</div>
-                <Qty q={i.q} onChange={(d) => onChange(i.k, d)} />
-              </div>
-              <b className="csum">{fmt(i.price * i.q)}</b>
-            </div>
-          ))}
-          <div className="total"><span>Jami:</span><b>{fmt(total)}</b></div>
-          <div className="note">🚚 {CITY} shahar ichida <b>bepul yetkazib berish</b> · buyurtma <b>1 soatda</b> yetkaziladi.</div>
-          <button className="add big wide" onClick={() => setStep('form')}>Rasmiylashtirish</button>
-        </>
-      ) : (
-        <>
-          <label>Ismingiz<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ism familiya" /></label>
-          <label>Telefon<input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+998 90 123 45 67" /></label>
-          <label>Yetkazish manzili ({CITY})<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Ko'cha, uy, mo'ljal" /></label>
-          <label>Izoh (ixtiyoriy)<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
-          <div className="total"><span>Jami:</span><b>{fmt(total)}</b></div>
-          <button className="add big wide" disabled={!ok} onClick={submit}>Buyurtma berish</button>
-          <button className="link" onClick={() => setStep('cart')}>← Savatga qaytish</button>
-        </>
-      )}
-    </Sheet>
+    <>
+      <div className="sec"><h3>Mening buyurtmalarim</h3></div>
+      {orders.map((o) => (
+        <div className="order" key={o.id}>
+          <div className="ohead"><b>Buyurtma #{o.id}</b><span className="status">✓ Qabul qilindi</span></div>
+          <div className="odate">{dateStr(o.ts)} · {o.address}</div>
+          <div className="oimgs">{o.items.slice(0, 5).map((i) => <img key={i.k} src={img(i.img)} alt="" />)}</div>
+          <ul>{o.items.map((i) => <li key={i.k}><span>{i.name} <small>({i.label})</small> × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}</ul>
+          <div className="ofoot"><span>Jami: <b>{fmt(o.total)}</b></span><button className="ghost sm" onClick={() => reorder(o)}>↻ Qayta buyurtma</button></div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Info() {
+  const faq = [
+    ['Yetkazib berish qancha turadi?', `${CITY} shahar ichida yetkazib berish mutlaqo bepul.`],
+    ['Buyurtma qancha vaqtda keladi?', 'Buyurtmangiz 1 soat ichida eshigingizgacha yetkaziladi.'],
+    ['Borib olish mumkinmi?', "Yo'q — biz faqat yetkazib berish xizmatini ko'rsatamiz."],
+    ['Qadoqlar qanday?', "Ko'pchilik mevalar quti bilan sotiladi (masalan, olma 14 kg). Apelsin va kivi — kilolab. Dragon, avokado va marakuya — quti yoki donalab."],
+  ];
+  return (
+    <>
+      <div className="infohero">
+        <div className="ring sm"><img src={img('logo.jpg')} alt="" /></div>
+        <h2>{SHOP_NAME}</h2>
+        <p>{SLOGAN}. Eng sara mevalar — {CITY} bo'ylab tez va bepul yetkazib beramiz.</p>
+      </div>
+      <Perks />
+      <div className="sec"><h3>Aloqa</h3></div>
+      <a className="contact" href={`tel:${PHONE}`}><span><Icon n="phone" s={20} /></span><div><small>Telefon</small><b>{PHONE_VIEW}</b></div><i>Qo'ng'iroq →</i></a>
+      <div className="contact"><span>📍</span><div><small>Manzil</small><b>{CITY} shahri</b></div></div>
+      <div className="sec"><h3>Ko'p so'raladigan savollar</h3></div>
+      {faq.map(([q, a]) => (
+        <details className="faq" key={q}><summary>{q}</summary><p>{a}</p></details>
+      ))}
+      <p className="foot">© {SHOP_NAME}</p>
+    </>
   );
 }
 
 export default function App() {
+  const [view, setView] = useState('home');
   const [cat, setCat] = useState('all');
   const [open, setOpen] = useState(null);
-  const [showCart, setShowCart] = useState(false);
-  const [cart, change, clear] = useCart();
-
-  const list = useMemo(() => PRODUCTS.filter((p) => cat === 'all' || p.cat === cat), [cat]);
+  const [cart, change, clear, setCart] = useCart();
+  const [orders, setOrders] = useState(() => load('banan-orders', []));
+  useEffect(() => save('banan-orders', orders), [orders]);
 
   const items = Object.entries(cart).flatMap(([k, q]) => {
     const [id, o] = k.split(':');
@@ -214,43 +362,40 @@ export default function App() {
   const count = items.reduce((s, i) => s + i.q, 0);
   const total = items.reduce((s, i) => s + i.q * i.price, 0);
 
+  const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
+  const openCat = (c) => { setCat(c); go('catalog'); };
+  const addOrder = (o) => setOrders((a) => [{ id: 1000 + a.length + 1, ts: Date.now(), ...o }, ...a]);
+  const reorder = (o) => { const n = {}; o.items.forEach((i) => { n[i.k] = i.q; }); setCart(n); go('cart'); };
+
+  const TABS = [['home', 'Bosh', 'home'], ['catalog', 'Katalog', 'grid'], ['cart', 'Savat', 'cart'], ['orders', 'Buyurtmalar', 'bag'], ['info', 'Info', 'info']];
+
   return (
     <div className="app">
+      <div className="glow g1" /><div className="glow g2" />
       <header>
-        <div className="top">
-          <img className="logo" src={img('logo.jpg')} alt="" />
-          <div className="brand"><h1>{SHOP_NAME}</h1><span>{SLOGAN}</span></div>
-          <button className="cartbtn" onClick={() => setShowCart(true)} aria-label="Savat">
-            🛒{count > 0 && <i>{count}</i>}
-          </button>
-        </div>
-        <div className="perks"><span>🍌 Tabiiy · Mazali · Sifatli</span><span>🚚 {CITY}da bepul</span><span>⏱ 1 soatda</span></div>
-        <div className="cats">
-          {CATEGORIES.map((c) => (
-            <button key={c.id} className={c.id === cat ? 'on' : ''} onClick={() => setCat(c.id)}>{c.icon} {c.name}</button>
-          ))}
-        </div>
+        <img className="logo" src={img('logo.jpg')} alt="" />
+        <div className="brand"><h1>{SHOP_NAME}</h1><span>{SLOGAN}</span></div>
+        <a className="call" href={`tel:${PHONE}`} aria-label="Qo'ng'iroq"><Icon n="phone" s={18} /></a>
       </header>
 
-      <main>
-        <div className="grid">
-          {list.map((p) => <Card key={p.id} p={p} cart={cart} onChange={change} onOpen={setOpen} />)}
-        </div>
-        <p className="foot">
-          Faqat yetkazib berish xizmati — olib ketish yo'q.<br />
-          {CITY} shahar ichida bepul, buyurtma 1 soatda yetkaziladi.<br />
-          📞 <a href={`tel:${PHONE}`}>{PHONE_VIEW}</a>
-        </p>
+      <main key={view}>
+        {view === 'home' && <Home go={go} openCat={openCat} cart={cart} change={change} onOpen={setOpen} />}
+        {view === 'catalog' && <Catalog cat={cat} setCat={setCat} cart={cart} change={change} onOpen={setOpen} />}
+        {view === 'cart' && <CartView items={items} total={total} count={count} change={change} onClear={clear} go={go} addOrder={addOrder} />}
+        {view === 'orders' && <Orders orders={orders} reorder={reorder} go={go} />}
+        {view === 'info' && <Info />}
       </main>
 
-      {count > 0 && !showCart && (
-        <button className="floatcart" onClick={() => setShowCart(true)}>
-          <span>🛒 Savat · {count} ta</span><b>{fmt(total)}</b>
-        </button>
-      )}
+      <nav className="tabbar">
+        {TABS.map(([v, label, icon]) => (
+          <button key={v} className={view === v ? 'on' : ''} onClick={() => go(v)}>
+            <span className="ti"><Icon n={icon} s={21} />{v === 'cart' && count > 0 && <i>{count}</i>}</span>
+            <small>{label}</small>
+          </button>
+        ))}
+      </nav>
 
       {open && <Detail p={open} cart={cart} onChange={change} onClose={() => setOpen(null)} />}
-      {showCart && <Checkout items={items} total={total} onChange={change} onClose={() => setShowCart(false)} onDone={clear} />}
     </div>
   );
 }
