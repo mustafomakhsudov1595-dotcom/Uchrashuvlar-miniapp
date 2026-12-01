@@ -119,20 +119,24 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false, stock: '' });
   const [f, setF] = useState(() => (isNew ? blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id) : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden, stock: p.stock ?? '' }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const [prog, setProg] = useState(''); const nameRef = useRef(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const [proc, setProc] = useState(false); const [stage, setStage] = useState(''); const [secs, setSecs] = useState(0); const runId = useRef(0); const nameRef = useRef(null);
+  useEffect(() => { if (!proc) return undefined; setSecs(0); const t = setInterval(() => setSecs((s) => s + 1), 1000); return () => clearInterval(t); }, [proc]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const cancelProc = () => { runId.current++; setProc(false); setStage(''); setErr('Rasm tayyorlash bekor qilindi. Qayta urinib ko‘ring yoki «Rasmni bot orqali yuborish» tugmasini bosing.'); };
   const addFiles = async (e) => {
     const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return;
-    setBusy(true); setErr(''); const out = []; const bad = [];
+    const id = ++runId.current; const live = () => runId.current === id;
+    setProc(true); setErr(''); const out = []; const bad = [];
     try {
       for (let k = 0; k < fl.length; k++) {
-        setProg(`Rasm ${k + 1}/${fl.length} tayyorlanmoqda…`);
-        const r = await toJpeg(fl[k]); if (r.ok) out.push({ url: r.data, src: r.data }); else bad.push(r.why);
+        setStage(`Rasm ${k + 1}/${fl.length}`);
+        const r = await toJpeg(fl[k], (s) => live() && setStage(`Rasm ${k + 1}/${fl.length}: ${s}`));
+        if (!live()) return; if (r.ok) out.push({ url: r.data, src: r.data }); else bad.push(r.why);
       }
       setImgs((l) => [...l, ...out].slice(0, MAXIMG)); haptic();
       if (bad.length) setErr(`${bad.length} ta rasmni o'qib bo'lmadi: ${bad.join('; ')}. Boshqa rasm tanlang yoki «Rasmni bot orqali yuborish» tugmasini bosing.`);
-    } catch (x) { setErr('Kutilmagan xato: ' + String(x?.message || x).slice(0, 80)); }
-    finally { setBusy(false); setProg(''); }
+    } catch (x) { if (live()) setErr('Kutilmagan xato: ' + String(x?.message || x).slice(0, 80)); }
+    finally { if (live()) { setProc(false); setStage(''); } }
   };
   const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
   const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
@@ -159,13 +163,13 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const ask = (t, go) => (tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go());
   const del = () => ask("Mahsulot o'chirilsinmi?", async () => { const r = await api('delete', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
   const reset = () => ask("Barcha o'zgarishlar bekor qilinib, asl holatga qaytarilsinmi?", async () => { const r = await api('reset', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
-  const ok = f.price && f.name.trim() && !busy;
+  const ok = f.price && f.name.trim() && !busy && !proc;
 
   const Photos = (
     <>
       <div className="igrid">
-        {imgs.length < MAXIMG && <label className={'iadd' + (busy ? ' dis' : '')}>{busy ? '⏳' : '📷'}<small>{busy ? (prog || 'Yuklanmoqda') : "Rasm qo'shish"}</small>
-          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple disabled={busy} onChange={addFiles} /></label>}
+        {imgs.length < MAXIMG && <label className={'iadd' + (proc ? ' dis' : '')}>{proc ? '⏳' : '📷'}<small>{proc ? 'Tayyorlanmoqda…' : "Rasm qo'shish"}</small>
+          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple disabled={proc} onChange={addFiles} /></label>}
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
             <img src={im.src} alt="" />
@@ -173,6 +177,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
             {i === 0 ? <em>Asosiy</em> : <button className="ifirst" onClick={() => main(i)} aria-label="Asosiy qilish">★</button>}
           </div>))}
       </div>
+      {proc && <div className="procbar"><div><b>{stage || 'Tayyorlanmoqda'}</b><small>{secs} soniya · ilovani yopmang</small></div><button onClick={cancelProc}>Bekor qilish</button></div>}
     </>
   );
 
@@ -192,7 +197,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
       <h3 className="sub">Rasm <span className="cnt">ixtiyoriy · {imgs.length}/{MAXIMG}</span></h3>
       {Photos}
       {err && <div className="err">{err}</div>}
-      <button className="cta" disabled={!ok} onClick={() => save(false)}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>
+      <button className="cta" disabled={!ok} onClick={() => save(false)}>{busy ? 'Saqlanmoqda…' : proc ? 'Rasm tayyorlanmoqda…' : 'Saqlash'}</button>
       <button className="cta ghost" disabled={!ok} onClick={() => save(true)}>＋ Saqlash va yana qo'shish</button>
       <button className="link" disabled={!ok} onClick={() => save(false, true)}>📨 Saqlash va rasmni bot orqali yuborish</button>
     </Sheet>
