@@ -83,3 +83,17 @@ export const Back = ({ onBack, title }) => (
   <div className="topbar"><button className="round" onClick={onBack} aria-label="Orqaga">←</button><h2>{title}</h2><span /></div>
 );
 export const Brand = () => <span className="brand">Yuk<b>Line</b></span>;
+
+const ICONS = {
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5',
+  megaphone: 'M3 11v3a1 1 0 001 1h2l5 4V6L6 10H4a1 1 0 00-1 1zM15 9a4 4 0 010 6M18 6.5a8 8 0 010 11',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  plus: 'M12 5v14M5 12h14',
+};
+export const Icon = ({ name, size = 24 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
+);
+export const Skeleton = ({ n = 3 }) => (
+  <>{Array.from({ length: n }, (_, i) => <div key={i} className="card skel"><i /><i style={{ width: '60%' }} /><i style={{ width: '85%' }} /></div>)}</>
+);

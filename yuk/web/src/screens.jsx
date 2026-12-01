@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, notice } from './api.js';
 import { Groups, Drawer, HelpSheet, Faq, Privacy, SettingsHub, Location, Profile, Account, Referral, Guide, Work } from './more.jsx';
-import { Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
+import { Icon, Skeleton, Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { notice(e.message); } };
 
 export default function Shell({ user, setUser, onLogout }) {
-  const [tab, setTab] = useState('home');
-  const [stack, setStack] = useState([]); // ichki sahifalar tarixi: [{ name, ...props }]
+  const startGo = useState(() => new URLSearchParams(location.search).get('go'))[0];
+  const dKind = user.role === 'carrier' ? 'transport' : 'cargo';
+  const [tab, setTab] = useState(startGo === 'search' ? 'search' : startGo === 'mine' ? 'mine' : 'home');
+  const [stack, setStack] = useState(() => ({ new: [{ name: 'new', kind: dKind }], settings: [{ name: 'settings' }], faq: [{ name: 'faq' }], referral: [{ name: 'referral' }] }[startGo] || [])); // ichki sahifalar tarixi
   const view = stack[stack.length - 1] || null;
   const [drawer, setDrawer] = useState(false);
   const [help, setHelp] = useState(false);
-  const [kind, setKind] = useState('cargo');
+  const [kind, setKind] = useState(user.role === 'shipper' ? 'transport' : 'cargo'); // Izlash: haydovchi yuk, yuk egasi transport qidiradi
+  const [mineKind, setMineKind] = useState(dKind); // E'lonlarim: o'zi qo'ygan tur
   const go = (name, props = {}) => setStack((st) => [...(st[st.length - 1]?.name === 'pick' ? st.slice(0, -1) : st), { name, ...props }]);
   const back = () => setStack((st) => st.slice(0, -1));
   const canCargo = user.role !== 'carrier', canTransport = user.role !== 'shipper';
@@ -33,7 +36,7 @@ export default function Shell({ user, setUser, onLogout }) {
     }[view.name];
   } else if (tab === 'home') body = <Home user={user} go={go} onMenu={() => setDrawer(true)} goSearch={(k) => { setKind(k); setTab('search'); }} />;
   else if (tab === 'search') body = <Search kind={kind} setKind={setKind} go={go} />;
-  else if (tab === 'mine') body = <Mine kind={kind} setKind={setKind} go={go} user={user} />;
+  else if (tab === 'mine') body = <Mine kind={mineKind} setKind={setMineKind} go={go} user={user} />;
   else body = <Menu user={user} go={go} />;
 
   return (
@@ -41,11 +44,11 @@ export default function Shell({ user, setUser, onLogout }) {
       <Lists />
       <div className="content">{body}</div>
       <nav className="bar">
-        <button className={!view && tab === 'home' ? 'on' : ''} onClick={() => nav('home')}><i>⌂</i>Asosiy</button>
-        <button className={!view && tab === 'search' ? 'on' : ''} onClick={() => nav('search')}><i>⌕</i>Izlash</button>
-        <button className="plus" onClick={() => (canCargo && canTransport ? go('pick') : go('new', { kind: defaultKind }))} aria-label="E'lon qo'shish">＋</button>
-        <button className={!view && tab === 'mine' ? 'on' : ''} onClick={() => nav('mine')}><i>📣</i>E'lonlarim</button>
-        <button className={!view && tab === 'menu' ? 'on' : ''} onClick={() => nav('menu')}><i>▦</i>Menyu</button>
+        <button className={!view && tab === 'home' ? 'on' : ''} onClick={() => nav('home')}><Icon name="home" />Asosiy</button>
+        <button className={!view && tab === 'search' ? 'on' : ''} onClick={() => nav('search')}><Icon name="search" />Izlash</button>
+        <button className="plus" onClick={() => (canCargo && canTransport ? go('pick') : go('new', { kind: defaultKind }))} aria-label="E'lon qo'shish"><Icon name="plus" size={30} /></button>
+        <button className={!view && tab === 'mine' ? 'on' : ''} onClick={() => nav('mine')}><Icon name="megaphone" />E'lonlarim</button>
+        <button className={!view && tab === 'menu' ? 'on' : ''} onClick={() => nav('menu')}><Icon name="grid" />Menyu</button>
       </nav>
       {drawer && <Drawer user={user} go={go} onClose={() => setDrawer(false)} onHelp={() => setHelp(true)} />}
       {help && <HelpSheet onClose={() => setHelp(false)} go={go} />}
@@ -144,6 +147,7 @@ function Search({ kind, setKind, go }) {
         <Field label="Transport turi"><Select value={f.truck_type} onChange={(v) => setF({ ...f, truck_type: v })} options={TRUCKS} placeholder="Barchasi" /></Field>
         <button className="link" onClick={() => setF({ from: '', to: '', truck_type: '' })}>Tozalash</button></div>}
       {err && <p className="muted">{err}</p>}
+      {!data && !err && <Skeleton />}
       {data?.items.length === 0 && <Empty title="E'lon topilmadi" text="Boshqa so'rov bilan urinib ko'ring." />}
       {data?.items.map((l) => <Card key={l.id} l={l} onOpen={(id) => go('detail', { id })} onFav={fav} />)}
     </div>
@@ -212,6 +216,7 @@ function Mine({ kind, setKind, go, user }) {
   const allowed = kind === 'cargo' ? user.role !== 'carrier' : user.role !== 'shipper';
   return (
     <div className="pad"><Tabs value={kind} onChange={setKind} items={[['cargo', '📦 Yuk'], ['transport', '🚚 Transport']]} />
+      {!data && <Skeleton n={2} />}
       {data?.items.length === 0 && (kind === 'cargo'
         ? <Empty title="Sizda hali yuk e'lonlari yo'q." text="Takliflarni qabul qilish uchun birinchi yuk e'loningizni joylashtiring." action={allowed ? 'Yangi yuk qo\'shish' : null} onAction={() => go('new', { kind })} />
         : <Empty title="Sizda hali transport e'lonlari yo'q." text="Yuk takliflarini olish uchun transport e'lonini joylashtiring." action={allowed ? "Yangi transport qo'shish" : null} onAction={() => go('new', { kind })} />)}

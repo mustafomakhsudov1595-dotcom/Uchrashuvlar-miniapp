@@ -23,12 +23,60 @@ const LANGS = [
   ['ru', '🇷🇺 Русский'], ['en', '🇬🇧 English'],
   ['fa', 'فارسی 🇮🇷'], ['tr', '🇹🇷 Türkçe'],
 ];
+
+// Bot matnlari (HTML). Tarjimasi bo'lmagan tillar o'zbekchaga tushadi.
 const TEXT = {
-  uz: { pick: 'Tilni tanlang', open: 'Ilovani ochish', welcome: "Bizning botimizga xush kelibsiz! Bu bot yuklarni topish va boshqarishda yordam beradi.\n\n/start - Botni qayta ishga tushiradi.\n/settings - Sozlamalar bo'limida ilova tilini o'zgartirishingiz mumkin." },
-  ru: { pick: 'Выберите язык', open: 'Открыть приложение', welcome: 'Добро пожаловать! Бот помогает находить грузы и управлять ими.\n\n/start - перезапуск бота.\n/settings - смена языка.' },
-  en: { pick: 'Choose your language', open: 'Open app', welcome: 'Welcome! This bot helps you find and manage cargo.\n\n/start - restart the bot.\n/settings - change the language.' },
+  uz: {
+    pick: '🌐 <b>Tilni tanlang</b>',
+    contactAsk: "🔐 <b>Xavfsizlik tizimining yangilanishi</b> tufayli quyidagi tugmani bosish orqali telefon raqamingizni saqlashingizni so'raymiz.",
+    contactBtn: '📱 Telefon raqamni yuborish',
+    contactOther: "Iltimos, faqat <b>o'zingizning</b> raqamingizni yuboring.",
+    contactTaken: "Bu raqam boshqa Telegram akkauntiga ulangan. Yordam kerak bo'lsa, «Yordam» tugmasini bosing.",
+    registered: "✅ <b>Muvaffaqiyatli ro'yxatdan o'tdingiz!</b>",
+    home: '🏠 <b>Asosiy menyu</b>',
+    welcome: "<b>✨ YukLine — yuk va transport markazi</b>\n<i>Yuk. Yo'l. Ishonch.</i>\n\n🔍 <b>Tezkor qidiruv</b> — butun dunyo bo'ylab yuk va transport\n📢 <b>E'lonlar</b> — yuk yoki transportingizni bir daqiqada joylang\n💬 <b>Aloqa</b> — yuk egasi bilan to'g'ridan-to'g'ri\n👥 <b>Guruhlar</b> — e'lonlar Telegram guruhingizga o'zi tushadi\n\n👇 Boshlash uchun pastdagi menyudan foydalaning.",
+    open: '🚀 Ilovani ochish',
+    menu: { search: '🔍 Tezkor qidiruv', mine: "📢 Mening e'lonlarim", add: "➕ E'lon qo'shish", settings: '⚙️ Sozlamalar', help: '❓ Yordam' },
+    help: "❓ <b>Yordam</b>\n\n• Yuk yoki transport topish uchun <b>Tezkor qidiruv</b> ni bosing.\n• E'lon berish uchun <b>E'lon qo'shish</b> ni bosing.\n• Telefon raqamlar faqat faol obunachilarga ko'rinadi: ilovada <b>Menyu → Obunalar</b>.\n• Tilni o'zgartirish: /settings",
+    helpBtn: "📖 Yordam markazi",
+  },
+  ru: {
+    pick: '🌐 <b>Выберите язык</b>',
+    contactAsk: '🔐 В связи с <b>обновлением системы безопасности</b> нажмите кнопку ниже, чтобы сохранить ваш номер телефона.',
+    contactBtn: '📱 Отправить номер телефона',
+    contactOther: 'Пожалуйста, отправьте <b>свой</b> номер.',
+    contactTaken: 'Этот номер привязан к другому аккаунту Telegram. Нужна помощь — нажмите «Помощь».',
+    registered: '✅ <b>Вы успешно зарегистрированы!</b>',
+    home: '🏠 <b>Главное меню</b>',
+    welcome: '<b>✨ YukLine — центр грузов и транспорта</b>\n<i>Груз. Путь. Доверие.</i>\n\n🔍 <b>Быстрый поиск</b> — грузы и транспорт по всему миру\n📢 <b>Объявления</b> — разместите груз или транспорт за минуту\n💬 <b>Связь</b> — напрямую с владельцем груза\n👥 <b>Группы</b> — объявления сами попадут в вашу Telegram-группу\n\n👇 Используйте меню ниже, чтобы начать.',
+    open: '🚀 Открыть приложение',
+    menu: { search: '🔍 Быстрый поиск', mine: '📢 Мои объявления', add: '➕ Добавить объявление', settings: '⚙️ Настройки', help: '❓ Помощь' },
+    help: '❓ <b>Помощь</b>\n\n• Для поиска груза или транспорта нажмите <b>Быстрый поиск</b>.\n• Чтобы разместить объявление — <b>Добавить объявление</b>.\n• Номера телефонов видны только подписчикам: <b>Меню → Подписки</b>.\n• Сменить язык: /settings',
+    helpBtn: '📖 Центр помощи',
+  },
+  en: {
+    pick: '🌐 <b>Choose your language</b>',
+    contactAsk: '🔐 Because of a <b>security system update</b>, please tap the button below to save your phone number.',
+    contactBtn: '📱 Share phone number',
+    contactOther: 'Please send <b>your own</b> number only.',
+    contactTaken: 'This number is linked to another Telegram account. Tap “Help” if you need assistance.',
+    registered: '✅ <b>You are registered!</b>',
+    home: '🏠 <b>Main menu</b>',
+    welcome: '<b>✨ YukLine — your cargo & transport hub</b>\n<i>Cargo. Route. Trust.</i>\n\n🔍 <b>Quick search</b> — cargo and trucks worldwide\n📢 <b>Listings</b> — post cargo or transport in a minute\n💬 <b>Contact</b> — talk directly to the cargo owner\n👥 <b>Groups</b> — listings are posted to your Telegram group automatically\n\n👇 Use the menu below to get started.',
+    open: '🚀 Open the app',
+    menu: { search: '🔍 Quick search', mine: '📢 My listings', add: '➕ Add listing', settings: '⚙️ Settings', help: '❓ Help' },
+    help: '❓ <b>Help</b>\n\n• Tap <b>Quick search</b> to find cargo or trucks.\n• Tap <b>Add listing</b> to post one.\n• Phone numbers are visible to subscribers only: <b>Menu → Subscriptions</b>.\n• Change language: /settings',
+    helpBtn: '📖 Help center',
+  },
 };
 const t = (lang) => TEXT[lang] || TEXT.uz;
+const isHelpLabel = (text) => Object.values(TEXT).some((x) => x.menu.help === text);
+
+const normPhone = (v) => {
+  const d = String(v || '').replace(/\D/g, '');
+  if (d.length === 9) return '+998' + d;
+  return d.length >= 11 && d.length <= 15 ? '+' + d : null;
+};
 
 export function createBot(token, webAppUrl, db) {
   const api = (method, body) =>
@@ -37,27 +85,82 @@ export function createBot(token, webAppUrl, db) {
     }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
 
   const notify = (chatId, text, markup) => api('sendMessage', { chat_id: chatId, text, ...(markup && { reply_markup: markup }) });
+  const say = (chatId, text, markup) => api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...(markup && { reply_markup: markup }) });
 
-  const userLang = (tgId) => db.prepare('SELECT lang FROM users WHERE tg_id = ?').get(tgId)?.lang;
+  const origin = webAppUrl ? new URL(webAppUrl).origin : '';
+  const appUrl = (go) => `${origin}/?go=${go}`;
+
+  const getUser = (tgId) => db.prepare('SELECT * FROM users WHERE tg_id = ?').get(tgId);
+  const fullName = (from) => [from.first_name, from.last_name].filter(Boolean).join(' ');
+  const ensureUser = (from) => db.prepare('INSERT OR IGNORE INTO users (tg_id, name, lang) VALUES (?, ?, NULL)').run(from.id, fullName(from));
   const setLang = (from, lang) => {
-    db.prepare('INSERT INTO users (tg_id, name, lang) VALUES (?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET lang = excluded.lang')
-      .run(from.id, [from.first_name, from.last_name].filter(Boolean).join(' '), lang);
+    ensureUser(from);
+    db.prepare('UPDATE users SET lang = ? WHERE tg_id = ?').run(lang, from.id);
   };
-  const ensureUser = (from) => {
-    db.prepare('INSERT OR IGNORE INTO users (tg_id, name, lang) VALUES (?, ?, NULL)').run(from.id, [from.first_name, from.last_name].filter(Boolean).join(' '));
-  };
+
   const langKeyboard = () => {
     const rows = [];
     for (let i = 0; i < LANGS.length; i += 2) rows.push(LANGS.slice(i, i + 2).map(([, label]) => ({ text: label })));
-    return { keyboard: rows, resize_keyboard: true, one_time_keyboard: true };
+    return { keyboard: rows, resize_keyboard: true, one_time_keyboard: true, input_field_placeholder: 'Til / Язык / Language' };
   };
-  const askLang = (chatId, lang) => api('sendMessage', { chat_id: chatId, text: t(lang).pick, reply_markup: langKeyboard() });
+  const askLang = (chatId, lang) => say(chatId, t(lang).pick, langKeyboard());
+
+  const askContact = (chatId, lang) => say(chatId, t(lang).contactAsk, {
+    keyboard: [[{ text: t(lang).contactBtn, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true,
+  });
+
+  // Doimiy asosiy menyu: har bir tugma ilovaning kerakli bo'limini ochadi
+  const mainMenu = (lang) => {
+    const m = t(lang).menu;
+    const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
+    return {
+      keyboard: [[web(m.search, 'search')], [web(m.mine, 'mine'), web(m.add, 'new')], [web(m.settings, 'settings'), { text: m.help }]],
+      resize_keyboard: true, is_persistent: true,
+    };
+  };
+
+  async function sendHome(chatId, lang, firstTime) {
+    await say(chatId, firstTime ? t(lang).registered : t(lang).home, mainMenu(lang));
+    const markup = origin ? { inline_keyboard: [[{ text: t(lang).open, web_app: { url: appUrl('home') } }]] } : undefined;
+    if (origin) {
+      const photo = await api('sendPhoto', { chat_id: chatId, photo: `${origin}/banner.png`, caption: t(lang).welcome, parse_mode: 'HTML', reply_markup: markup });
+      if (photo.ok) return;
+    }
+    return say(chatId, t(lang).welcome, markup);
+  }
+
+  // Til tanlangandan keyin: telefon yo'q bo'lsa so'raymiz, bo'lsa menyuga o'tamiz
+  async function afterLang(chatId, from, lang) {
+    const u = getUser(from.id);
+    return u?.phone ? sendHome(chatId, lang, false) : askContact(chatId, lang);
+  }
+
+  async function handleContact(m) {
+    const lang = getUser(m.from.id)?.lang || 'uz';
+    if (m.contact.user_id !== m.from.id) return say(m.chat.id, t(lang).contactOther);
+    const phone = normPhone(m.contact.phone_number);
+    if (!phone) return say(m.chat.id, t(lang).contactOther);
+    ensureUser(m.from);
+    const me = getUser(m.from.id);
+    const other = db.prepare('SELECT * FROM users WHERE phone = ? AND id != ?').get(phone, me.id);
+    if (other) {
+      // Shu raqam bilan veb orqali ro'yxatdan o'tgan akkaunt bor va unga Telegram hali ulanmagan: ulaymiz
+      if (other.tg_id || me.onboarded) return say(m.chat.id, t(lang).contactTaken);
+      db.prepare('DELETE FROM users WHERE id = ?').run(me.id);
+      db.prepare('UPDATE users SET tg_id = ?, lang = COALESCE(lang, ?), referred_by = COALESCE(referred_by, ?) WHERE id = ?').run(m.from.id, me.lang, me.referred_by, other.id);
+    } else {
+      db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, me.id);
+    }
+    return sendHome(m.chat.id, lang, true);
+  }
 
   async function handle(update) {
     const m = update.message;
-    if (!m?.text) return;
-    if (m.chat.type !== 'private') return handleGroup(m);
-    const lang = userLang(m.from.id) || 'uz';
+    if (!m) return;
+    if (m.chat.type !== 'private') return m.text ? handleGroup(m) : undefined;
+    if (m.contact) return handleContact(m);
+    if (!m.text) return;
+    const lang = getUser(m.from.id)?.lang || 'uz';
     if (m.text.startsWith('/start')) {
       const code = m.text.split(/\s+/)[1];
       ensureUser(m.from);
@@ -65,42 +168,41 @@ export function createBot(token, webAppUrl, db) {
         const ref = db.prepare('SELECT id FROM users WHERE referral_code = ?').get(code.toUpperCase().slice(0, 12));
         if (ref) db.prepare('UPDATE users SET referred_by = ? WHERE tg_id = ? AND referred_by IS NULL AND id != ?').run(ref.id, m.from.id, ref.id);
       }
-      return userLang(m.from.id) ? sendWelcome(m.chat.id, lang) : askLang(m.chat.id, lang);
+      const u = getUser(m.from.id);
+      if (!u.lang) return askLang(m.chat.id, lang);
+      return afterLang(m.chat.id, m.from, u.lang);
     }
     if (m.text.startsWith('/settings')) return askLang(m.chat.id, lang);
     const picked = LANGS.find(([, label]) => label === m.text);
     if (picked) {
       setLang(m.from, picked[0]);
-      return sendWelcome(m.chat.id, picked[0]);
+      return afterLang(m.chat.id, m.from, picked[0]);
+    }
+    if (isHelpLabel(m.text) || m.text.startsWith('/help')) {
+      return say(m.chat.id, t(lang).help, origin ? { inline_keyboard: [[{ text: t(lang).helpBtn, web_app: { url: appUrl('faq') } }]] } : undefined);
     }
   }
+
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)
   async function handleGroup(m) {
     const [cmd, code] = m.text.trim().split(/\s+/);
     if (cmd.split('@')[0] !== '/connect') return;
-    const say = (text) => api('sendMessage', { chat_id: m.chat.id, text, reply_to_message_id: m.message_id });
-    if (!code) return say("Ilovadagi Menyu → Guruhlar bo'limidan kod oling va yuboring: /connect KOD");
+    const reply = (text) => api('sendMessage', { chat_id: m.chat.id, text, reply_to_message_id: m.message_id });
+    if (!code) return reply("Ilovadagi Menyu → Guruhlar bo'limidan kod oling va yuboring: /connect KOD");
     const row = db.prepare('SELECT * FROM group_codes WHERE code = ?').get(code.toUpperCase());
-    if (!row || row.expires_at < new Date().toISOString()) return say("Kod noto'g'ri yoki muddati tugagan. Ilovadan yangi kod oling.");
+    if (!row || row.expires_at < new Date().toISOString()) return reply("Kod noto'g'ri yoki muddati tugagan. Ilovadan yangi kod oling.");
     const member = await api('getChatMember', { chat_id: m.chat.id, user_id: m.from.id });
-    if (!member.ok || !['creator', 'administrator'].includes(member.result?.status)) return say("Guruhni faqat uning administratori ulay oladi.");
+    if (!member.ok || !['creator', 'administrator'].includes(member.result?.status)) return reply('Guruhni faqat uning administratori ulay oladi.');
     db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title, owner_id = excluded.owner_id')
       .run(m.chat.id, m.chat.title || null, row.user_id);
     db.prepare('DELETE FROM group_codes WHERE code = ?').run(row.code);
-    return say("✅ Guruh ulandi. Endi yangi e'lonlaringiz shu guruhga avtomatik yuboriladi.");
+    return reply("✅ Guruh ulandi. Endi yangi e'lonlaringiz shu guruhga avtomatik yuboriladi.");
   }
-
-  const sendWelcome = (chatId, lang) => api('sendMessage', {
-    chat_id: chatId, text: t(lang).welcome,
-    reply_markup: webAppUrl
-      ? { inline_keyboard: [[{ text: t(lang).open, web_app: { url: webAppUrl } }]] }
-      : { remove_keyboard: true },
-  });
 
   async function setup() {
     const me = await api('getMe', {});
     if (!me.ok) { console.error('Bot token noto‘g‘ri yoki Telegramga ulanib bo‘lmadi:', me.description); return null; }
-    await api('setMyCommands', { commands: [{ command: 'start', description: 'Botni qayta ishga tushirish' }, { command: 'settings', description: 'Sozlamalar' }] });
+    await api('setMyCommands', { commands: [{ command: 'start', description: 'Botni qayta ishga tushirish' }, { command: 'settings', description: 'Til va sozlamalar' }, { command: 'help', description: 'Yordam' }] });
     if (webAppUrl) {
       await api('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Ochish', web_app: { url: webAppUrl } } });
     }

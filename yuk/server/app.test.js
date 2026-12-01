@@ -185,3 +185,54 @@ test("Telegram guruhini ulash va e'lonni guruhga yuborish", async () => {
     server.close();
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("bot oqimi: til → telefon → menyu; boshqa raqam rad etiladi; veb akkaunt bilan birlashadi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    const bot = createBot('t', 'https://app.example.com/', db);
+    const from = { id: 55, first_name: 'Ali' }, chat = { id: 55, type: 'private' };
+    const send = (extra) => bot.handleUpdate({ message: { message_id: 1, from, chat, ...extra } });
+    const last = (method) => [...calls].reverse().find((c) => c.method === method);
+
+    await send({ text: '/start' });                                       // til so'raladi
+    assert.match(last('sendMessage').text, /Tilni tanlang/);
+    assert.equal(last('sendMessage').reply_markup.keyboard.flat().length, 6);
+
+    await send({ text: "🇺🇿 O'zbekcha" });                                  // telefon so'raladi
+    let m = last('sendMessage');
+    assert.match(m.text, /telefon raqamingizni/);
+    assert.equal(m.reply_markup.keyboard[0][0].request_contact, true);
+
+    await send({ contact: { phone_number: '998901112233', user_id: 999 } }); // boshqaning raqami
+    assert.match(last('sendMessage').text, /o'zingizning/);
+    assert.equal(db.prepare('SELECT phone FROM users WHERE tg_id = 55').get().phone, null);
+
+    calls.length = 0;
+    await send({ contact: { phone_number: '998901112233', user_id: 55 } }); // o'zinikini yuboradi
+    assert.equal(db.prepare('SELECT phone FROM users WHERE tg_id = 55').get().phone, '+998901112233');
+    const menu = calls.find((c) => c.method === 'sendMessage');
+    assert.match(menu.text, /Muvaffaqiyatli/);
+    const rows = menu.reply_markup.keyboard;
+    assert.equal(rows[0][0].web_app.url, 'https://app.example.com/?go=search');
+    assert.equal(rows[1][1].web_app.url, 'https://app.example.com/?go=new');
+    assert.equal(rows[2][1].text, '❓ Yordam');
+    assert.equal(calls.find((c) => c.method === 'sendPhoto').photo, 'https://app.example.com/banner.png');
+
+    calls.length = 0;
+    await send({ text: '❓ Yordam' });
+    assert.match(last('sendMessage').text, /Yordam/);
+
+    // Veb orqali shu raqam bilan ro'yxatdan o'tgan akkaunt Telegramga ulanadi
+    db.prepare("INSERT INTO users (phone, password_hash, name, lang) VALUES ('+998977000000', 'x', 'Veb', NULL)").run();
+    const from2 = { id: 77, first_name: 'Vali' };
+    const send2 = (extra) => bot.handleUpdate({ message: { message_id: 1, from: from2, chat: { id: 77, type: 'private' }, ...extra } });
+    await send2({ text: '/start' }); await send2({ text: "🇺🇿 O'zbekcha" });
+    await send2({ contact: { phone_number: '+998 97 700 00 00', user_id: 77 } });
+    const merged = db.prepare("SELECT * FROM users WHERE phone = '+998977000000'").get();
+    assert.equal(merged.tg_id, 77); assert.equal(merged.name, 'Veb');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE tg_id = 77').get().n, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
