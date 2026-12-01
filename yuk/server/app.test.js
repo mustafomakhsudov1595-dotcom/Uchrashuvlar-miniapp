@@ -236,3 +236,65 @@ test("bot oqimi: til → telefon → menyu; boshqa raqam rad etiladi; veb akkaun
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE tg_id = 77').get().n, 1);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("guruhdagi yuk xabari avtomatik e'longa saqlanadi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const sent = [], realFetch = globalThis.fetch;
+  let server;
+  globalThis.fetch = async (url, init) => { sent.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    const bot = createBot('t', '', db);
+    const app = createApp({ db, botToken: 't', devAuth: true, adminTgIds: [99], notify: bot.notify });
+    server = app.listen(0);
+    const base = `http://localhost:${server.address().port}/api`;
+    const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    await onboard(call, 1, 'dispatcher'); await onboard(call, 2, 'carrier');
+    const chat = { id: -777, type: 'supergroup', title: 'Yuk guruhi' };
+    const group = (from, extra) => bot.handleUpdate({ message: { message_id: extra.message_id, from, chat, ...extra } });
+    const lastSay = () => [...sent].reverse().find((c) => c.method === 'sendMessage');
+
+    // Ro'yxatdan o'tmagan odam botni qo'shsa — ulanmaydi, yo'l-yo'riq beriladi
+    await bot.handleUpdate({ my_chat_member: { chat, from: { id: 555 }, old_chat_member: { status: 'left' }, new_chat_member: { status: 'administrator' } } });
+    assert.match(lastSay().text, /ro'yxatdan o'ting/);
+    assert.equal((await call(1, 'GET', '/groups')).body.length, 0);
+
+    // Ro'yxatdan o'tgan foydalanuvchi botni admin qilsa — guruh o'zi ulanadi
+    await bot.handleUpdate({ my_chat_member: { chat, from: { id: 1 }, old_chat_member: { status: 'left' }, new_chat_member: { status: 'administrator' } } });
+    assert.equal((await call(1, 'GET', '/groups')).body.length, 1);
+    assert.match(lastSay().text, /Guruh ulandi/);
+
+    sent.length = 0;
+    const post = "🚛 Toshkent - Moskva\n20 tonna tent\n+998 90 123 45 67";
+    await group({ id: 5, first_name: 'Bobur', username: 'bobur_uz' }, { message_id: 10, text: post });
+    await group({ id: 5, first_name: 'Bobur' }, { message_id: 11, text: 'Salom hammaga, bugun yaxshi kun' });          // suhbat
+    await group({ id: 3, is_bot: true, first_name: 'Bot' }, { message_id: 12, text: post });                           // bot xabari
+    await group({ id: 5, first_name: 'Bobur', username: 'bobur_uz' }, { message_id: 10, text: post });                 // takror
+    await group({ id: 4, first_name: 'Vali', username: 'vali_uz' }, { message_id: 13, caption: 'Samarqanddan Hamburgga yuk bor 22 t ref' }); // rasm tagidagi matn
+
+    const list = (await call(2, 'GET', '/listings?kind=cargo')).body;
+    assert.equal(list.total, 2);
+    const l = list.items.find((x) => x.to_city === 'Moskva');
+    assert.equal(l.source, 'group'); assert.equal(l.author, 'Bobur'); assert.equal(l.weight, 20); assert.equal(l.truck_type, 'Tent');
+    assert.equal(l.contact, undefined); assert.equal(l.has_contact, true);                      // ro'yxatda aloqa ko'rinmaydi
+    assert.equal(list.items.find((x) => x.to_city === 'Hamburg').owner_id !== undefined, true);
+    assert.equal(sent.filter((c) => c.method === 'setMessageReaction').length, 2);              // faqat saqlanganlarga
+
+    const locked = (await call(2, 'GET', `/listings/${l.id}`)).body;
+    assert.equal(locked.contact_text, null); assert.equal(locked.contact_locked, true);
+    const sub = (await call(2, 'POST', '/subscriptions', { plan_id: 'd3' })).body;
+    await call(99, 'POST', `/admin/subscriptions/${sub.id}/activate`);
+    assert.equal((await call(2, 'GET', `/listings/${l.id}`)).body.contact_text, '+998901234567'); // obunadan keyin ochiladi
+    const gs = (await call(1, 'GET', '/groups')).body;
+    assert.equal(gs[0].imported, 2);
+
+    // Guruhga qaytib e'lon yuborilmaydi (sikl yo'q) va ingest o'chirilsa saqlamaydi
+    await call(1, 'POST', `/groups/${gs[0].id}/ingest`, { on: false });
+    await group({ id: 5, first_name: 'Bobur' }, { message_id: 20, text: 'Andijon - Bishkek 5 tonna labo' });
+    assert.equal((await call(2, 'GET', '/listings?kind=cargo')).body.total, 2);
+
+    // Bot guruhdan chiqarilsa guruh o'chadi
+    await bot.handleUpdate({ my_chat_member: { chat, from: { id: 1 }, old_chat_member: { status: 'administrator' }, new_chat_member: { status: 'kicked' } } });
+    assert.equal((await call(1, 'GET', '/groups')).body.length, 0);
+  } finally { globalThis.fetch = realFetch; server?.close(); }
+});

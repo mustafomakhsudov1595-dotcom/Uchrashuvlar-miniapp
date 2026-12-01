@@ -116,6 +116,7 @@ function Card({ l, onOpen, onFav }) {
       </div>
       <hr /><div>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
       {trailerText(l) && <div className="muted">🚛 {trailerText(l)}</div>}
+      {l.source === 'group' && <div className="srcbadge">👥 {l.source_title || 'Guruh'}{l.author ? ` · ${l.author}` : ''}</div>}
     </div>
   );
 }
@@ -155,6 +156,12 @@ function Search({ kind, setKind, go }) {
 }
 
 /* ---------- E'lon sahifasi ---------- */
+function Contact({ value }) {
+  if (!value) return <span className="muted">Aloqa ko'rsatilmagan</span>;
+  const href = value.startsWith('@') ? `https://t.me/${value.slice(1)}` : `tel:${value}`;
+  return <a href={href} target={value.startsWith('@') ? '_blank' : undefined} rel="noreferrer">{value}</a>;
+}
+
 function Detail({ id, user, go, back }) {
   const [l, reload] = useLoad(() => api.get('/listings/' + id), [id]);
   if (!l) return <div className="pad"><Back onBack={back} title="E'lon" /></div>;
@@ -168,13 +175,13 @@ function Detail({ id, user, go, back }) {
         {trailerText(l) && <p>🚛 {trailerText(l)}</p>}
         <p><b>{money(l.price)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
         {l.description && <p>{l.description}</p>}
-        <p className="muted">{l.owner_org || l.owner_name} · {ago(l.created_at)}</p>
+        <p className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'Guruh'} · ${l.author || ''}` : (l.owner_org || l.owner_name)} · {ago(l.created_at)}</p>
       </div>
       {!own && (l.contact_locked
-        ? <div className="card"><b>Aloqa ma'lumotlari yopiq</b><p className="muted">Telefon raqamni ko'rish uchun obuna bo'ling.</p>
+        ? <div className="card"><b>Aloqa ma'lumotlari yopiq</b><p className="muted">Telefon raqam yoki @username ni ko'rish uchun obuna bo'ling.</p>
             <button className="btn" onClick={() => go('subs')}>Obuna bo'lish</button></div>
-        : <div className="card"><b>Aloqa</b><p>{l.owner_phone ? <a href={`tel:${l.owner_phone}`}>{l.owner_phone}</a> : "Telefon ko'rsatilmagan"}</p></div>)}
-      {!own && <button className="btn" onClick={() => go('chat', { userId: l.owner_id, listingId: l.id })}>💬 Xabar yozish</button>}
+        : <div className="card"><b>Aloqa</b><p><Contact value={l.source === 'group' ? l.contact_text : l.owner_phone} /></p></div>)}
+      {!own && l.source !== 'group' && <button className="btn" onClick={() => go('chat', { userId: l.owner_id, listingId: l.id })}>💬 Xabar yozish</button>}
       {!own && user.role === 'dispatcher' && l.kind === 'cargo' && (l.dispatcher_id === user.id
         ? <button className="btn ghost" onClick={() => guard(async () => { await api.post(`/listings/${id}/release`); reload(); })}>Boshqaruvdan qaytarish</button>
         : !l.dispatcher_id && <button className="btn ghost" onClick={() => guard(async () => { await api.post(`/listings/${id}/take`); reload(); notice('Yuk ish maydoningizga qo‘shildi'); })}>💼 Boshqaruvga olish</button>)}

@@ -10,7 +10,7 @@ function doDb(sql) {
     prepare: (q) => ({
       get: (...a) => sql.exec(q, ...a).toArray()[0],
       all: (...a) => sql.exec(q, ...a).toArray(),
-      run: (...a) => { sql.exec(q, ...a).toArray(); return { lastInsertRowid: sql.exec('SELECT last_insert_rowid() AS id').one().id }; },
+      run: (...a) => { const cur = sql.exec(q, ...a); cur.toArray(); return { changes: cur.rowsWritten, lastInsertRowid: sql.exec('SELECT last_insert_rowid() AS id').one().id }; },
     }),
   };
 }

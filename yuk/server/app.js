@@ -173,6 +173,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id = l.id AND f.user_id = ?) AS favorite
     FROM listings l JOIN users u ON u.id = l.owner_id`;
 
+  const hideContact = (rows) => rows.map(({ contact, ...rest }) => ({ ...rest, has_contact: !!contact }));
   app.get('/api/listings', (req, res) => {
     const kind = req.query.kind === 'transport' ? 'transport' : 'cargo';
     const where = ['l.kind = ?'], args = [req.user.id, kind];
@@ -190,7 +191,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (truck_type) { where.push('l.truck_type = ?'); args.push(truck_type); }
     const rows = all(`${listingSql} WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT 100`, ...args);
     const total = get(`SELECT COUNT(*) AS n FROM listings l WHERE ${where.join(' AND ')}`, ...args.slice(1)).n;
-    res.json({ total, items: rows });
+    res.json({ total, items: hideContact(rows) });
   });
 
   app.post('/api/listings', (req, res) => {
@@ -206,7 +207,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       b.payment || null, num(b.price), str(b.description, 1000), str(b.trailer_type), num(b.trailer_capacity));
     const created = get(`${listingSql} WHERE l.id = ?`, req.user.id, r.lastInsertRowid);
     postToGroups(req.user, created);
-    res.status(201).json(created);
+    res.status(201).json(hideContact([created])[0]);
   });
 
   app.get('/api/listings/:id', (req, res) => {
@@ -215,8 +216,9 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     // Telefon raqamni faqat egasi yoki faol obunachi ko'radi
     const sub = l.owner_id === req.user.id || activeSub(req.user.id);
     l.owner_phone = sub ? get('SELECT phone FROM users WHERE id = ?', l.owner_id).phone : null;
+    l.contact_text = sub ? l.contact : null; // guruhdan olingan e'londagi aloqa (telefon yoki @username)
     l.contact_locked = !sub;
-    res.json(l);
+    res.json(hideContact([l])[0]);
   });
 
   app.delete('/api/listings/:id', (req, res) => {
@@ -409,7 +411,9 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     const markup = botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${botUsername}` }]] } : undefined;
     for (const g of gs) notify(g.chat_id, text, markup);
   }
-  app.get('/api/groups', (req, res) => res.json(all('SELECT id, title, autopost, created_at FROM groups WHERE owner_id = ? ORDER BY id DESC', req.user.id)));
+  app.get('/api/groups', (req, res) => res.json(all(`SELECT g.id, g.title, g.autopost, g.ingest, g.created_at,
+    (SELECT COUNT(*) FROM listings l WHERE l.source_chat = g.chat_id) AS imported
+    FROM groups g WHERE g.owner_id = ? ORDER BY g.id DESC`, req.user.id)));
   app.post('/api/groups/code', (req, res) => {
     run('DELETE FROM group_codes WHERE user_id = ? OR expires_at < ?', req.user.id, nowIso());
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -422,6 +426,10 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     run('UPDATE groups SET autopost = ? WHERE id = ? AND owner_id = ?', req.body?.on ? 1 : 0, req.params.id, req.user.id);
     res.json({ ok: true });
   });
+  app.post('/api/groups/:id/ingest', (req, res) => {
+    run('UPDATE groups SET ingest = ? WHERE id = ? AND owner_id = ?', req.body?.on ? 1 : 0, req.params.id, req.user.id);
+    res.json({ ok: true });
+  });
   app.delete('/api/groups/:id', (req, res) => {
     run('DELETE FROM groups WHERE id = ? AND owner_id = ?', req.params.id, req.user.id);
     res.json({ ok: true });
@@ -431,7 +439,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   const needDispatcher = (req, res, next) => (req.user.role === 'dispatcher' ? next() : res.status(403).json({ error: 'Faqat dispatcher uchun' }));
   app.get('/api/work', needDispatcher, (req, res) => {
     const rows = all(`${listingSql} WHERE l.dispatcher_id = ? AND l.status = 'active' ORDER BY l.id DESC LIMIT 100`, req.user.id, req.user.id);
-    res.json({ total: rows.length, items: rows });
+    res.json({ total: rows.length, items: hideContact(rows) });
   });
   app.post('/api/listings/:id/take', needDispatcher, (req, res) => {
     const l = get("SELECT * FROM listings WHERE id = ? AND kind = 'cargo' AND status = 'active'", req.params.id);

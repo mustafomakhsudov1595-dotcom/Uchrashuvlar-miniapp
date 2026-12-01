@@ -86,9 +86,18 @@ const MIGRATIONS = [
   'ALTER TABLE listings ADD COLUMN trailer_capacity REAL',
   'ALTER TABLE vehicles ADD COLUMN trailer_type TEXT',
   'ALTER TABLE vehicles ADD COLUMN trailer_capacity REAL',
+  "ALTER TABLE listings ADD COLUMN source TEXT NOT NULL DEFAULT 'app'",
+  'ALTER TABLE listings ADD COLUMN source_chat INTEGER',
+  'ALTER TABLE listings ADD COLUMN source_msg INTEGER',
+  'ALTER TABLE listings ADD COLUMN source_title TEXT',
+  'ALTER TABLE listings ADD COLUMN author TEXT',
+  'ALTER TABLE listings ADD COLUMN contact TEXT',
+  'ALTER TABLE groups ADD COLUMN ingest INTEGER NOT NULL DEFAULT 1',
 ];
 export function migrate(db) {
   for (const sql of MIGRATIONS) {
     try { db.exec(sql); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
   }
+  // Bir xabar ikki marta e'lon bo'lib qolmasligi uchun
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_src ON listings (source_chat, source_msg) WHERE source_chat IS NOT NULL');
 }

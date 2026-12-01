@@ -18,6 +18,8 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
   try { return JSON.parse(params.get('user')); } catch { return null; }
 }
 
+import { parseListing } from './parser.js';
+
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
   ['ru', '🇷🇺 Русский'], ['en', '🇬🇧 English'],
@@ -155,9 +157,10 @@ export function createBot(token, webAppUrl, db) {
   }
 
   async function handle(update) {
+    if (update.my_chat_member) return handleMyChat(update.my_chat_member);
     const m = update.message;
     if (!m) return;
-    if (m.chat.type !== 'private') return m.text ? handleGroup(m) : undefined;
+    if (m.chat.type !== 'private') return handleGroup(m);
     if (m.contact) return handleContact(m);
     if (!m.text) return;
     const lang = getUser(m.from.id)?.lang || 'uz';
@@ -185,8 +188,10 @@ export function createBot(token, webAppUrl, db) {
 
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)
   async function handleGroup(m) {
-    const [cmd, code] = m.text.trim().split(/\s+/);
-    if (cmd.split('@')[0] !== '/connect') return;
+    const body = m.text || m.caption;
+    if (!body) return;
+    const [cmd, code] = body.trim().split(/\s+/);
+    if (cmd.split('@')[0] !== '/connect') return ingest(m, body);
     const reply = (text) => api('sendMessage', { chat_id: m.chat.id, text, reply_to_message_id: m.message_id });
     if (!code) return reply("Ilovadagi Menyu → Guruhlar bo'limidan kod oling va yuboring: /connect KOD");
     const row = db.prepare('SELECT * FROM group_codes WHERE code = ?').get(code.toUpperCase());
@@ -197,6 +202,44 @@ export function createBot(token, webAppUrl, db) {
       .run(m.chat.id, m.chat.title || null, row.user_id);
     db.prepare('DELETE FROM group_codes WHERE code = ?').run(row.code);
     return reply("✅ Guruh ulandi. Endi yangi e'lonlaringiz shu guruhga avtomatik yuboriladi.");
+  }
+
+  // Ulangan guruhga tashlangan yuk/transport xabarini ilovadagi e'lonlarga saqlaydi
+  async function ingest(m, body) {
+    const isAnon = m.from?.username === 'GroupAnonymousBot';
+    if (!m.from || (m.from.is_bot && !isAnon)) return; // botlarning (shu jumladan o'z) xabarlari e'lon emas
+    const g = db.prepare('SELECT * FROM groups WHERE chat_id = ? AND ingest = 1').get(m.chat.id);
+    if (!g) return;
+    const parsed = parseListing(body);
+    if (!parsed) return;
+    const poster = isAnon ? null : db.prepare('SELECT id FROM users WHERE tg_id = ?').get(m.from.id);
+    const author = isAnon ? (m.sender_chat?.title || m.chat.title) : fullName(m.from);
+    const contact = parsed.contact || (m.from.username && !isAnon ? `@${m.from.username}` : null);
+    const r = db.prepare(`INSERT OR IGNORE INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, description,
+        source, source_chat, source_msg, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?)`)
+      .run(parsed.kind, poster?.id || g.owner_id, parsed.from_city, parsed.from_country, parsed.to_city, parsed.to_country, parsed.weight, parsed.truck_type,
+        parsed.price, body.slice(0, 1000), m.chat.id, m.message_id, m.chat.title || null, author || null, contact);
+    if (r.changes) await api('setMessageReaction', { chat_id: m.chat.id, message_id: m.message_id, reaction: [{ type: 'emoji', emoji: '👍' }] });
+  }
+
+  // Bot guruhga qo'shilsa (yoki admin qilinsa) guruh qo'shgan foydalanuvchi akkauntiga o'zi ulanadi
+  async function handleMyChat(ev) {
+    if (!['group', 'supergroup'].includes(ev.chat.type)) return;
+    const now = ev.new_chat_member?.status, was = ev.old_chat_member?.status;
+    const say = (text) => api('sendMessage', { chat_id: ev.chat.id, text, parse_mode: 'HTML' });
+    if (['left', 'kicked'].includes(now)) { db.prepare('DELETE FROM groups WHERE chat_id = ?').run(ev.chat.id); return; }
+    if (!['member', 'administrator'].includes(now)) return;
+    const owner = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(ev.from.id);
+    const existing = db.prepare('SELECT 1 FROM groups WHERE chat_id = ?').get(ev.chat.id);
+    if (!existing) {
+      if (!owner) return say("Guruhni ulash uchun avval botda ro'yxatdan o'ting (/start), so'ng ilovadagi <b>Menyu → Guruhlar</b> bo'limidan kod olib, shu yerda <b>/connect KOD</b> yozing.");
+      db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (?,?,?)').run(ev.chat.id, ev.chat.title || null, owner.id);
+    }
+    if (now === 'administrator') {
+      if (existing && was === 'administrator') return;
+      return say("✅ <b>Guruh ulandi.</b>\nEndi guruhga tashlangan yuk va transport xabarlari avtomatik <b>e'lonlarga</b> saqlanadi, ilovadagi e'lonlaringiz esa shu guruhga yuboriladi.");
+    }
+    if (now === 'member' && was !== 'member') return say("👋 Men guruhdagi yuklarni o'qiy olishim uchun meni <b>administrator</b> qiling.");
   }
 
   async function setup() {
@@ -216,7 +259,7 @@ export function createBot(token, webAppUrl, db) {
     await api('deleteWebhook', {});
     let offset = 0;
     for (;;) {
-      const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message'] });
+      const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'my_chat_member'] });
       if (!r.ok) { await new Promise((s) => setTimeout(s, 5000)); continue; }
       for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }

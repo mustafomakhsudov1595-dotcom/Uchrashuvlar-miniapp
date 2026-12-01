@@ -245,25 +245,27 @@ export function Groups({ back }) {
   const [code, setCode] = useState(null);
   const bot = sup?.bot ? `@${sup.bot}` : 'botni';
   const copy = (text) => guard(async () => { await navigator.clipboard?.writeText(text); notice('Nusxalandi'); });
+  const toggle = (g, what) => (e) => guard(async () => { await api.post(`/groups/${g.id}/${what}`, { on: e.target.checked }); reload(); });
   return (
     <div className="pad"><Back onBack={back} title="Guruhlar" />
-      {list?.length === 0 && <Empty title="Ulangan guruh yo'q" text="Telegram guruhingizni ulang: yangi e'lonlaringiz guruhga avtomatik yuboriladi." />}
+      {list?.length === 0 && <Empty title="Ulangan guruh yo'q" text="Botni guruhingizga administrator qiling: guruhga tashlangan yuklar avtomatik e'lonlarga saqlanadi." />}
       {list?.map((g) => (
         <div key={g.id} className="card">
-          <div className="row"><span className="ico sm">👥</span><b className="grow">{g.title || 'Guruh'}</b>
+          <div className="row"><span className="ico sm">👥</span><div className="grow"><b>{g.title || 'Guruh'}</b><div className="muted">{g.imported} ta e'lon saqlangan</div></div>
             <button className="link" onClick={() => guard(async () => { await api.del('/groups/' + g.id); reload(); })}>Uzish</button></div>
-          <label className="switch"><input type="checkbox" checked={!!g.autopost} onChange={(e) => guard(async () => { await api.post(`/groups/${g.id}/autopost`, { on: e.target.checked }); reload(); })} />
-            <span>E'lonlarni guruhga avtomatik yuborish</span></label>
+          <label className="switch"><input type="checkbox" checked={!!g.ingest} onChange={toggle(g, 'ingest')} /><span>Guruhdagi yuklarni e'lonlarga avtomatik saqlash</span></label>
+          <label className="switch"><input type="checkbox" checked={!!g.autopost} onChange={toggle(g, 'autopost')} /><span>Mening e'lonlarimni guruhga avtomatik yuborish</span></label>
         </div>))}
       <div className="card"><h3>Guruh ulash</h3>
         <ol className="steps">
-          <li>{bot} guruhingizga qo'shing va xabar yuborish huquqini bering.</li>
-          <li>Pastdagi tugma bilan kod oling.</li>
-          <li>Guruhda <b>/connect KOD</b> deb yozing (buni faqat guruh admini qila oladi).</li>
+          <li>{bot} ni guruhingizga qo'shing va <b>administrator</b> qiling (shunda bot guruhdagi xabarlarni o'qiy oladi).</li>
+          <li>Bot guruhni o'zi sizning akkauntingizga ulaydi va guruhga xabar yozadi.</li>
+          <li>Guruhga tashlangan har bir yuk xabari (yo'nalish, tonna, mashina turi, telefon) <b>Izlash</b> bo'limida e'lon bo'lib chiqadi.</li>
         </ol>
+        <p className="muted">Bot o'zi ulanmasa, quyidagi kodni olib guruhda <b>/connect KOD</b> deb yozing (buni faqat guruh admini qila oladi).</p>
         {code && <div className="codebox"><b>/connect {code.code}</b><button className="link" onClick={() => copy(`/connect ${code.code}`)}>Nusxalash</button>
           <small className="muted">Kod 15 daqiqa amal qiladi.</small></div>}
-        <button className="btn" onClick={() => guard(async () => { setCode(await api.post('/groups/code')); })}>{code ? 'Yangi kod olish' : 'Kod olish'}</button>
+        <button className="btn ghost" onClick={() => guard(async () => { setCode(await api.post('/groups/code')); })}>{code ? 'Yangi kod olish' : 'Kod olish'}</button>
         <button className="link wide" onClick={reload}>Ro'yxatni yangilash</button>
       </div></div>
   );
