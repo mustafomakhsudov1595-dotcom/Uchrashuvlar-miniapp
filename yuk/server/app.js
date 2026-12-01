@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword, newToken, createLimiter } from './securit
 import { computeDistance } from './geo.js';
 import { TEMPLATE } from './parser.js';
 import { registerAdmin } from './admin.js';
+import { groupPostText } from './format.js';
 
 const ROLES = ['carrier', 'dispatcher', 'shipper'];
 const LANGS = ['uz', 'uz_cyr', 'ru', 'en', 'fa', 'tr'];
@@ -449,20 +450,10 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
 
 
   // ---- Telegram guruhlarini ulash: yangi e'lonlar guruhga avtomatik tushadi ----
-  const PAY = { full: "To'liq", partial: 'Qisman', cash: 'Naqd' };
   function postToGroups(user, l) {
     const gs = all('SELECT chat_id FROM groups WHERE owner_id = ? AND autopost = 1', user.id);
     if (!gs.length) return;
-    const text = [
-      l.kind === 'cargo' ? "📦 Yangi yuk e'loni" : "🚚 Yangi transport e'loni",
-      `${l.from_city} (${l.from_country}) → ${l.to_city} (${l.to_country})`,
-      [l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · '),
-      l.trailer_type && `Tirkama: ${l.trailer_type}${l.trailer_capacity ? ` · ${l.trailer_capacity} t` : ''}`,
-      l.distance_km ? `Masofa: ${Number(l.distance_km).toLocaleString('ru')} km` : null,
-      l.price != null ? `Narx: ${Number(l.price).toLocaleString('ru')} so'm` : null,
-      l.payment && `To'lov: ${PAY[l.payment]}`,
-      l.description,
-    ].filter(Boolean).join('\n');
+    const text = groupPostText(l);
     const markup = botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${botUsername}` }]] } : undefined;
     for (const g of gs) notify(g.chat_id, text, markup);
   }

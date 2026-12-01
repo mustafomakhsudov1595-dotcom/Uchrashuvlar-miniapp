@@ -63,6 +63,16 @@ Havolalar: `/?go=search&from=Buxoro&to=Eron&kind=cargo`, `/?go=listing&id=12`, `
 
 Bot profili (bio/tavsif/rasm): `BOT_TOKEN=... node scripts/set-profile.mjs logo.jpg` (matnlar `server/profile.js` da).
 
+
+## AI agent (bepul, Cloudflare Workers AI)
+Botda `🤖 AI yordamchi` tugmasi / `/ai`: erkin savollar (masofa, qidiruv, e'lon qo'shish, bojxona bo'yicha umumiy maslahat) istalgan tilda javob oladi. Til xabardan aniqlanadi (`guessLang`).
+- **Vositalar** (`server/agent.js`): `search_listings`, `distance` (haqiqiy yo'l masofasi), `draft_listing`, `my_listings`. Agent faqat o'qiydi; e'lonni **foydalanuvchi tugmani bosganida** joylaydi (AI o'zi yaratmaydi). E'lon matnlari (description) AI'ga berilmaydi (in'ektsiyadan himoya).
+- **Oddiy yo'nalish** ("Buxoro Eron") AI'siz tez qidiriladi; savol/amal bo'lsa agent ishlaydi. `/reset` suhbat xotirasini tozalaydi.
+- **Bepul limit nazorati** (`server/aibudget.js`): Cloudflare Workers AI bepul kuniga 10 000 neyron beradi (UTC 00:00 da yangilanadi). Byudjet 50% gacha eng kuchli model (llama-3.3-70b), 80% gacha o'rtacha (mistral-small-3.1), keyin eng arzon (gpt-oss-20b); guruh xabarlarini o'qish byudjetning 35% idan oshmaydi. Limit tugasa bot xabar beradi va oddiy qidiruv ishlayveradi.
+- **Foydalanuvchi limiti:** kuniga 25 ta AI xabar (obunachiga 100, adminga cheklovsiz).
+- Pullik tarifga (Workers Paid) o'tilsa `AI_DAILY_NEURONS` o'zgaruvchisi bilan kunlik byudjetni oshiring (`wrangler.toml` `[vars]`).
+- **Eslatma:** Worker sirlari (secret) o'zgarganda ishlayotgan nusxa eski sirni saqlab turadi: sirdan keyin kodni qayta joylang (kodda o'zgarish bo'lsin).
+
 ## Obuna va to'lov
 Tariflar `server/plans.js` da (narxni shu yerda o'zgartirasiz). Telefon raqamlar faqat faol obunachiga ko'rinadi.
 **To'lov tizimi (Payme/Click) hali ulanmagan**: "Obuna bo'lish" buyurtmani "kutilmoqda" holatida yaratadi,

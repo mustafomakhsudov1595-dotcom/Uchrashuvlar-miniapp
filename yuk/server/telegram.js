@@ -21,6 +21,8 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
 import { parseListing, extractFields, mergeParsed, looksLikeListing, hashtagKind, TEMPLATE } from './parser.js';
 import { computeDistance } from './geo.js';
 import { parseQuery, placeFromText, searchListings, formatItem, esc, placeLabel } from './search.js';
+import { takeQuota, clearMemory, toHtml } from './agent.js';
+import { groupPostText } from './format.js';
 
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
@@ -92,6 +94,44 @@ const TEXT = {
   },
 };
 const t = (lang) => TEXT[lang] || TEXT.uz;
+
+const AI_TEXT = {
+  uz: {
+    label: '🤖 AI yordamchi',
+    intro: "🤖 <b>Men AI yordamchiman.</b>\n\nMenga erkin yozing:\n• «Toshkentdan Moskvagacha necha km?»\n• «Buxoro Eron tent mashina bormi?»\n• «Samarqanddan Hamburgga yuk e'loni qo'shmoqchiman, 22 t ref»\n• bojxona va hujjatlar bo'yicha savollar\n\nYo'nalishni shunchaki yozsangiz ham e'lonlarni topaman.\n/reset — suhbatni tozalash",
+    limit: (n) => `⏳ Bugungi bepul AI limitingiz tugadi (${n} ta xabar). Ertaga yana ishlaydi. Yo'nalish bo'yicha qidiruv cheklovsiz ishlayveradi.`,
+    budget: "⏳ AI yordamchining bugungi umumiy bepul limiti tugadi, ertaga qaytib keling. Qidiruv ishlayveradi: yo'nalishni yozing (masalan «Buxoro Eron»).",
+    error: "😕 Hozir javob bera olmadim. Birozdan keyin qayta urinib ko'ring.",
+    reset: '🧹 Suhbat tozalandi.',
+    draft: "📝 <b>E'lon loyihasi</b>", publish: "✅ E'lon qilish", cancel: '✖ Bekor qilish', published: "✅ <b>E'lon joylandi!</b>", cancelled: 'Bekor qilindi.',
+    expired: "Loyiha eskirgan. AI dan qayta so'rang.", notReg: "E'lon joylash uchun avval ilovada ro'yxatdan o'ting.", forbidden: "Bu rol bunday e'lon joylay olmaydi.", open: '📱 Ilovada ochish',
+  },
+  ru: {
+    label: '🤖 AI помощник',
+    intro: '🤖 <b>Я AI помощник.</b>\n\nПишите свободно:\n• «Сколько км от Ташкента до Москвы?»\n• «Есть тент Бухара Иран?»\n• «Хочу добавить груз из Самарканда в Гамбург, 22 т реф»\n• вопросы по таможне и документам\n\nМожно просто написать маршрут — найду объявления.\n/reset — очистить диалог',
+    limit: (n) => `⏳ Ваш бесплатный лимит AI на сегодня исчерпан (${n} сообщений). Завтра снова заработает. Поиск по маршруту работает без ограничений.`,
+    budget: '⏳ Общий бесплатный лимит AI на сегодня исчерпан, возвращайтесь завтра. Поиск работает: напишите маршрут (например «Бухара Иран»).',
+    error: '😕 Не получилось ответить. Попробуйте чуть позже.',
+    reset: '🧹 Диалог очищен.',
+    draft: '📝 <b>Черновик объявления</b>', publish: '✅ Опубликовать', cancel: '✖ Отмена', published: '✅ <b>Объявление опубликовано!</b>', cancelled: 'Отменено.',
+    expired: 'Черновик устарел. Попросите AI заново.', notReg: 'Чтобы публиковать объявления, сначала зарегистрируйтесь в приложении.', forbidden: 'Эта роль не может публиковать такое объявление.', open: '📱 Открыть в приложении',
+  },
+  en: {
+    label: '🤖 AI assistant',
+    intro: '🤖 <b>I am your AI assistant.</b>\n\nWrite freely:\n• “How many km from Tashkent to Moscow?”\n• “Any tent trucks Bukhara Iran?”\n• “I want to post cargo Samarkand to Hamburg, 22 t reefer”\n• customs and documents questions\n\nOr just type a route and I will find listings.\n/reset — clear the chat',
+    limit: (n) => `⏳ Your free AI limit for today is used up (${n} messages). It works again tomorrow. Route search stays unlimited.`,
+    budget: '⏳ The shared free AI limit for today is used up, please come back tomorrow. Search still works: type a route (e.g. “Bukhara Iran”).',
+    error: '😕 I could not answer right now. Please try again shortly.',
+    reset: '🧹 Chat cleared.',
+    draft: '📝 <b>Listing draft</b>', publish: '✅ Publish', cancel: '✖ Cancel', published: '✅ <b>Listing published!</b>', cancelled: 'Cancelled.',
+    expired: 'The draft expired. Ask the AI again.', notReg: 'Please register in the app first to publish listings.', forbidden: 'This role cannot publish such a listing.', open: '📱 Open in app',
+  },
+};
+const at = (lang) => AI_TEXT[lang] || AI_TEXT.uz;
+const isAiLabel = (text) => Object.values(AI_TEXT).some((x) => x.label === text);
+// Oddiy yo'nalish so'rovi (tez qidiruv, AI xarajatisiz) yoki savol/amal (AI agent)?
+const AGENT_INTENT = /[?？؟]|(necha|qancha|km|masofa|narx|qanday|nima|kim\b|qaysi|nega|maslahat|bojxona|hujjat|e'lon\s*(qo'sh|ber|joyla)|joylamoq|qo'shmoq|chiqarmoq|publish|post|how|what|price|cost|distance|why|can you|help|customs|сколько|как|что|почему|цена|стоимость|расстояни|разместить|добавить|помог|хочу|таможн|документ|rahmat|salom|assalom|привет|hello|hi\b|thanks)/iu;
+const needsAgent = (text) => text.length > 60 || AGENT_INTENT.test(text);
 const isHelpLabel = (text) => Object.values(TEXT).some((x) => x.menu.help === text);
 
 const normPhone = (v) => {
@@ -140,7 +180,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const m = t(lang).menu;
     const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
     return {
-      keyboard: [[web(m.search, 'search')], [web(m.mine, 'mine'), web(m.add, 'new')], [web(m.settings, 'settings'), { text: m.help }],
+      keyboard: [[web(m.search, 'search')], [web(m.mine, 'mine'), web(m.add, 'new')], [{ text: at(lang).label }, { text: m.help }], [web(m.settings, 'settings')],
         ...(admin && origin ? [[{ text: '🛠 Admin panel', web_app: { url: appUrl('admin') } }]] : [])],
       resize_keyboard: true, is_persistent: true,
     };
@@ -182,6 +222,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   async function handle(update) {
+    if (update.callback_query) return handleCallback(update.callback_query);
     if (update.my_chat_member) return handleMyChat(update.my_chat_member);
     if (update.edited_message?.chat && update.edited_message.chat.type !== 'private') return handleGroup(update.edited_message, true); // tuzatilgan xabar e'lonni yangilaydi
     const m = update.message;
@@ -208,9 +249,11 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       setLang(m.from, picked[0]);
       return afterLang(m.chat.id, m.from, picked[0]);
     }
+    if (m.text === '/ai' || m.text.startsWith('/ai ') || isAiLabel(m.text)) return say(m.chat.id, at(lang).intro);
+    if (m.text.startsWith('/reset')) { clearMemory(db, m.from.id); return say(m.chat.id, at(lang).reset); }
     if (!m.text.startsWith('/') && !isHelpLabel(m.text)) {
       if (!getUser(m.from.id)?.lang) return askLang(m.chat.id, lang);
-      return searchByText(m, lang);
+      return opts.agent && needsAgent(m.text) ? agentChat(m, lang) : searchByText(m, lang);
     }
     if (isHelpLabel(m.text) || m.text.startsWith('/help')) {
       return say(m.chat.id, t(lang).help, origin ? { inline_keyboard: [[{ text: t(lang).helpBtn, web_app: { url: appUrl('faq') } }]] } : undefined);
@@ -245,15 +288,22 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       }
     }
     if (!q.found && !q.from && !q.to && !q.any && !q.rest.length && !q.truck) return say(m.chat.id, L.sHint);
-    const { items, mode } = searchListings(db, q);
-    const label = esc(q.from && q.to ? `${placeLabel(q.from)} → ${placeLabel(q.to)}` : q.from || q.to || q.any ? placeLabel(q.from || q.to || q.any) : q.text.slice(0, 40));
-    const user = getUser(m.from.id);
-    const subscribed = !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
+    const res = searchListings(db, q);
+    if (!res.items.length && !q.found && !q.from && !q.to && !q.any) return say(m.chat.id, L.sHint); // joy topilmadi va matn bo'yicha ham yo'q: qanday yozishni o'rgatamiz
+    return sendResults(m.chat.id, lang, q, res, getUser(m.from.id));
+  }
+
+  const isSubscribed = (user) => !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
+
+  // Topilgan e'lonlar kartalari (qidiruv va AI agent uchun umumiy)
+  async function sendResults(chatId, lang, q, { items, mode }, user) {
+    const L = t(lang);
+    const label = esc(q.from && q.to ? `${placeLabel(q.from)} → ${placeLabel(q.to)}` : q.from || q.to || q.any ? placeLabel(q.from || q.to || q.any) : String(q.text || '').slice(0, 40));
+    const subscribed = isSubscribed(user);
     const qs = new URLSearchParams({ go: 'search', ...(q.from && { from: q.from.name }), ...(q.to && { to: q.to.name }), ...(!q.from && !q.to && q.any && { from: q.any.name }), ...(q.kind && { kind: q.kind }), ...(q.truck && { truck: q.truck }) });
-    if (!items.length && !q.found && !q.from && !q.to && !q.any) return say(m.chat.id, L.sHint); // joy topilmadi va matn bo'yicha ham yo'q: qanday yozishni o'rgatamiz
     if (!items.length) {
       const kb = origin ? { inline_keyboard: [[{ text: L.sAdd, web_app: { url: appUrl('new') } }, { text: L.sOpen, web_app: { url: `${origin}/?${qs}` } }]] } : undefined;
-      return say(m.chat.id, `${L.sNone}`, kb);
+      return say(chatId, `${L.sNone}`, kb);
     }
     const loose = L.sLoose[mode] ? `${L.sLoose[mode]}\n\n` : '';
     const body = items.map((l, i) => formatItem(l, i, subscribed)).join('\n\n');
@@ -265,7 +315,61 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       rows.push([{ text: L.sOpen, web_app: { url: `${origin}/?${qs}` } }]);
       if (!subscribed) rows.push([{ text: L.sSub, web_app: { url: appUrl('subs') } }]);
     }
-    return say(m.chat.id, text, rows.length ? { inline_keyboard: rows } : undefined);
+    return say(chatId, text, rows.length ? { inline_keyboard: rows } : undefined);
+  }
+
+  // ---- AI agent bilan suhbat ----
+  async function agentChat(m, lang) {
+    const L = at(lang);
+    const user = getUser(m.from.id);
+    const subscribed = isSubscribed(user);
+    const limit = isAdminTg(m.from.id) ? null : subscribed ? 100 : 25; // kunlik bepul xabarlar (adminga cheklov yo'q)
+    const quota = takeQuota(db, m.from.id, limit);
+    if (!quota.ok) return say(m.chat.id, L.limit(quota.limit));
+    api('sendChatAction', { chat_id: m.chat.id, action: 'typing' });
+    let res;
+    try { res = await opts.agent({ tgId: m.from.id, user, lang, text: m.text, subscribed }); }
+    catch (e) {
+      if (e?.code === 'BUDGET') { await say(m.chat.id, L.budget); return searchByText(m, lang); } // AI limiti tugadi: oddiy qidiruv ishlayveradi
+      console.error('agent failed', String(e).slice(0, 200));
+      return say(m.chat.id, L.error);
+    }
+    if (res.reply) await say(m.chat.id, toHtml(res.reply));
+    if (res.search?.items.length) await sendResults(m.chat.id, lang, res.search.q, res.search, user);
+    if (res.draft) await sendDraft(m.chat.id, lang, res.draft);
+  }
+
+  // E'lon loyihasi: foydalanuvchi tugmani bossagina joylanadi
+  async function sendDraft(chatId, lang, d) {
+    const L = at(lang);
+    const body = [`${d.kind === 'cargo' ? '📦' : '🚚'} <b>${esc(d.from_city)} → ${esc(d.to_city)}</b> <i>(${esc(d.from_country)} → ${esc(d.to_country)})</i>`,
+      [d.weight && `${d.weight} t`, d.truck_type, d.price && `${Number(d.price).toLocaleString('ru')} so'm`].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+    return say(chatId, `${L.draft}\n\n${body}`, { inline_keyboard: [[{ text: L.publish, callback_data: `pub:${d.id}` }, { text: L.cancel, callback_data: `drf:${d.id}` }]] });
+  }
+
+  async function handleCallback(cb) {
+    const [action, id] = String(cb.data || '').split(':');
+    if (!['pub', 'drf'].includes(action) || !cb.message) return api('answerCallbackQuery', { callback_query_id: cb.id });
+    const lang = getUser(cb.from.id)?.lang || 'uz', L = at(lang);
+    const chatId = cb.message.chat.id, msgId = cb.message.message_id;
+    const finish = (text, kb) => api('editMessageText', { chat_id: chatId, message_id: msgId, text, parse_mode: 'HTML', ...(kb && { reply_markup: kb }) });
+    const row = db.prepare('SELECT * FROM ai_drafts WHERE id = ? AND tg_id = ?').get(id, cb.from.id);
+    if (!row || row.at < new Date(Date.now() - 3600000).toISOString()) { await api('answerCallbackQuery', { callback_query_id: cb.id }); return finish(L.expired); }
+    if (action === 'drf') { db.prepare('DELETE FROM ai_drafts WHERE id = ?').run(id); await api('answerCallbackQuery', { callback_query_id: cb.id }); return finish(L.cancelled); }
+    const user = getUser(cb.from.id), d = JSON.parse(row.data);
+    if (!user?.onboarded) return api('answerCallbackQuery', { callback_query_id: cb.id, text: L.notReg, show_alert: true });
+    if ((d.kind === 'cargo' && user.role === 'carrier') || (d.kind === 'transport' && user.role === 'shipper')) return api('answerCallbackQuery', { callback_query_id: cb.id, text: L.forbidden, show_alert: true });
+    db.prepare('DELETE FROM ai_drafts WHERE id = ?').run(id); // ikki marta bosilsa takror e'lon bo'lmasin
+    const r = db.prepare(`INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .run(d.kind, user.id, d.from_city, d.from_country, d.to_city, d.to_country, d.weight, d.truck_type, d.price);
+    await api('answerCallbackQuery', { callback_query_id: cb.id });
+    const listingId = r.lastInsertRowid;
+    if (opts.distance !== false) { const job = computeDistance(db, listingId).catch(() => {}); if (opts.defer) opts.defer(job); else await job; }
+    // ulangan guruhlarga avtomatik yuborish (ilovadagi e'lon bilan bir xil)
+    const row2 = db.prepare('SELECT * FROM listings WHERE id = ?').get(listingId);
+    const markup = opts.botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${opts.botUsername}` }]] } : undefined;
+    for (const g of db.prepare('SELECT chat_id FROM groups WHERE owner_id = ? AND autopost = 1').all(user.id)) await notify(g.chat_id, groupPostText(row2), markup);
+    return finish(`${L.published}\n${d.kind === 'cargo' ? '📦' : '🚚'} ${esc(d.from_city)} → ${esc(d.to_city)}`, origin ? { inline_keyboard: [[{ text: L.open, web_app: { url: `${origin}/?go=listing&id=${listingId}` } }]] } : undefined);
   }
 
   // Birinchi adminni belgilash: /admin KOD (kod Worker sirri sifatida beriladi; admin tayinlangach ishlamaydi)
@@ -412,7 +516,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     await api('deleteWebhook', {});
     let offset = 0;
     for (;;) {
-      const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'edited_message', 'my_chat_member'] });
+      const r = await api('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'edited_message', 'my_chat_member', 'callback_query'] });
       if (!r.ok) { await new Promise((s) => setTimeout(s, 5000)); continue; }
       for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }

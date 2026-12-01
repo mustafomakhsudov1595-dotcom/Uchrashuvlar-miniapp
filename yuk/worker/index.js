@@ -1,8 +1,11 @@
+// build: 1796143945 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/telegram.js';
 import { makeAiParser, makeAiQuery } from '../server/ai.js';
+import { createRunner } from '../server/aibudget.js';
+import { runAgent } from '../server/agent.js';
 import { renormalize } from '../server/parser.js';
 
 // node:sqlite o'rniga Durable Object ichidagi SQLite (bir xil sinxron interfeys)
@@ -25,8 +28,11 @@ export class Core extends DurableObject {
     this.db = doDb(ctx.storage.sql);
     ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); });
     const defer = (p) => ctx.waitUntil(p);
-    const ai = env.AI ? makeAiParser((model, input) => env.AI.run(model, input)) : undefined; // Workers AI bog'langan bo'lsa
-    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, aiQuery: env.AI ? makeAiQuery((model, input) => env.AI.run(model, input)) : undefined, defer, adminClaim: env.ADMIN_CLAIM_CODE, adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
+    // Workers AI (bepul kunlik limit ichida): agent, guruh xabarlarini o'qish va qidiruv tushunish — hammasi bitta byudjet nazoratidan o'tadi
+    this.runner = env.AI ? createRunner({ ai: env.AI, db: this.db, daily: Number(env.AI_DAILY_NEURONS) || 10000 }) : null;
+    const ai = this.runner ? makeAiParser(this.runner.run) : undefined;
+    const agent = this.runner ? (a) => runAgent({ db: this.db, run: this.runner.run, ...a }) : undefined;
+    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, aiQuery: this.runner ? makeAiQuery(this.runner.run) : undefined, agent, botUsername: env.BOT_USERNAME, defer, adminClaim: env.ADMIN_CLAIM_CODE, adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
     this.app = createApp({
       db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
@@ -67,6 +73,21 @@ export class Core extends DurableObject {
       const rule = parseListing(text);
       const ai = !rule && this.env.AI && looksLikeListing(text) ? await makeAiParser((m, i) => this.env.AI.run(m, i))(text) : null;
       return Response.json({ rule, ai, looks: looksLikeListing(text) });
+    }
+    if (url.pathname === '/diag/ai' && request.method === 'POST') { // modelni sinash: { model, input }
+      const { model, input } = await request.json();
+      const t0 = Date.now();
+      try { const out = await this.env.AI.run(model, input); return Response.json({ ok: true, ms: Date.now() - t0, out }); }
+      catch (e) { return Response.json({ ok: false, ms: Date.now() - t0, error: String(e).slice(0, 300) }); }
+    }
+    if (url.pathname === '/diag/budget') return Response.json(this.runner?.status() ?? null);
+    if (url.pathname === '/diag/agent' && request.method === 'POST') { // AI agentni Telegramsiz sinash
+      const { text, tg_id = 1 } = await request.json();
+      const user = this.db.prepare('SELECT * FROM users WHERE tg_id = ?').get(tg_id) || null;
+      try {
+        const r = await runAgent({ db: this.db, run: this.runner.run, tgId: tg_id, user, lang: 'uz', text });
+        return Response.json({ reply: r.reply, search: r.search ? { count: r.search.items.length, mode: r.search.mode } : null, draft: r.draft || null, budget: this.runner.status() });
+      } catch (e) { return Response.json({ error: String(e), code: e.code }); }
     }
     if (url.pathname === '/diag/query' && request.method === 'POST') {
       const { text } = await request.json();
