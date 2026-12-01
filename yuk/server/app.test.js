@@ -92,3 +92,44 @@ test('initData imzosi tekshiriladi', () => {
   assert.equal(validateInitData(p.toString(), token).id, 5);
   assert.equal(validateInitData(p.toString(), 'boshqa:token'), null);
 });
+
+test("do'stlarni taklif qilish: 3 ta tasdiqlangan do'st = 3 kunlik obuna", async () => {
+  const { call, close } = await setup();
+  await onboard(call, 1, 'carrier');
+  const ref = (await call(1, 'GET', '/referral')).body;
+  assert.equal(ref.code.length, 6); assert.equal(ref.confirmed, 0);
+  assert.equal((await call(1, 'GET', '/referral')).body.code, ref.code); // kod barqaror
+  for (const id of [11, 12, 13]) {
+    await call(id, 'PUT', '/me', { role: 'shipper', name: `F${id}`, ref: ref.code.toLowerCase() });
+    if (id < 13) assert.equal((await call(1, 'GET', '/subscriptions')).body.active.length, 0);
+    await call(id, 'POST', '/me/complete');
+  }
+  const r2 = (await call(1, 'GET', '/referral')).body;
+  assert.equal(r2.confirmed, 3); assert.equal(r2.rewards, 1);
+  assert.equal((await call(1, 'GET', '/subscriptions')).body.active.length, 1);
+  // o'zini o'zi taklif qila olmaydi
+  await call(1, 'PUT', '/me', { ref: ref.code });
+  assert.equal((await call(1, 'GET', '/referral')).body.invited, 3);
+  close();
+});
+
+test('dispatcher ish maydoni, rol so‘rovi, akkauntni o‘chirish', async () => {
+  const { call, close } = await setup();
+  await onboard(call, 1, 'shipper'); await onboard(call, 2, 'dispatcher'); await onboard(call, 3, 'dispatcher'); await onboard(call, 99, 'carrier');
+  const l = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'A', to_city: 'B' })).body;
+  assert.equal((await call(1, 'POST', `/listings/${l.id}/take`)).status, 403);
+  assert.equal((await call(2, 'POST', `/listings/${l.id}/take`)).status, 200);
+  assert.equal((await call(3, 'POST', `/listings/${l.id}/take`)).status, 409);
+  assert.equal((await call(2, 'GET', '/work')).body.total, 1);
+  assert.equal((await call(3, 'GET', '/work')).body.total, 0);
+  await call(2, 'POST', `/listings/${l.id}/release`);
+  assert.equal((await call(2, 'GET', '/work')).body.total, 0);
+
+  assert.equal((await call(1, 'POST', '/me/role-request', { role: 'shipper' })).status, 400);
+  assert.equal((await call(1, 'POST', '/me/role-request', { role: 'dispatcher' })).status, 200);
+  assert.equal((await call(1, 'GET', '/me')).body.role_request, 'dispatcher');
+  assert.equal((await call(2, 'POST', '/me/delete', {})).status, 400);
+  assert.equal((await call(1, 'POST', '/me/delete', { confirm: 'DELETE' })).status, 200);
+  assert.equal((await call(2, 'GET', '/listings?kind=cargo')).body.total, 0);
+  close();
+});

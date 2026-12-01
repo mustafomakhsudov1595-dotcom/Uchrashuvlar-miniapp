@@ -43,6 +43,9 @@ export function createBot(token, webAppUrl, db) {
     db.prepare('INSERT INTO users (tg_id, name, lang) VALUES (?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET lang = excluded.lang')
       .run(from.id, [from.first_name, from.last_name].filter(Boolean).join(' '), lang);
   };
+  const ensureUser = (from) => {
+    db.prepare('INSERT OR IGNORE INTO users (tg_id, name, lang) VALUES (?, ?, NULL)').run(from.id, [from.first_name, from.last_name].filter(Boolean).join(' '));
+  };
   const langKeyboard = () => {
     const rows = [];
     for (let i = 0; i < LANGS.length; i += 2) rows.push(LANGS.slice(i, i + 2).map(([, label]) => ({ text: label })));
@@ -55,6 +58,12 @@ export function createBot(token, webAppUrl, db) {
     if (!m?.text || m.chat.type !== 'private') return;
     const lang = userLang(m.from.id) || 'uz';
     if (m.text.startsWith('/start')) {
+      const code = m.text.split(/\s+/)[1];
+      ensureUser(m.from);
+      if (code) { // taklif havolasi: ?start=KOD
+        const ref = db.prepare('SELECT id FROM users WHERE referral_code = ?').get(code.toUpperCase().slice(0, 12));
+        if (ref) db.prepare('UPDATE users SET referred_by = ? WHERE tg_id = ? AND referred_by IS NULL AND id != ?').run(ref.id, m.from.id, ref.id);
+      }
       return userLang(m.from.id) ? sendWelcome(m.chat.id, lang) : askLang(m.chat.id, lang);
     }
     if (m.text.startsWith('/settings')) return askLang(m.chat.id, lang);

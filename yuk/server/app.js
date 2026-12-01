@@ -20,7 +20,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], notify = async () => {} }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {} }) {
   const app = express();
   app.use(express.json({ limit: '50kb' }));
   const limiter = createLimiter();
@@ -31,7 +31,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
   const nowIso = () => new Date().toISOString();
 
   const publicUser = (u) => u && ({
-    id: u.id, name: u.name, phone: u.phone, email: u.email, role: u.role, lang: u.lang,
+    id: u.id, name: u.name, surname: u.surname, location: u.location, role_request: u.role_request, phone: u.phone, email: u.email, role: u.role, lang: u.lang,
     inn: u.inn, org: u.org, onboarded: !!u.onboarded, has_password: !!u.password_hash, tg: !!u.tg_id,
     is_admin: !!u.tg_id && adminTgIds.includes(u.tg_id),
   });
@@ -57,7 +57,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
     if (String(b.password || '').length < 6) return res.status(400).json({ error: "Parol kamida 6 belgi bo'lsin" });
     if (get('SELECT 1 FROM users WHERE (phone IS NOT NULL AND phone = ?) OR (email IS NOT NULL AND email = ?)', phone, email))
       return res.status(409).json({ error: "Bu raqam yoki email ro'yxatdan o'tgan" });
-    const r = run('INSERT INTO users (phone, email, password_hash) VALUES (?,?,?)', phone, email, await hashPassword(String(b.password)));
+    const r = run('INSERT INTO users (phone, email, password_hash, lang) VALUES (?,?,?,NULL)', phone, email, await hashPassword(String(b.password)));
     res.status(201).json({ token: startSession(r.lastInsertRowid) });
   });
 
@@ -91,7 +91,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
       if (tg) {
         user = get('SELECT * FROM users WHERE tg_id = ?', tg.id);
         if (!user) {
-          run('INSERT INTO users (tg_id, name) VALUES (?, ?)', tg.id, [tg.first_name, tg.last_name].filter(Boolean).join(' '));
+          run('INSERT INTO users (tg_id, name, lang) VALUES (?, ?, NULL)', tg.id, [tg.first_name, tg.last_name].filter(Boolean).join(' '));
           user = get('SELECT * FROM users WHERE tg_id = ?', tg.id);
         }
       }
@@ -132,14 +132,22 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
       if (other) return res.status(409).json({ error: "Bu raqam boshqa hisobda" });
     }
     const lang = b.lang && LANGS.includes(b.lang) ? b.lang : req.user.lang;
-    run('UPDATE users SET role=?, name=?, phone=?, lang=?, inn=?, org=? WHERE id=?',
-      role || null, b.name === undefined ? req.user.name : str(b.name), phone, lang, inn,
+    run('UPDATE users SET role=?, name=?, surname=?, location=?, phone=?, lang=?, inn=?, org=? WHERE id=?',
+      role || null, b.name === undefined ? req.user.name : str(b.name),
+      b.surname === undefined ? req.user.surname : str(b.surname),
+      b.location === undefined ? req.user.location : str(b.location, 100), phone, lang, inn,
       b.org === undefined ? req.user.org : str(b.org), req.user.id);
+    if (b.ref && !req.user.referred_by) {
+      const r = get('SELECT id FROM users WHERE referral_code = ? AND id != ?', String(b.ref).toUpperCase().slice(0, 12), req.user.id);
+      if (r) run('UPDATE users SET referred_by = ? WHERE id = ?', r.id, req.user.id);
+    }
     res.json(publicUser(get('SELECT * FROM users WHERE id = ?', req.user.id)));
   });
   app.post('/api/me/complete', (req, res) => {
     if (!req.user.role) return res.status(400).json({ error: 'Rolni tanlang' });
+    const first = !req.user.onboarded;
     run('UPDATE users SET onboarded = 1 WHERE id = ?', req.user.id);
+    if (first && req.user.referred_by) rewardReferrer(req.user.referred_by);
     res.json(publicUser(get('SELECT * FROM users WHERE id = ?', req.user.id)));
   });
 
@@ -302,7 +310,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
     const r = run('INSERT INTO subscriptions (user_id, plan_id, amount) VALUES (?,?,?)', req.user.id, plan.id, plan.price);
     res.status(201).json({ id: r.lastInsertRowid, status: 'pending', amount: plan.price });
   });
-  const isAdmin = (u) => u.tg_id && adminTgIds.includes(u.tg_id);
+  function isAdmin(u) { return !!u.tg_id && adminTgIds.includes(u.tg_id); }
   app.post('/api/admin/subscriptions/:id/activate', (req, res) => {
     if (!isAdmin(req.user)) return res.status(403).json({ error: 'Ruxsat yo‘q' });
     const s = get("SELECT * FROM subscriptions WHERE id = ? AND status = 'pending'", req.params.id);
@@ -318,6 +326,98 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], noti
   app.get('/api/admin/subscriptions', (req, res) => {
     if (!isAdmin(req.user)) return res.status(403).json({ error: 'Ruxsat yo‘q' });
     res.json(all(`SELECT s.*, u.name, u.phone FROM subscriptions s JOIN users u ON u.id = s.user_id WHERE s.status = 'pending' ORDER BY s.id`));
+  });
+
+
+  // ---- do'stlarni taklif qilish: har 3 ta tasdiqlangan do'st = 3 kunlik obuna ----
+  const REF_GOAL = 3;
+  const refCode = (userId) => {
+    const u = get('SELECT referral_code FROM users WHERE id = ?', userId);
+    if (u.referral_code) return u.referral_code;
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (;;) {
+      const bytes = crypto.getRandomValues(new Uint8Array(6));
+      const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+      if (!get('SELECT 1 FROM users WHERE referral_code = ?', code)) {
+        run('UPDATE users SET referral_code = ? WHERE id = ?', code, userId);
+        return code;
+      }
+    }
+  };
+  function rewardReferrer(referrerId) {
+    const confirmed = get('SELECT COUNT(*) AS n FROM users WHERE referred_by = ? AND onboarded = 1', referrerId).n;
+    if (confirmed === 0 || confirmed % REF_GOAL !== 0) return;
+    const cur = activeSub(referrerId);
+    const start = cur ? new Date(cur.ends_at) : new Date();
+    const end = new Date(start.getTime() + 3 * 86400000);
+    run("INSERT INTO subscriptions (user_id, plan_id, amount, status, starts_at, ends_at) VALUES (?, 'ref3', 0, 'active', ?, ?)", referrerId, start.toISOString(), end.toISOString());
+    const u = get('SELECT tg_id FROM users WHERE id = ?', referrerId);
+    if (u?.tg_id) notify(u.tg_id, "Tabriklaymiz! 3 ta do'stingiz ro'yxatdan o'tdi: sizga 3 kunlik obuna sovg'a qilindi.");
+  }
+  app.get('/api/referral', (req, res) => {
+    const code = refCode(req.user.id);
+    const invited = get('SELECT COUNT(*) AS n FROM users WHERE referred_by = ?', req.user.id).n;
+    const confirmed = get('SELECT COUNT(*) AS n FROM users WHERE referred_by = ? AND onboarded = 1', req.user.id).n;
+    res.json({
+      code, goal: REF_GOAL, invited, confirmed, progress: confirmed % REF_GOAL, rewards: Math.floor(confirmed / REF_GOAL),
+      link: botUsername ? `https://t.me/${botUsername}?start=${code}` : null,
+    });
+  });
+  app.get('/api/support', (req, res) => res.json({ url: supportUrl || (botUsername ? `https://t.me/${botUsername}` : null) }));
+
+  // ---- rol almashtirish so'rovi ----
+  app.post('/api/me/role-request', (req, res) => {
+    const role = req.body?.role;
+    if (!ROLES.includes(role) || role === req.user.role) return res.status(400).json({ error: 'Boshqa rolni tanlang' });
+    run('UPDATE users SET role_request = ? WHERE id = ?', role, req.user.id);
+    for (const id of adminTgIds) notify(id, `Rol so'rovi: ${req.user.name || 'foydalanuvchi'} (#${req.user.id}) ${req.user.role} → ${role}`);
+    res.json({ ok: true });
+  });
+
+  // ---- akkauntni o'chirish ----
+  app.post('/api/me/delete', (req, res) => {
+    if (req.body?.confirm !== 'DELETE') return res.status(400).json({ error: 'Tasdiqlanmadi' });
+    const id = req.user.id;
+    for (const sql of [
+      'DELETE FROM messages WHERE from_id = ? OR to_id = ?', 'DELETE FROM favorites WHERE user_id = ?',
+      'DELETE FROM favorites WHERE listing_id IN (SELECT id FROM listings WHERE owner_id = ?)',
+      'DELETE FROM listings WHERE owner_id = ?', 'DELETE FROM saved_filters WHERE user_id = ?', 'DELETE FROM vehicles WHERE user_id = ?',
+      'DELETE FROM subscriptions WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM users WHERE id = ?',
+    ]) run(sql, ...Array(sql.split('?').length - 1).fill(id));
+    run('UPDATE listings SET dispatcher_id = NULL WHERE dispatcher_id = ?', id);
+    res.json({ ok: true });
+  });
+
+  // ---- dispatcher ish maydoni ----
+  const needDispatcher = (req, res, next) => (req.user.role === 'dispatcher' ? next() : res.status(403).json({ error: 'Faqat dispatcher uchun' }));
+  app.get('/api/work', needDispatcher, (req, res) => {
+    const rows = all(`${listingSql} WHERE l.dispatcher_id = ? AND l.status = 'active' ORDER BY l.id DESC LIMIT 100`, req.user.id, req.user.id);
+    res.json({ total: rows.length, items: rows });
+  });
+  app.post('/api/listings/:id/take', needDispatcher, (req, res) => {
+    const l = get("SELECT * FROM listings WHERE id = ? AND kind = 'cargo' AND status = 'active'", req.params.id);
+    if (!l) return res.status(404).json({ error: 'Topilmadi' });
+    if (l.dispatcher_id && l.dispatcher_id !== req.user.id) return res.status(409).json({ error: 'Bu yuk boshqa dispatcherda' });
+    run('UPDATE listings SET dispatcher_id = ? WHERE id = ?', req.user.id, l.id);
+    res.json({ ok: true });
+  });
+  app.post('/api/listings/:id/release', needDispatcher, (req, res) => {
+    run('UPDATE listings SET dispatcher_id = NULL WHERE id = ? AND dispatcher_id = ?', req.params.id, req.user.id);
+    res.json({ ok: true });
+  });
+
+  // ---- admin: rol so'rovlari ----
+  app.get('/api/admin/role-requests', (req, res) => {
+    if (!isAdmin(req.user)) return res.status(403).json({ error: 'Ruxsat yo‘q' });
+    res.json(all('SELECT id, name, surname, phone, role, role_request FROM users WHERE role_request IS NOT NULL'));
+  });
+  app.post('/api/admin/role-requests/:id/approve', (req, res) => {
+    if (!isAdmin(req.user)) return res.status(403).json({ error: 'Ruxsat yo‘q' });
+    const u = get('SELECT * FROM users WHERE id = ? AND role_request IS NOT NULL', req.params.id);
+    if (!u) return res.status(404).json({ error: 'Topilmadi' });
+    run('UPDATE users SET role = role_request, role_request = NULL WHERE id = ?', u.id);
+    if (u.tg_id) notify(u.tg_id, 'Rol almashtirish so‘rovingiz tasdiqlandi.');
+    res.json({ ok: true });
   });
 
   // ---- tayyor sayt ----

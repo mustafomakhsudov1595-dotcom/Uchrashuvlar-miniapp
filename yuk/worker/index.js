@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { SCHEMA } from '../server/db.js';
+import { SCHEMA, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/telegram.js';
 
@@ -20,10 +20,10 @@ export class Core extends DurableObject {
     super(ctx, env);
     this.env = env;
     this.db = doDb(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); });
+    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); });
     this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db);
     this.app = createApp({
-      db: this.db, botToken: env.BOT_TOKEN, devAuth: false,
+      db: this.db, botToken: env.BOT_TOKEN, devAuth: false, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
       notify: (chatId, text) => { ctx.waitUntil(this.bot.notify(chatId, text)); },
     });

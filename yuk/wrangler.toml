@@ -24,3 +24,5 @@ new_sqlite_classes = ["Core"]
 [vars]
 ADMIN_TG_IDS = ""
 WEBAPP_URL = "https://yuk-logistika.uchrashuvlar-mini-app.workers.dev"
+BOT_USERNAME = "Lagisticsuz_bot"
+SUPPORT_URL = ""

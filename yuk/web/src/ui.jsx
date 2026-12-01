@@ -1,7 +1,20 @@
 import { useEffect, useState } from 'react';
 
 export const COUNTRIES = ["O'zbekiston", 'Rossiya', "Qozog'iston", "Qirg'iziston", 'Tojikiston', 'Turkmaniston', 'Xitoy', 'Turkiya'];
-export const TRUCKS = ['Tent', 'Ref', 'Izoterm', 'Konteyner', 'Platforma', 'Avtovoz', 'Sisterna', 'Samosval', 'Bort', 'Boshqa'];
+export const TRUCKS = ['Labo', 'Kia Bongo', 'Gazel', 'Sprinter', 'Kichkina Isuzu', 'Tent', 'Ref', 'Izoterm', 'Konteyner', 'Platforma', 'Avtovoz', 'Sisterna', 'Samosval', 'Bort', 'Boshqa'];
+export const LANGS = [
+  ['uz', "O'zbekcha", '🇺🇿'], ['uz_cyr', 'Ўзбекча (Кирилл)', '🇺🇿'], ['ru', 'Русский', '🇷🇺'],
+  ['en', 'English', '🇬🇧'], ['tr', 'Türkçe', '🇹🇷'], ['fa', 'فارسی', '🇮🇷'],
+];
+export const VEHICLE_GUIDE = [
+  { name: 'Labo', kind: 'flat', len: '2.0-2.2 m', h: '~0.3 m bort', cap: '~0.5-0.55 t', fits: "mayda jo'natma, do'kon mollari va maishiy texnika", pros: 'Shahar ichida ixcham va tez harakatlanadi.', cons: 'Ortiqcha yuklash xavfli va jarimaga olib kelishi mumkin.', tip: "Kirish joyi tor bo'lsa, burilish va yuklash masofasini yozing." },
+  { name: 'Kia Bongo', kind: 'box', len: '2.7-3.0 m', h: '1.7-2.0 m balandlik', cap: '~1.2-1.6 t', fits: "do'kon mollari, mebel va maishiy texnika", pros: 'Kichik partiyalar uchun xarajatni past ushlaydi.', cons: 'Balandlik va ichki hajmni oldindan tekshirish kerak.', tip: "E'londa kuzov uzunligi, balandligi va eshik turini yozing." },
+  { name: 'Gazel', kind: 'flat', len: '~3.5 m', h: '~0.43 m bort', cap: '~4.7-5.0 t', fits: "do'kon mollari, mebel va mayda jo'natma", pros: 'Shahar ichida ixcham va tez harakatlanadi.', cons: 'Ortiqcha yuklash xavfli va jarimaga olib kelishi mumkin.', tip: "E'londa kuzov uzunligi, balandligi va eshik turini yozing." },
+  { name: 'Sprinter', kind: 'van', len: '3.3-4.7 m', h: '1.7-2.0 m balandlik', cap: '~1-2.4 t', fits: "mayda jo'natma, do'kon mollari va oziq-ovqat", pros: 'Shahar ichida ixcham va tez harakatlanadi.', cons: 'Balandlik va ichki hajmni oldindan tekshirish kerak.', tip: "Kirish joyi tor bo'lsa, burilish va yuklash masofasini yozing." },
+  { name: 'Kichkina Isuzu', kind: 'box', len: '4.3-4.9 m', h: '2.0-2.2 m balandlik', cap: '~3-4 t', fits: 'maishiy texnika, mebel va palletli yuk', pros: "Kuzov yopiq, yuk yomg'ir va changdan yaxshi himoyalanadi.", cons: 'Ortiqcha yuklash xavfli va jarimaga olib kelishi mumkin.', tip: "E'londa kuzov uzunligi, balandligi va eshik turini yozing." },
+  { name: 'Tent', kind: 'box', len: '13.6 m', h: '~2.7 m balandlik', cap: '~20-22 t', fits: "uzoq masofa, palletli va qopdagi yuklar", pros: "Yon va orqa tomondan yuklash mumkin, xalqaro reyslar uchun qulay.", cons: 'Manevr qiyin, katta yo‘l va yuklash maydoni kerak.', tip: "Yuklash tomoni va tent turini e'londa ko'rsating." },
+  { name: 'Ref', kind: 'box', len: '~13.6 m', h: '~2.5 m balandlik', cap: '~18-22 t', fits: "oziq-ovqat, dori-darmon va sovuqda saqlanadigan yuklar", pros: 'Harorat doimiy saqlanadi.', cons: 'Ijara narxi yuqori, yoqilg‘i sarfi ko‘p.', tip: "Kerakli harorat oralig'ini e'londa yozing." },
+]; // o'lchamlar taxminiy
 export const SIDES = ['Orqa', 'Yon', 'Tepa'];
 export const PAYMENT = { full: "To'liq", partial: 'Qisman', cash: 'Naqd' };
 export const ROLES = {

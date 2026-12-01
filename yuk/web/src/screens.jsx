@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, notice } from './api.js';
-import { Back, Brand, COUNTRIES, DOW, Empty, Field, PAYMENT, ROLES, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
+import { Drawer, HelpSheet, Faq, Privacy, SettingsHub, Location, Profile, Account, Referral, Guide, Work } from './more.jsx';
+import { Back, Brand, COUNTRIES, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { notice(e.message); } };
 
 export default function Shell({ user, setUser, onLogout }) {
   const [tab, setTab] = useState('home');
-  const [view, setView] = useState(null); // { name, ...props } — ichki sahifa
+  const [stack, setStack] = useState([]); // ichki sahifalar tarixi: [{ name, ...props }]
+  const view = stack[stack.length - 1] || null;
+  const [drawer, setDrawer] = useState(false);
+  const [help, setHelp] = useState(false);
   const [kind, setKind] = useState('cargo');
-  const go = (name, props = {}) => setView({ name, ...props });
-  const back = () => setView(null);
+  const go = (name, props = {}) => setStack((st) => [...(st[st.length - 1]?.name === 'pick' ? st.slice(0, -1) : st), { name, ...props }]);
+  const back = () => setStack((st) => st.slice(0, -1));
   const canCargo = user.role !== 'carrier', canTransport = user.role !== 'shipper';
   const defaultKind = canCargo ? 'cargo' : 'transport';
-  const nav = (t) => { setView(null); setTab(t); };
+  const nav = (t) => { setStack([]); setTab(t); };
 
   let body;
   if (view && view.name !== 'pick') {
@@ -21,10 +25,13 @@ export default function Shell({ user, setUser, onLogout }) {
       detail: <Detail {...P} id={view.id} />,
       new: <NewListing {...P} kind={view.kind || defaultKind} done={() => { back(); nav('mine'); }} />,
       chats: <Chats {...P} />, chat: <Chat {...P} userId={view.userId} listingId={view.listingId} />,
-      favorites: <Favorites {...P} />, filters: <Filters {...P} onApply={(k, f) => { setKind(k); setView(null); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify(f)); }} />,
-      subs: <Subs {...P} />, vehicles: <Vehicles {...P} />, settings: <Settings {...P} setUser={setUser} onLogout={onLogout} />,
+      favorites: <Favorites {...P} />, filters: <Filters {...P} onApply={(k, f) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify(f)); }} />,
+      subs: <Subs {...P} />, vehicles: <Vehicles {...P} />,
+      settings: <SettingsHub {...P} setUser={setUser} />, profile: <Profile {...P} setUser={setUser} />, location: <Location {...P} setUser={setUser} />,
+      account: <Account {...P} onLogout={onLogout} />, referral: <Referral {...P} />, faq: <Faq {...P} />, privacy: <Privacy {...P} />, work: <Work {...P} />,
+      guide: <Guide {...P} onSearch={(k, truck) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify({ from: '', to: '', truck_type: truck })); }} />,
     }[view.name];
-  } else if (tab === 'home') body = <Home user={user} go={go} goSearch={(k) => { setKind(k); setTab('search'); }} />;
+  } else if (tab === 'home') body = <Home user={user} go={go} onMenu={() => setDrawer(true)} goSearch={(k) => { setKind(k); setTab('search'); }} />;
   else if (tab === 'search') body = <Search kind={kind} setKind={setKind} go={go} />;
   else if (tab === 'mine') body = <Mine kind={kind} setKind={setKind} go={go} user={user} />;
   else body = <Menu user={user} go={go} />;
@@ -39,6 +46,8 @@ export default function Shell({ user, setUser, onLogout }) {
         <button className={!view && tab === 'mine' ? 'on' : ''} onClick={() => nav('mine')}><i>📣</i>E'lonlarim</button>
         <button className={!view && tab === 'menu' ? 'on' : ''} onClick={() => nav('menu')}><i>▦</i>Menyu</button>
       </nav>
+      {drawer && <Drawer user={user} go={go} onClose={() => setDrawer(false)} onHelp={() => setHelp(true)} />}
+      {help && <HelpSheet onClose={() => setHelp(false)} go={go} />}
       {view?.name === 'pick' && (
         <div className="sheet" onClick={back}><div className="card" onClick={(e) => e.stopPropagation()}>
           <h3>Nimani e'lon qilasiz?</h3>
@@ -50,7 +59,7 @@ export default function Shell({ user, setUser, onLogout }) {
 }
 
 /* ---------- Asosiy ---------- */
-function Home({ user, go, goSearch }) {
+function Home({ user, go, goSearch, onMenu }) {
   const [st] = useLoad(() => api.get('/stats'), []);
   const hour = new Date().getHours();
   const hello = hour < 5 ? 'Xayrli tun' : hour < 12 ? 'Xayrli tong' : hour < 18 ? 'Hayirli kun' : 'Xayrli kech';
@@ -67,11 +76,17 @@ function Home({ user, go, goSearch }) {
   };
   return (
     <>
-      <div className="hero"><button className="round ghost" onClick={() => go('settings')} aria-label="Sozlamalar">☰</button>
+      <div className="hero"><button className="round ghost" onClick={onMenu} aria-label="Menyu">☰</button>
         <div className="grow"><small>{hello}</small><div className="name">{user.name || 'Foydalanuvchi'}</div></div>
         <button className="round ghost" onClick={() => go('chats')} aria-label="Xabarlar">🔔</button></div>
       <div className="sheetup">
         <div className="two"><button className="btn" onClick={() => goSearch('cargo')}>📦 Yuklar</button><button className="btn" onClick={() => goSearch('transport')}>🚚 Transport</button></div>
+        {user.role === 'dispatcher' && (
+          <>
+            <div className="row"><div className="grow"><h2>Boshqaruvdagi yuklarim</h2><p className="muted">Ilova ichida davom ettirishingiz mumkin bo'lgan yuklaringiz.</p></div>
+              <button className="btn auto ghost sm" onClick={() => go('work')}>Ish maydonini ochish →</button></div>
+            <div className="card empty"><div className="ico">💼</div><b>Faol dispetcherlik ishlari yo'q</b><p className="muted">Yukni boshqarishni boshlash uchun ish maydonini oching.</p></div>
+          </>)}
         <h2>Analitika</h2>
         {st && <div className="card two stat">
           <div><small className="muted">Yuklar</small><b>{st.cargo.total.toLocaleString('ru')}</b></div>
@@ -153,6 +168,9 @@ function Detail({ id, user, go, back }) {
             <button className="btn" onClick={() => go('subs')}>Obuna bo'lish</button></div>
         : <div className="card"><b>Aloqa</b><p>{l.owner_phone ? <a href={`tel:${l.owner_phone}`}>{l.owner_phone}</a> : "Telefon ko'rsatilmagan"}</p></div>)}
       {!own && <button className="btn" onClick={() => go('chat', { userId: l.owner_id, listingId: l.id })}>💬 Xabar yozish</button>}
+      {!own && user.role === 'dispatcher' && l.kind === 'cargo' && (l.dispatcher_id === user.id
+        ? <button className="btn ghost" onClick={() => guard(async () => { await api.post(`/listings/${id}/release`); reload(); })}>Boshqaruvdan qaytarish</button>
+        : !l.dispatcher_id && <button className="btn ghost" onClick={() => guard(async () => { await api.post(`/listings/${id}/take`); reload(); notice('Yuk ish maydoningizga qo‘shildi'); })}>💼 Boshqaruvga olish</button>)}
       {own && l.status === 'active' && <button className="btn" onClick={() => guard(async () => { await api.post(`/listings/${id}/close`); reload(); })}>Yopish</button>}
       {own && <button className="btn danger" onClick={() => guard(async () => { await api.del('/listings/' + id); back(); })}>O'chirish</button>}
     </div>
@@ -305,26 +323,6 @@ function Vehicles({ back }) {
         <Field label="Yuklash tomoni"><Select value={f.load_side} onChange={(v) => setF({ ...f, load_side: v })} options={SIDES} /></Field>
         <Field label="Davlat raqami"><input value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} /></Field>
         <button className="btn" onClick={() => guard(async () => { await api.post('/vehicles', f); setF({ ...f, brand: '', plate: '' }); reload(); })}>Qo'shish</button></div>
-    </div>
-  );
-}
-function Settings({ user, back, setUser, onLogout }) {
-  const [f, setF] = useState({ name: user.name || '', phone: user.phone || '', inn: user.inn || '', org: user.org || '', lang: user.lang || 'uz' });
-  const [pw, setPw] = useState({ current: '', password: '' });
-  return (
-    <div className="pad"><Back onBack={back} title="Sozlamalar" />
-      <div className="card"><p className="muted">Rol: {ROLES[user.role]?.[0]}</p>
-        <Field label="Ism"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="Telefon"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" /></Field>
-        <Field label="INN (STIR)"><input value={f.inn} maxLength={9} onChange={(e) => setF({ ...f, inn: e.target.value })} inputMode="numeric" /></Field>
-        <Field label="Tashkilot nomi"><input value={f.org} onChange={(e) => setF({ ...f, org: e.target.value })} /></Field>
-        <Field label="Til" hint="Ilova hozircha faqat o'zbek tilida; til botda ham saqlanadi."><Select value={f.lang} onChange={(v) => setF({ ...f, lang: v })} options={[['uz', "O'zbekcha"], ['uz_cyr', 'Ўзбекча'], ['ru', 'Русский'], ['en', 'English'], ['fa', 'فارسی'], ['tr', 'Türkçe']]} /></Field>
-        <button className="btn" onClick={() => guard(async () => { setUser(await api.put('/me', f)); notice("Ma'lumotlaringiz muvaffaqiyatli yangilandi."); })}>Saqlash</button></div>
-      <div className="card"><h3>Parolni almashtirish</h3>
-        {user.has_password && <Field label="Joriy parol"><input type="password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>}
-        <Field label="Yangi parol"><input type="password" value={pw.password} onChange={(e) => setPw({ ...pw, password: e.target.value })} /></Field>
-        <button className="btn" onClick={() => guard(async () => { await api.post('/me/password', pw); setPw({ current: '', password: '' }); notice('Parol muvaffaqiyatli almashtirildi!'); })}>Almashtirish</button></div>
-      <button className="btn danger" onClick={onLogout}>Chiqish</button>
     </div>
   );
 }

@@ -5,7 +5,7 @@ export const SCHEMA = `
       phone TEXT UNIQUE, email TEXT UNIQUE, password_hash TEXT,
       name TEXT,
       role TEXT CHECK (role IN ('carrier','dispatcher','shipper')),
-      lang TEXT DEFAULT 'uz',
+      lang TEXT,
       inn TEXT, org TEXT,
       onboarded INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -61,3 +61,18 @@ export const SCHEMA = `
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
 `;
+
+// Mavjud bazalarga yangi ustunlarni qo'shadi (takroran ishga tushirish xavfsiz).
+const MIGRATIONS = [
+  'ALTER TABLE users ADD COLUMN surname TEXT',
+  'ALTER TABLE users ADD COLUMN referral_code TEXT',
+  'ALTER TABLE users ADD COLUMN referred_by INTEGER',
+  'ALTER TABLE users ADD COLUMN location TEXT',
+  'ALTER TABLE users ADD COLUMN role_request TEXT',
+  'ALTER TABLE listings ADD COLUMN dispatcher_id INTEGER',
+];
+export function migrate(db) {
+  for (const sql of MIGRATIONS) {
+    try { db.exec(sql); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
+  }
+}
