@@ -18,7 +18,7 @@ export function validateInitData(initData, botToken, maxAgeSec = 86400) {
   try { return JSON.parse(params.get('user')); } catch { return null; }
 }
 
-import { parseListing, looksLikeListing } from './parser.js';
+import { parseListing, looksLikeListing, hashtagKind, TEMPLATE } from './parser.js';
 import { computeDistance } from './geo.js';
 
 const LANGS = [
@@ -212,9 +212,17 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (!m.from || (m.from.is_bot && !isAnon)) return; // botlarning (shu jumladan o'z) xabarlari e'lon emas
     const g = db.prepare('SELECT * FROM groups WHERE chat_id = ? AND ingest = 1').get(m.chat.id);
     if (!g) { opts.onSkip?.(m.chat.id, body, 'group-not-connected'); return; }
-    let parsed = parseListing(body), how = 'rule';
-    if (!parsed && opts.ai && looksLikeListing(body) && aiAllowed(m.chat.id)) { parsed = await opts.ai(body); how = 'ai'; } // boshqa tillar va g'alati yozuvlar
-    if (!parsed) { opts.onSkip?.(m.chat.id, body, how === 'ai' ? 'ai-rejected' : looksLikeListing(body) ? 'ai-limit' : 'not-listing'); return; }
+    // #yuk / #transport belgisi: xabar aniq e'lon. "Faqat # belgilisi" rejimida belgisiz xabarlar olinmaydi.
+    const tag = hashtagKind(body);
+    if (g.mode === 'hashtag' && !tag) { opts.onSkip?.(m.chat.id, body, 'no-hashtag'); return; }
+    let parsed = parseListing(body, { explicit: !!tag }), how = 'rule';
+    if (!parsed && opts.ai && (tag || looksLikeListing(body)) && aiAllowed(m.chat.id)) { parsed = await opts.ai(body); how = 'ai'; } // boshqa tillar va g'alati yozuvlar
+    if (!parsed) {
+      opts.onSkip?.(m.chat.id, body, how === 'ai' ? 'ai-rejected' : looksLikeListing(body) ? 'ai-limit' : 'not-listing');
+      if (tag) await hint(m); // # qo'ygan odamga nima xato ekanini aytamiz, jim qolmaymiz
+      return;
+    }
+    if (tag === 'cargo' || tag === 'transport') parsed.kind = tag; // # belgisi turni aniq belgilaydi
     opts.onSkip?.(m.chat.id, body, `saved-${how}`);
     const poster = isAnon ? null : db.prepare('SELECT id FROM users WHERE tg_id = ?').get(m.from.id);
     const author = isAnon ? (m.sender_chat?.title || m.chat.title) : fullName(m.from);
@@ -229,6 +237,18 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       const job = computeDistance(db, r.lastInsertRowid).catch(() => {});
       if (opts.defer) opts.defer(job); else await job;
     }
+  }
+
+  // Tushunilmagan # xabarga javob: namuna ko'rsatadi (bir foydalanuvchiga 10 daqiqada bir marta)
+  const hinted = new Map();
+  async function hint(m) {
+    const now = Date.now(), k = `${m.chat.id}:${m.from.id}`;
+    if (now - (hinted.get(k) || 0) < 600000) return;
+    hinted.set(k, now);
+    await api('sendMessage', {
+      chat_id: m.chat.id, reply_to_message_id: m.message_id, parse_mode: 'HTML',
+      text: `❗ <b>E'lonni tushunmadim</b> (yo'nalish topilmadi). Shunday yozing:\n\n<code>${TEMPLATE}</code>`,
+    });
   }
 
   // Sun'iy intellektdan ortiqcha foydalanmaslik: har guruhga daqiqada 15 ta, jami soatiga 200 ta
@@ -285,5 +305,5 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }
   }
-  return { start, setup, notify, api, handleUpdate: handle };
+  return { start, setup, notify, api, handleUpdate: handle, template: TEMPLATE };
 }

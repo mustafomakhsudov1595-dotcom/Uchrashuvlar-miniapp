@@ -108,3 +108,5 @@ input, select, textarea { border-radius:14px; transition:box-shadow .15s, border
 .srcbadge { margin-top:8px; font-size:13px; font-weight:600; color:var(--accent); background:var(--soft); display:inline-block; padding:4px 10px; border-radius:99px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 .scopes { display:flex; gap:8px; margin:0 0 12px; overflow-x:auto; } .scopes button { flex:1; white-space:nowrap; padding:10px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); font-weight:600; font-size:14px; transition:background .2s, color .2s; } .scopes button.on { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+
+.tpl { background:var(--soft); border-radius:12px; padding:12px; margin:8px 0; white-space:pre-wrap; font:14px/1.5 ui-monospace,Menlo,monospace; overflow-x:auto; }

@@ -51,10 +51,31 @@ function findRoute(text) {
     [/从\s*(\p{L}{1,6}?)\s*(?:到|至|运往|发往)\s*(\p{L}{1,6})/u, 1, 2],                                                               // Chinese
   ];
   for (const [re, i, j] of tries) { const m = text.match(re); if (m) { const r = pair(m[i], m[j]); if (r) return r; } }
-  const from = text.match(/(?:qayerdan|откуда|from|nereden|çıkış)\s*[:\-]\s*([^\n]+)/iu), to = text.match(/(?:qayerga|куда|\bto\b|nereye|varış)\s*[:\-]\s*([^\n]+)/iu);
+  const from = text.match(/(?<![\p{L}])(?:qayerdan|откуда|from|nereden|çıkış)\s*[:\-]\s*([^\n]+)/iu), to = text.match(/(?<![\p{L}])(?:qayerga|куда|to|nereye|varış)\s*[:\-]\s*([^\n]+)/iu);
   if (from && to) { const r = pair(from[1], to[1]); if (r) return r; }
   return null;
 }
+
+// #yuk / #transport belgisi: xabar aniq e'lon ekanini bildiradi (kind: cargo | transport | any)
+const TAGS = {
+  cargo: ['yuk', 'yukbor', 'юк', 'груз', 'cargo', 'load', 'yuk_bor'],
+  transport: ['transport', 'mashina', 'mashinabor', 'машина', 'truck', 'transportbor', 'mashina_bor'],
+  any: ['elon', 'eълон', 'объявление', 'ad', 'reys', 'рейс'],
+};
+export function hashtagKind(text) {
+  const tags = [...String(text || '').toLowerCase().matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]);
+  for (const kind of ['cargo', 'transport', 'any']) if (tags.some((t) => TAGS[kind].includes(t) || TAGS[kind].includes(t.replace(/_/g, '')))) return kind;
+  return null;
+}
+
+// Namuna: guruh a'zolariga shu shaklda yozish tavsiya etiladi (bot eng aniq shu shaklni o'qiydi)
+export const TEMPLATE = `#yuk
+Qayerdan: Toshkent
+Qayerga: Moskva
+Og'irlik: 20 t
+Mashina: Tent
+Narx: 3 000 000 so'm
+Tel: +998901234567`;
 
 export function normPhone(v) {
   const d = String(v || '').replace(/\D/g, '');
@@ -81,22 +102,27 @@ export function cityInfo(name) {
 
 const DIGITS = (s) => s.replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x06f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x0660);
 
-export function parseListing(raw) {
+export function parseListing(raw, { explicit = false } = {}) {
   const text = DIGITS(String(raw || '').trim());
   if (text.length < 8 || text.length > 2000 || text.startsWith('/')) return null;
-  const route = findRoute(text);
+  const route = findRoute(text.replace(/#[\p{L}\p{N}_]+/gu, ' ')); // #yuk kabi belgilar shahar nomiga aralashmasin
   if (!route) return null;
 
   const w = text.match(WEIGHT), kg = text.match(KG);
-  const weight = w ? Number(w[1].replace(',', '.')) : kg ? Number(kg[1].replace(/[\s.,]/g, '')) / 1000 : null;
+  let weight = w ? Number((w[1] || w[2]).replace(',', '.')) : kg ? Number(kg[1].replace(/[\s.,]/g, '')) / 1000 : null;
+  if (weight == null) { // "Og'irlik: 20" (birliksiz): 100 gacha tonna, undan ko'p bo'lsa kilogramm
+    const lw = text.match(/(?:og['’ʻ]?irlik|vazn|hajm|вес|weight)\s*[:\-]\s*(\d+(?:[.,]\d+)?)/iu);
+    if (lw) { const n = Number(lw[1].replace(',', '.')); weight = n > 100 ? n / 1000 : n; }
+  }
   const truck = TRUCKS.find(([re]) => re.test(text))?.[1] || null;
   const phoneMatch = text.match(/(?:\+?998[\d\s\-()]{8,}\d|\+\d[\d\s\-()]{9,}\d|(?<!\d)\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d))/);
   const phone = phoneMatch ? normPhone(phoneMatch[0]) : null;
   const user = text.match(/@([A-Za-z0-9_]{5,32})/)?.[1];
   // Suhbat bilan adashmaslik: yo'nalishdan tashqari kamida bitta yuk belgisi bo'lsin
-  if (!(weight || truck || phone || user || CARGO_WORD.test(text))) return null;
+  if (!explicit && !(weight || truck || phone || user || CARGO_WORD.test(text))) return null; // #yuk belgisi bo'lsa tekshiruv shart emas
 
-  const priceMatch = text.match(/(\d[\d\s.,]{2,12}\d)\s*(so['’ʻ]?m|сум|sum|uzs)(?![\p{L}])/iu);
+  const priceMatch = text.match(/(\d[\d\s.,]{2,12}\d)\s*(so['’ʻ]?m|сум|sum|uzs)(?![\p{L}])/iu)
+    || text.match(/(?:narx|цена|price)\s*[:\-]\s*(\d[\d\s.,]{3,12}\d)(?![\d\s.,]*\s*(?:\$|usd|eur|€|rub|₽|руб|у\.е))/iu); // "Narx: 3 000 000"
   const price = priceMatch ? Number(priceMatch[1].replace(/[\s.,]/g, '')) : null;
   const [a, b] = route.map(cityInfo);
   return {

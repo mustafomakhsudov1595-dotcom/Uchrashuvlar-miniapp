@@ -392,3 +392,59 @@ test("bot har qanday tilda yozilgan yukni qabul qiladi (qoida + sun'iy intellekt
     assert.equal(ok.weight, null); assert.equal(ok.truck_type, null); assert.equal(ok.contact, null);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("# belgisi rejimi: faqat #yuk/#transport olinadi, tushunilmasa namuna yuboriladi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const sent = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  let server;
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (1, 'Egasi', 'dispatcher', 1)").run();
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-9, ?, 1)').run('G');
+    const bot = createBot('t', '', db, { distance: false });
+    const app = createApp({ db, botToken: 't', devAuth: true, notify: bot.notify, distance: false });
+    server = app.listen(0);
+    const base = `http://localhost:${server.address().port}/api`;
+    const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    let id = 0;
+    const say = (text, uid = 7) => bot.handleUpdate({ message: { message_id: ++id, from: { id: uid, first_name: 'X' }, chat: { id: -9, type: 'supergroup', title: 'G' }, text } });
+    const count = () => db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source = 'group'").get().n;
+
+    // Rejim: faqat # belgilisi
+    const gid = (await call(1, 'GET', '/groups')).body[0].id;
+    assert.equal((await call(1, 'POST', `/groups/${gid}/mode`, { mode: 'hashtag' })).body.mode, 'hashtag');
+    assert.equal((await call(1, 'GET', '/groups')).body[0].mode, 'hashtag');
+    await say('Toshkent - Moskva 20 tonna tent +998901234567');                 // # yo'q: olinmaydi
+    assert.equal(count(), 0);
+    await say("#yuk\nQayerdan: Buxoro\nQayerga: Mashhad\nOg'irlik: 22\nMashina: Ref\nNarx: 2 500 000 so'm\nTel: 901112233");
+    assert.equal(count(), 1);
+    const r = db.prepare("SELECT * FROM listings WHERE source = 'group'").get();
+    assert.equal(r.kind, 'cargo'); assert.equal(r.from_city, 'Buxoro'); assert.equal(r.to_country, 'Eron'); assert.equal(r.weight, 22);
+    assert.equal(r.truck_type, 'Ref'); assert.equal(r.price, 2500000); assert.equal(r.contact, '+998901112233');
+
+    await say('#transport Toshkent - Moskva');                                   // yuk belgisi kam bo'lsa ham # bor: olinadi
+    assert.equal(count(), 2);
+    assert.equal(db.prepare("SELECT kind FROM listings WHERE source = 'group' ORDER BY id DESC").get().kind, 'transport'); // # turni belgilaydi
+
+    sent.length = 0;
+    await say('#yuk salom hammaga, ertaga gaplashamiz');                         // # bor, yo'nalish yo'q: namuna bilan javob
+    assert.equal(count(), 2);
+    const hint = sent.find((c) => c.method === 'sendMessage');
+    assert.match(hint.text, /tushunmadim/); assert.match(hint.text, /Qayerdan: Toshkent/); assert.equal(hint.reply_to_message_id, id);
+    sent.length = 0;
+    await say('#yuk yana salom');                                                 // xuddi shu odamga 10 daqiqada ikkinchi marta yozilmaydi
+    assert.equal(sent.filter((c) => c.method === 'sendMessage').length, 0);
+
+    // Avtomatik rejimga qaytsa belgisiz xabar ham olinadi
+    await call(1, 'POST', `/groups/${gid}/mode`, { mode: 'auto' });
+    await say('Toshkent - Almati 10 tonna tent');
+    assert.equal(count(), 3);
+
+    // Namunani guruhga yuborish
+    sent.length = 0;
+    assert.equal((await call(1, 'POST', `/groups/${gid}/template`)).status, 200);
+    assert.match(sent.find((c) => c.method === 'sendMessage').text, /#yuk/);
+    assert.equal((await call(2, 'POST', `/groups/${gid}/template`)).status, 404);   // boshqa odamning guruhi emas
+  } finally { globalThis.fetch = realFetch; server?.close(); }
+});

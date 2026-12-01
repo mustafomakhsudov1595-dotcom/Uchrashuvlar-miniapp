@@ -243,6 +243,7 @@ export function Groups({ back }) {
   const [list, reload] = useLoad(() => api.get('/groups'), []);
   const [sup] = useLoad(() => api.get('/support'), []);
   const [code, setCode] = useState(null);
+  const [tpl] = useLoad(() => api.get('/groups/template'), []);
   const bot = sup?.bot ? `@${sup.bot}` : 'botni';
   const copy = (text) => guard(async () => { await navigator.clipboard?.writeText(text); notice('Nusxalandi'); });
   const toggle = (g, what) => (e) => guard(async () => { await api.post(`/groups/${g.id}/${what}`, { on: e.target.checked }); reload(); });
@@ -254,8 +255,16 @@ export function Groups({ back }) {
           <div className="row"><span className="ico sm">👥</span><div className="grow"><b>{g.title || 'Guruh'}</b><div className="muted">{g.imported} ta e'lon saqlangan</div></div>
             <button className="link" onClick={() => guard(async () => { await api.del('/groups/' + g.id); reload(); })}>Uzish</button></div>
           <label className="switch"><input type="checkbox" checked={!!g.ingest} onChange={toggle(g, 'ingest')} /><span>Guruhdagi yuklarni e'lonlarga avtomatik saqlash</span></label>
+          {!!g.ingest && <Field label="Qaysi xabarlar olinsin" hint="# rejimi eng aniq: xato qilmaydi va tushunmasa guruhga namuna yuboradi.">
+            <Select value={g.mode || 'auto'} onChange={(v) => guard(async () => { await api.post(`/groups/${g.id}/mode`, { mode: v }); reload(); })}
+              options={[['auto', 'Hamma xabar (bot o‘zi aniqlaydi)'], ['hashtag', 'Faqat #yuk / #transport belgili xabarlar']]} /></Field>}
+          <button className="link" onClick={() => guard(async () => { await api.post(`/groups/${g.id}/template`); notice('Namuna guruhga yuborildi'); })}>📌 Namunani guruhga yuborish</button>
           <label className="switch"><input type="checkbox" checked={!!g.autopost} onChange={toggle(g, 'autopost')} /><span>Mening e'lonlarimni guruhga avtomatik yuborish</span></label>
         </div>))}
+      {tpl && <div className="card"><h3>E'lon namunasi (# bilan)</h3>
+        <p className="muted">Guruh a'zolari xabarni shu shaklda yozsa, bot uni xatosiz o'qiydi. <b>#yuk</b> — yuk, <b>#transport</b> — bo'sh mashina.</p>
+        <pre className="tpl">{tpl.text}</pre>
+        <button className="link" onClick={() => guard(async () => { await navigator.clipboard?.writeText(tpl.text); notice('Nusxalandi'); })}>Nusxalash</button></div>}
       <div className="card"><h3>Guruh ulash</h3>
         <ol className="steps">
           <li>{bot} ni guruhingizga qo'shing va <b>administrator</b> qiling (shunda bot guruhdagi xabarlarni o'qiy oladi).</li>

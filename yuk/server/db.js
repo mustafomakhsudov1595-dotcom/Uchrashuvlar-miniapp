@@ -96,6 +96,7 @@ const MIGRATIONS = [
   'ALTER TABLE listings ADD COLUMN author TEXT',
   'ALTER TABLE listings ADD COLUMN contact TEXT',
   'ALTER TABLE groups ADD COLUMN ingest INTEGER NOT NULL DEFAULT 1',
+  "ALTER TABLE groups ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'",
   'ALTER TABLE listings ADD COLUMN distance_km INTEGER',
   'ALTER TABLE listings ADD COLUMN distance_src TEXT',
   'ALTER TABLE listings ADD COLUMN distance_try INTEGER NOT NULL DEFAULT 0',

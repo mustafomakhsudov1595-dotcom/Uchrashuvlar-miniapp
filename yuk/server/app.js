@@ -5,6 +5,7 @@ import { validateInitData } from './telegram.js';
 import { PLANS, planById } from './plans.js';
 import { hashPassword, verifyPassword, newToken, createLimiter } from './security.js';
 import { computeDistance } from './geo.js';
+import { TEMPLATE } from './parser.js';
 
 const ROLES = ['carrier', 'dispatcher', 'shipper'];
 const LANGS = ['uz', 'uz_cyr', 'ru', 'en', 'fa', 'tr'];
@@ -427,7 +428,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     const markup = botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${botUsername}` }]] } : undefined;
     for (const g of gs) notify(g.chat_id, text, markup);
   }
-  app.get('/api/groups', (req, res) => res.json(all(`SELECT g.id, g.title, g.autopost, g.ingest, g.created_at,
+  app.get('/api/groups', (req, res) => res.json(all(`SELECT g.id, g.title, g.autopost, g.ingest, g.mode, g.created_at,
     (SELECT COUNT(*) FROM listings l WHERE l.source_chat = g.chat_id) AS imported
     FROM groups g WHERE g.owner_id = ? ORDER BY g.id DESC`, req.user.id)));
   app.post('/api/groups/code', (req, res) => {
@@ -444,6 +445,18 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   });
   app.post('/api/groups/:id/ingest', (req, res) => {
     run('UPDATE groups SET ingest = ? WHERE id = ? AND owner_id = ?', req.body?.on ? 1 : 0, req.params.id, req.user.id);
+    res.json({ ok: true });
+  });
+  app.post('/api/groups/:id/mode', (req, res) => { // auto: hamma xabar tahlil qilinadi; hashtag: faqat #yuk/#transport belgili xabarlar
+    const mode = req.body?.mode === 'hashtag' ? 'hashtag' : 'auto';
+    run('UPDATE groups SET mode = ? WHERE id = ? AND owner_id = ?', mode, req.params.id, req.user.id);
+    res.json({ ok: true, mode });
+  });
+  app.get('/api/groups/template', (req, res) => res.json({ text: TEMPLATE }));
+  app.post('/api/groups/:id/template', (req, res) => { // namunani guruhga yuboradi (a'zolarga ko'rsatish uchun)
+    const g = get('SELECT chat_id FROM groups WHERE id = ? AND owner_id = ?', req.params.id, req.user.id);
+    if (!g) return res.status(404).json({ error: 'Guruh topilmadi' });
+    notify(g.chat_id, `📌 E'lon berish tartibi\n\nXabarga #yuk (yuk bo'lsa) yoki #transport (mashina bo'lsa) deb yozing va ma'lumotlarni quyidagicha kiriting. Bot uni avtomatik e'lonlarga qo'shadi:\n\n${TEMPLATE}`);
     res.json({ ok: true });
   });
   app.delete('/api/groups/:id', (req, res) => {
