@@ -600,7 +600,7 @@ test("/admin KOD: birinchi adminni bot orqali tayinlash", async () => {
     assert.ok(calls.some((c) => c.method === 'deleteMessage'));   // kod chatdan o'chiriladi
     await send(10, '/admin S3CRET-CODE');
     assert.deepEqual(admins(), [10]);
-    assert.match(calls.filter((c) => c.method === 'sendMessage').at(-1).text, /Admin panelga kirdingiz/);
+    assert.match(calls.filter((c) => c.method === 'sendMessage').map((c) => c.text).join(' '), /Admin panelga kirdingiz/);
     await send(11, '/admin S3CRET-CODE');               // parolni bilgan har kim kira oladi
     assert.deepEqual(admins(), [10, 11]);
     await send(11, '/adminchiqish');                    // chiqish: huquq qaytariladi
@@ -623,21 +623,21 @@ test("adminlarga botda 🛠 Admin panel tugmasi chiqadi, oddiy foydalanuvchiga c
     const bot = createBot('t', 'https://app.example.com', db, { distance: false, adminClaim: 'KOD123', adminIds: [77] });
     const menuOf = () => calls.filter((c) => c.method === 'sendMessage' && c.reply_markup?.keyboard).at(-1).reply_markup.keyboard;
     const send = (uid, text, extra = {}) => bot.handleUpdate({ message: { message_id: 1, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text, ...extra } });
-    const hasAdmin = (kb) => kb.flat().some((b) => b.web_app?.url === 'https://app.example.com/?go=admin');
+    const hasAdmin = async (uid) => { calls.length = 0; await send(uid, '🛠 Admin panel'); return JSON.stringify(calls).includes('go=admin'); };   // admin: inline mini ilova tugmasi; boshqalarga parol so'raladi
     const registered = async (uid) => { await send(uid, '/start'); await send(uid, "🇺🇿 O'zbekcha"); await send(uid, '', { text: undefined, contact: { phone_number: `99890${uid}0000`.slice(0, 12), user_id: uid } }); };
 
     await registered(10);                              // oddiy foydalanuvchi
-    assert.equal(hasAdmin(menuOf()), false);
+    assert.equal((await hasAdmin(10)), false);
     await send(10, '/admin');                          // kodsiz va admin emas: hech narsa
-    assert.equal(hasAdmin(menuOf()), false);
+    assert.equal((await hasAdmin(10)), false);
     await send(10, '/admin KOD123');                   // kod bilan admin bo'ladi va menyu darhol yangilanadi
-    assert.equal(hasAdmin(menuOf()), true);
+    assert.equal((await hasAdmin(10)), true);
     calls.length = 0; await send(10, '/start');        // keyingi /start da ham
-    assert.equal(hasAdmin(menuOf()), true);
+    assert.equal((await hasAdmin(10)), true);
     await registered(77);                              // ADMIN_TG_IDS ro'yxatidagi ham admin
-    assert.equal(hasAdmin(menuOf()), true);
+    assert.equal((await hasAdmin(77)), true);
     await registered(11);
-    assert.equal(hasAdmin(menuOf()), false);
+    assert.equal((await hasAdmin(11)), false);
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -1157,6 +1157,13 @@ test("admin panel: bitta parol (mini ilova va bot), ro'yxatdan o'tish shart emas
     const ok = await call(5, 'POST', '/admin-login', { password: 'P4ROL-1' });   // onboarding o'tmagan odam ham kira oladi
     assert.equal(ok.status, 200); assert.equal(ok.body.is_admin, true);
     assert.equal((await call(5, 'GET', '/admin/stats')).status, 200);
+    // parolsiz-akkauntsiz kirish: faqat parol bilan sessiya olinadi
+    const raw = (body) => fetch(`${base}/auth/admin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal((await raw({ password: 'xato' })).status, 403);
+    const sess = await (await raw({ password: 'P4ROL-1' })).json();
+    const me = await fetch(`${base}/me`, { headers: { authorization: `Bearer ${sess.token}` } });
+    assert.equal((await me.json()).is_admin, true);
+    assert.equal((await fetch(`${base}/admin/stats`, { headers: { authorization: `Bearer ${sess.token}` } })).status, 200);
     for (let i = 0; i < 6; i++) await call(6, 'POST', '/admin-login', { password: 'x' + i });
     assert.equal((await call(6, 'POST', '/admin-login', { password: 'P4ROL-1' })).status, 429);
   } finally { server.close(); }

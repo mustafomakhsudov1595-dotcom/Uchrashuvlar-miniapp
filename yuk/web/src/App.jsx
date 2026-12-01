@@ -22,7 +22,30 @@ function Header({ onLogout }) {
   );
 }
 
+function AdminAuth({ onDone, onBack }) {
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try { const { token } = await api.post('/auth/admin', { password: pw }); setToken(token); await onDone(); }
+    catch (e) { notice(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="page">
+      <div className="card auth">
+        <div className="ico big">🛠</div>
+        <h1>Admin panel</h1>
+        <p className="muted">Admin parolini kiriting</p>
+        <Field label="Parol"><input value={pw} onChange={(e) => setPw(e.target.value)} type="password" placeholder="Parol" autoComplete="off" autoFocus onKeyDown={(e) => e.key === 'Enter' && pw && submit()} /></Field>
+        <button className="btn" disabled={busy || !pw} onClick={submit}>Kirish</button>
+        {onBack && <p className="muted center-t"><button className="link" onClick={onBack}>← Oddiy kirish</button></p>}
+      </div>
+    </div>
+  );
+}
+
 function Auth({ onDone }) {
+  const [adminMode, setAdminMode] = useState(() => new URLSearchParams(location.search).get('go') === 'admin');
   const [mode, setMode] = useState('login');
   const [via, setVia] = useState('phone');
   const [f, setF] = useState({ phone: '', email: '', password: '' });
@@ -36,6 +59,7 @@ function Auth({ onDone }) {
       setToken(token); await onDone();
     } catch (e) { notice(e.message); } finally { setBusy(false); }
   };
+  if (adminMode) return <AdminAuth onDone={onDone} onBack={new URLSearchParams(location.search).get('go') === 'admin' ? null : () => setAdminMode(false)} />;
   return (
     <div className="page">
       <div className="card auth">
@@ -56,6 +80,7 @@ function Auth({ onDone }) {
           {mode === 'login' ? "Akkauntingiz yo'qmi? " : 'Akkauntingiz bormi? '}
           <button className="link" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? "Ro'yxatdan o'tish" : 'Kirish'}</button>
         </p>
+        <p className="muted center-t"><button className="link" onClick={() => setAdminMode(true)}>🛠 Admin sifatida kirish</button></p>
       </div>
     </div>
   );

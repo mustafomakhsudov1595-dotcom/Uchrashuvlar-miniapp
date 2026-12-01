@@ -310,7 +310,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
     return {
       keyboard: [[{ text: m.search }], [{ text: m.mine }, { text: m.add }], [{ text: at(lang).label }, { text: m.help }], [{ text: m.settings }],
-        [admin && origin ? { text: ADMIN_LABEL, web_app: { url: appUrl('admin') } } : { text: ADMIN_LABEL }]],
+        [{ text: ADMIN_LABEL }]],
       resize_keyboard: true, is_persistent: true,
     };
   };
@@ -568,7 +568,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const F = fl(lang);
     setState(m.from.id, { mode: 'search', kind, truck: null, q: null });
     // hamma e'lonni tashlamaymiz: foydalanuvchi yo'nalish yozgach, faqat o'sha yo'nalish bo'yicha chiqadi
-    return say(m.chat.id, F.hint[kind], { keyboard: [[{ text: F.truck }], ...(origin ? [[{ text: F.app, web_app: { url: `${origin}/?go=search&kind=${kind}` } }]] : []), [{ text: F.back }]], resize_keyboard: true, is_persistent: true });
+    return say(m.chat.id, F.hint[kind], { keyboard: [[{ text: F.truck }], [{ text: F.back }]], resize_keyboard: true, is_persistent: true });
   }
   async function goBack(m, lang) {
     setState(m.from.id, { mode: null, kind: null, truck: null, q: null });
@@ -813,7 +813,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     adminTries.delete(m.from.id);
     ensureUser(m.from);
     db.prepare('UPDATE users SET is_admin = 1 WHERE tg_id = ?').run(m.from.id);
-    return say(m.chat.id, "✅ <b>Admin panelga kirdingiz.</b>\nPastdagi menyudan <b>🛠 Admin panel</b> tugmasini bosing. Chiqish: /adminchiqish", mainMenu(lang, true));
+    await say(m.chat.id, "✅ <b>Admin panelga kirdingiz.</b> Chiqish: /adminchiqish", mainMenu(lang, true));
+    return say(m.chat.id, '🛠 <b>Admin panel</b>', origin ? { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: appUrl('admin') } }]] } : undefined);
   }
 
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)

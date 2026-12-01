@@ -71,6 +71,19 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     res.status(201).json({ token: startSession(r.lastInsertRowid) });
   });
 
+  // Admin panelga bitta parol bilan kirish (Telegram yoki ro'yxatdan o'tish shart emas): umumiy admin akkaunti uchun sessiya beradi
+  app.post('/api/auth/admin', (req, res) => {
+    const key = `${req.ip}|admin`;
+    if (limiter.blocked(key)) return res.status(429).json({ error: "Juda ko'p urinish. Keyinroq qayta urinib ko'ring" });
+    const pw = String(req.body?.password || '');
+    const ok = adminPassword && pw.length === adminPassword.length && [...pw].every((ch, i) => ch === adminPassword[i]);
+    if (!ok) { limiter.fail(key); return res.status(403).json({ error: "Parol noto'g'ri" }); }
+    limiter.reset(key);
+    let u = get("SELECT * FROM users WHERE email = 'admin@yukfargo.local'");
+    if (!u) { run("INSERT INTO users (email, name, is_admin, onboarded, lang) VALUES ('admin@yukfargo.local', 'Administrator', 1, 1, 'uz')"); u = get("SELECT * FROM users WHERE email = 'admin@yukfargo.local'"); }
+    res.json({ token: startSession(u.id) });
+  });
+
   app.post('/api/auth/login', async (req, res) => {
     const b = req.body || {};
     const { phone, email, bad } = contactOf(b);
