@@ -48,6 +48,28 @@ async function viaWorker(file, ctl) { // data URL | 'timeout' | null
   } catch { return null; } finally { try { w?.terminate(); } catch { /* */ } ctl.kill = null; }
 }
 
+const initData = () => (typeof window !== 'undefined' && window.Telegram?.WebApp?.initData) || '';
+async function viaServer(file, ctl) { // serverda o'girish (Cloudflare Images): data URL | 'err:<sabab>' | null
+  if (dbg().noServer || (file.size || 0) > 40e6) return null;
+  const ac = new AbortController(); const prev = ctl.kill; ctl.kill = () => { try { ac.abort(); } catch { /* */ } try { prev?.(); } catch { /* */ } };
+  try {
+    if (dbg().serverHang) { await new Promise((res) => ac.signal.addEventListener('abort', res)); return null; }
+    const r = await T(fetch('/api/admin/convert', { method: 'POST', headers: { 'x-init-data': initData(), 'content-type': 'application/octet-stream' }, body: file, signal: ac.signal }), 120000);
+    if (r === TIMEOUT) { ac.abort(); return 'err:server vaqti tugadi'; }
+    if (!r.ok) return 'err:server ' + r.status;
+    const blob = await r.blob(); if (!blob.size || !String(blob.type).startsWith('image/')) return null;
+    const d = await blobToURL(blob); return typeof d === 'string' && d.startsWith('data:image/') ? d : null;
+  } catch (e) { return ac.signal.aborted ? null : 'err:internet'; }
+}
+// Bir nechta usulni parallel ishga tushirib, birinchi muvaffaqiyatlisini oladi; qolganlarini to'xtatadi.
+function raceFirst(tasks, ctls) { // tasks: [() => Promise], ctls: [{}]
+  return new Promise((res) => {
+    let left = tasks.length; const errs = [];
+    const done = (v, win) => { if (win) { ctls.forEach((c, k) => { if (k !== win.k) { c.cancelled = true; try { c.kill?.(); } catch { /* */ } } }); res({ data: v, errs }); } };
+    tasks.forEach((t, k) => { Promise.resolve().then(t).then((v) => { if (typeof v === 'string' && v.startsWith('data:')) done(v, { k }); else { if (typeof v === 'string') errs.push(v.replace(/^err:/, '')); if (--left === 0) res({ data: null, errs }); } }, () => { if (--left === 0) res({ data: null, errs }); }); });
+  });
+}
+
 async function viaHeicWorker(file, stage, ctl) { // data URL | 'timeout' | 'stall' | 'err:<sabab>' | null (Worker yo'q)
   if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined' || dbg().noHeicWorker) return null;
   let w, iv;
@@ -130,16 +152,17 @@ async function pipeline(file, stage, ctl) {
   if (!file.size) return { ok: false, why: "fayl bo'sh (0 MB) — rasm telefonda to'liq yuklanmagan bo'lishi mumkin (Google Photos'dan telefonga yuklab oling)" };
   const heic = kind === 'heic' || kind.startsWith('ftyp'); // AVIF avval brauzerning o'zida o'qiladi
   const ok = (data) => ({ ok: true, data }); let d;
-  if (heic) { // HEIC/AVIF: libheif fon oqimida (UI qotmaydi, bekor qilish mumkin)
-    stage?.('HEIC o‘girilmoqda'); const hw = await viaHeicWorker(file, stage, ctl);
-    if (typeof hw === 'string' && hw.startsWith('data:')) return ok(hw);
-    if (dead()) return CANCEL;
-    log.push(hw === 'timeout' ? 'HEIC: vaqt tugadi (5 daqiqa)' : hw === 'stall' ? 'HEIC dekoder ishga tushmadi' : hw === null ? 'Worker/WASM yo‘q' : 'HEIC: ' + hw.slice(4));
-    if (hw === 'timeout') return fail();
-    if (typeof hw === 'string' && hw.startsWith('err:') && /xotira|memory/i.test(hw)) return fail(' — rasm juda katta; «📸 Kamera» tugmasi bilan suratga oling');
+  if (heic) { // HEIC/HEIF: telefonda (libheif) va serverda (Cloudflare Images) PARALLEL — birinchi tugagani olinadi
+    stage?.('HEIC o‘girilmoqda: telefonda va serverda');
+    const c1 = {}, c2 = {}; ctl.kill = () => { c1.cancelled = c2.cancelled = true; try { c1.kill?.(); } catch { /* */ } try { c2.kill?.(); } catch { /* */ } };
+    const { data, errs } = await raceFirst([() => viaHeicWorker(file, (s) => stage?.('telefonda: ' + s), c1), () => viaServer(file, c2)], [c1, c2]);
+    ctl.kill = null; if (data) return ok(data); if (dead()) return CANCEL;
+    errs.forEach((e) => log.push(e));
+    if (errs.some((e) => /xotira|memory/i.test(e)) && errs.length > 1) return fail(" — rasm juda katta; «📸 Kamera» tugmasi bilan suratga oling");
   } else { // 1) oddiy rasm: Worker
     stage?.("rasm o'qilmoqda"); const w = await viaWorker(file, ctl);
     if (typeof w === 'string' && w.startsWith('data:')) return ok(w); if (dead()) return CANCEL; log.push(w === 'timeout' ? 'worker: vaqt tugadi' : 'worker: ishlamadi');
+    stage?.('serverda o‘girilmoqda'); const sv = await viaServer(file, ctl); if (typeof sv === 'string' && sv.startsWith('data:')) return ok(sv); if (dead()) return CANCEL; if (sv) log.push(sv.replace(/^err:/, ''));
     // 2) asosiy oynada
     const big = file.size > 5e6;
     for (const [label, fn] of [['createImageBitmap', () => viaBitmap(file, big ? 1600 : 0)], ['<img>', () => viaImg(file)], ['FileReader', () => viaReader(file)]]) {

@@ -246,6 +246,13 @@ async function adminApi(env, req, url, user) {
     const r = await registerAdmin(env, user.id, (await req.json()).pin, url.origin, { name: user.first_name, username: user.username }); return json(r, r.ok ? 200 : r.reason === 'locked' ? 429 : 403);
   }
   if (!isAdmin) return json({ error: 'forbidden' }, 403);
+  if (path === 'convert' && req.method === 'POST') { // serverda rasm o'girish (HEIC/AVIF/TIFF/WebP/PNG/JPEG -> 800px JPEG)
+    if (Number(req.headers.get('content-length') || 0) > 45e6) return json({ error: 'too large' }, 413);
+    try {
+      const out = await env.IMAGES.input(req.body).transform({ width: 800, height: 800, fit: 'scale-down' }).output({ format: 'image/jpeg', quality: 82 });
+      const r = out.response(); return new Response(r.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
+    } catch (e) { return json({ error: 'convert', code: e && e.code, why: String((e && e.message) || e).slice(0, 120) }, 422); }
+  }
   const body = req.method === 'POST' ? await req.json() : {};
 
   if (path === 'invite') { const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join(''); await env.KV.put('inv:' + code, '1', { expirationTtl: 86400 }); return json({ code }); }
