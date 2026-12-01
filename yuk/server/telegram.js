@@ -364,7 +364,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       if (!u.lang) return askLang(m.chat.id, lang);
       return afterLang(m.chat.id, m.from, u.lang);
     }
-    if (m.text.startsWith('/admin')) return claimAdmin(m);
+    if (m.text.startsWith('/admin')) return claimAdmin(m); // /admin PAROL, /adminchiqish
     if (m.text.startsWith('/settings')) return askLang(m.chat.id, lang);
     const picked = LANGS.find(([, label]) => label === m.text);
     if (picked) {
@@ -403,7 +403,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   function searchAllowed(uid, ai) {
     const now = Date.now();
     const mine = (searchLog.get(uid) || []).filter((x) => now - x < 60000);
-    if (mine.length >= 12) return { ok: false };
+    if (mine.length >= (opts.searchPerMin || 12)) return { ok: false };
     mine.push(now); searchLog.set(uid, mine);
     aiQHour = aiQHour.filter((x) => now - x < 3600000);
     const useAi = ai && aiQHour.length < 300 && mine.length <= 6;
@@ -555,8 +555,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   async function openSection(m, lang, kind) {
     const F = fl(lang);
     setState(m.from.id, { mode: 'search', kind, truck: null, q: null });
-    await say(m.chat.id, F.hint[kind], { keyboard: [[{ text: F.truck }], ...(origin ? [[{ text: F.app, web_app: { url: `${origin}/?go=search&kind=${kind}` } }]] : []), [{ text: F.back }]], resize_keyboard: true, is_persistent: true });
-    return showResults(m.chat.id, lang, m.from.id, 0);
+    // hamma e'lonni tashlamaymiz: foydalanuvchi yo'nalish yozgach, faqat o'sha yo'nalish bo'yicha chiqadi
+    return say(m.chat.id, F.hint[kind], { keyboard: [[{ text: F.truck }], ...(origin ? [[{ text: F.app, web_app: { url: `${origin}/?go=search&kind=${kind}` } }]] : []), [{ text: F.back }]], resize_keyboard: true, is_persistent: true });
   }
   async function goBack(m, lang) {
     setState(m.from.id, { mode: null, kind: null, truck: null, q: null });
@@ -647,7 +647,9 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       setState(cb.from.id, { truck: name });
       await ack();
       await api('editMessageText', { chat_id: chatId, message_id: msgId, text: name ? F.truckSet(name) : F.truckReset, parse_mode: 'HTML' });
-      return showResults(chatId, lang, cb.from.id, 0), true;
+      if (!getState(cb.from.id)?.q) { await say(chatId, F.hint[getState(cb.from.id)?.kind || 'cargo']); return true; } // yo'nalish yozilmagan: avval yo'nalish so'raymiz
+      await showResults(chatId, lang, cb.from.id, 0);
+      return true;
     }
     if (action === 'more') {
       await ack();
@@ -767,19 +769,30 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     return finish(`${L.published}\n${kindIcon(d.kind)} ${esc(d.from_city)}${d.to_city && d.to_city !== '—' ? ` → ${esc(d.to_city)}` : ''}`, origin ? { inline_keyboard: [[{ text: L.open, web_app: { url: `${origin}/?go=listing&id=${listingId}` } }]] } : undefined);
   }
 
-  // Birinchi adminni belgilash: /admin KOD (kod Worker sirri sifatida beriladi; admin tayinlangach ishlamaydi)
+  // Admin panelga kirish: faqat bitta umumiy parol bilan — botga /admin PAROL (parol Worker sirri ADMIN_PASSWORD).
+  // Parol xabari chatdan o'chiriladi; noto'g'ri urinishlar cheklanadi; /adminchiqish — adminlikni qaytarib berish.
+  const adminTries = new Map();
   async function claimAdmin(m) {
-    const code = m.text.trim().split(/\s+/)[1];
+    const [cmd, ...rest] = m.text.trim().split(/\s+/);
+    const code = rest.join(' ');
     const lang = getUser(m.from.id)?.lang || 'uz';
-    if (!code && isAdminTg(m.from.id)) return say(m.chat.id, '🛠 <b>Admin menyu yoqildi.</b>\nPastdagi «Admin panel» tugmasi mini ilovani boshqaruv bo\'limida ochadi.', mainMenu(lang, true));
-    api('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }); // kod chatda qolmasin
+    if (cmd.split('@')[0] === '/adminchiqish') {
+      db.prepare('UPDATE users SET is_admin = 0 WHERE tg_id = ?').run(m.from.id);
+      return say(m.chat.id, "🔒 Admin huquqi o'chirildi.", mainMenu(lang, (opts.adminIds || []).includes(m.from.id)));
+    }
+    if (!code && isAdminTg(m.from.id)) return say(m.chat.id, '🛠 <b>Admin menyu yoqildi.</b>\nPastdagi «Admin panel» tugmasi boshqaruv bo\'limini ochadi.', mainMenu(lang, true));
+    api('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }); // parol chatda qolmasin
     const secret = opts.adminClaim;
-    const ok = secret && code && code.length === secret.length && [...code].every((ch, i) => ch === secret[i]);
-    if (!ok) return;
-    if (db.prepare('SELECT 1 FROM users WHERE is_admin = 1').get()) return say(m.chat.id, 'Admin allaqachon tayinlangan.');
+    if (!secret || !code) return;
+    const now = Date.now();
+    const tries = (adminTries.get(m.from.id) || []).filter((x) => now - x < 15 * 60000);
+    if (tries.length >= 5) return say(m.chat.id, "⏳ Ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
+    const ok = code.length === secret.length && [...code].every((ch, i) => ch === secret[i]);
+    if (!ok) { tries.push(now); adminTries.set(m.from.id, tries); return say(m.chat.id, "❌ Parol noto'g'ri."); }
+    adminTries.delete(m.from.id);
     ensureUser(m.from);
     db.prepare('UPDATE users SET is_admin = 1 WHERE tg_id = ?').run(m.from.id);
-    return say(m.chat.id, "✅ <b>Siz administratorsiz.</b>\nPastdagi menyudan <b>🛠 Admin panel</b> tugmasini bosing.", mainMenu(lang, true));
+    return say(m.chat.id, "✅ <b>Admin panelga kirdingiz.</b>\nPastdagi menyudan <b>🛠 Admin panel</b> tugmasini bosing. Chiqish: /adminchiqish", mainMenu(lang, true));
   }
 
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)

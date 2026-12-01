@@ -600,8 +600,13 @@ test("/admin KOD: birinchi adminni bot orqali tayinlash", async () => {
     assert.ok(calls.some((c) => c.method === 'deleteMessage'));   // kod chatdan o'chiriladi
     await send(10, '/admin S3CRET-CODE');
     assert.deepEqual(admins(), [10]);
-    assert.match(calls.filter((c) => c.method === 'sendMessage').at(-1).text, /administratorsiz/);
-    await send(11, '/admin S3CRET-CODE');               // admin bor: ikkinchi odam bo'la olmaydi
+    assert.match(calls.filter((c) => c.method === 'sendMessage').at(-1).text, /Admin panelga kirdingiz/);
+    await send(11, '/admin S3CRET-CODE');               // parolni bilgan har kim kira oladi
+    assert.deepEqual(admins(), [10, 11]);
+    await send(11, '/adminchiqish');                    // chiqish: huquq qaytariladi
+    assert.deepEqual(admins(), [10]);
+    for (let i = 0; i < 6; i++) await send(12, '/admin xato' + i);   // ko'p noto'g'ri urinish: bloklanadi
+    await send(12, '/admin S3CRET-CODE');
     assert.deepEqual(admins(), [10]);
     const noClaim = createBot('t', '', openDb(':memory:'), { distance: false });   // kod sozlanmagan bo'lsa umuman ishlamaydi
     await noClaim.handleUpdate({ message: { message_id: 1, from: { id: 5 }, chat: { id: 5, type: 'private' }, text: '/admin undefined' } });
@@ -976,7 +981,7 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     add('cargo', 'Samarqand', "O'zbekiston", 'Buxoro', "O'zbekiston", { w: 0.045, truck: 'Gazel', title: "ko'chat", km: 271, price: 2800, cur: 'USD' });
     add('transport', 'Toshkent', "O'zbekiston", 'Moskva', 'Rossiya', { truck: 'Tent' });
     add('transport', 'Toshkent', "O'zbekiston", '—', '—', { trailer: 'Tent tirkama', w: null });                       // prisep: faqat turgan joyi
-    const bot = createBot('t', 'https://app.example.com', db, { distance: false });
+    const bot = createBot('t', 'https://app.example.com', db, { distance: false, searchPerMin: 1000 });
     const send = (uid, text) => bot.handleUpdate({ message: { message_id: 1, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text } });
     const press = (uid, data, msg = { message_id: 50, reply_markup: { inline_keyboard: [[{ text: 'Batafsil' }, ]] } }) => bot.handleUpdate({ callback_query: { id: 'c' + Math.random(), from: { id: uid }, message: { chat: { id: uid }, ...msg }, data } });
     const msgs = () => calls.filter((c) => c.method === 'sendMessage');
@@ -987,17 +992,21 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     let kb = msgs().at(-1).reply_markup.keyboard.flat().map((b) => b.text);
     assert.deepEqual(kb, ['📦 Yuk topish', '🚚 Moshina topish', '🚛 Prisep topish', '⬅️ Orqaga']);
 
-    // 2) Yuk topish: darhol eng yangi yuklar, 5 tadan, "Ko'proq ko'rsatish (6 - 8)"
+    // 2) Yuk topish: faqat yo'riqnoma (hamma e'lon tashlanmaydi), keyin yozilgan yo'nalish bo'yicha 5 tadan
     calls.length = 0;
     await send(2, '📦 Yuk topish');
     const m1 = msgs();
+    assert.equal(m1.length, 1);
     assert.match(m1[0].text, /Yuk topish/);                                              // yo'riqnoma
     assert.deepEqual(m1[0].reply_markup.keyboard.flat().map((b) => b.text).slice(0, 1), ['🚙 Avto turini o\'zgartirish']);
-    const cards = m1.slice(1);
+    calls.length = 0;
+    await send(2, 'Buxoro Turkmaniston');
+    const cards = msgs().slice(1);
+    assert.match(msgs()[0].text, /7 ta e'lon topildi/);
     assert.equal(cards.length, 5);
     assert.match(cards[0].text, /^<b>1\. /); assert.match(cards[4].text, /^<b>5\. /);
     assert.match(cards[0].reply_markup.inline_keyboard[0][0].callback_data, /^d:\d+:1$/);
-    assert.match(cards[4].reply_markup.inline_keyboard[1][0].text, /Ko'proq ko'rsatish \(6 - 8\)/);
+    assert.match(cards[4].reply_markup.inline_keyboard[1][0].text, /Ko'proq ko'rsatish \(6 - 7\)/);
     assert.equal(cards[0].reply_markup.inline_keyboard.length, 1);                      // faqat oxirgisida "Ko'proq"
 
     // 3) yo'nalish yozildi: "116 ta e'lon topildi, N tasi bugungi" + bayroqli kartochka (vazn, mashina, km+soat, narx, vaqt)
@@ -1011,13 +1020,13 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     assert.equal(found.length, 2);                                                       // hammasi shu: ko'proq tugmasi yo'q
 
     // 4) Ko'proq ko'rsatish: keyingi sahifa
-    await send(2, '⬅️ Orqaga'); await send(2, '🔍 Tezkor qidiruv'); await send(2, '📦 Yuk topish');
+    await send(2, 'Buxoro Turkmaniston');
     calls.length = 0;
     const lastCard = { message_id: 77, reply_markup: { inline_keyboard: [[{ text: 'Batafsil', callback_data: 'd:1:5' }], [{ text: "Ko'proq", callback_data: 'more:5' }]] } };
     await press(2, 'more:5', lastCard);
     assert.ok(calls.some((c) => c.method === 'editMessageReplyMarkup' && c.reply_markup.inline_keyboard.length === 1));   // "Ko'proq" olib tashlandi
     const page2 = msgs();
-    assert.equal(page2.length, 3); assert.match(page2[0].text, /^<b>6\. /);                // 8 ta jami: 6,7,8
+    assert.equal(page2.length, 2); assert.match(page2[0].text, /^<b>6\. /);                // 7 ta jami: 6,7
     assert.equal(page2.at(-1).reply_markup.inline_keyboard.length, 1);
 
     // 5) Batafsil: asl matn (HTML tozalangan), hisoblagichlar, tugmalar; Orqaga qaytaradi
@@ -1046,20 +1055,23 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     await new Promise((r) => setTimeout(r, 650)); await press(3, `old:${gid}:1`);
     assert.equal(db.prepare('SELECT status FROM listings WHERE id = ?').get(gid).status, 'closed');
 
-    // 8) mashina turi filtri
+    // 8) mashina turi filtri (yozilgan yo'nalish ustiga)
+    await send(2, 'Samarqand Buxoro');
     await send(2, '🚙 Avto turini o\'zgartirish');
     const tk = msgs().at(-1).reply_markup.inline_keyboard.flat();
     assert.equal(tk[0].text, 'Tent'); assert.equal(tk.at(-1).text, '🔁 Barchasi');
     await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, 't:8');       // Gazel
     assert.match(calls.find((c) => c.method === 'editMessageText').text, /Gazel/);
-    assert.match(msgs()[0].text, /Gazel/); assert.equal(msgs().length, 1);                          // faqat Gazel'li yuk (bo'lim ro'yxatida sarlavha yo'q)
+    assert.match(msgs()[1].text, /Gazel/); assert.equal(msgs().length, 2);                          // sarlavha + faqat Gazel'li yuk
 
     // 9) Prisep topish: alohida bo'lim, faqat prisep e'lonlari (oddiy mashina e'lonlari aralashmaydi)
     await send(2, '⬅️ Orqaga'); await send(2, '🔍 Tezkor qidiruv'); calls.length = 0;
     await send(2, '🚛 Prisep topish');
     const tr = msgs();
-    assert.match(tr[0].text, /Prisep topish/); assert.equal(tr.length, 2);
-    assert.match(tr[1].text, /🚛 Prisep: Tent tirkama/); assert.doesNotMatch(tr[1].text, /Moskva/);
+    assert.match(tr[0].text, /Prisep topish/); assert.equal(tr.length, 1);
+    calls.length = 0; await send(2, 'Toshkent');
+    const trr = msgs();
+    assert.match(trr[0].text, /1 ta e'lon/); assert.match(trr[1].text, /🚛 Prisep: Tent tirkama/); assert.doesNotMatch(JSON.stringify(trr), /Moskva/);
     await send(2, '⬅️ Orqaga'); await send(2, '🔍 Tezkor qidiruv'); await send(2, '🚚 Moshina topish'); calls.length = 0;
     await send(2, 'Toshkent');
     assert.match(msgs()[0].text, /1 ta e'lon/); assert.match(msgs()[1].text, /Moskva/);           // moshina bo'limida prisep ko'rinmaydi

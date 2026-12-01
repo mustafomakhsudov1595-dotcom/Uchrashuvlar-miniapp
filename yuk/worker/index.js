@@ -1,4 +1,4 @@
-// build: 1796146189 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796148061 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -32,7 +32,7 @@ export class Core extends DurableObject {
     this.runner = env.AI ? createRunner({ ai: env.AI, db: this.db, daily: Number(env.AI_DAILY_NEURONS) || 10000 }) : null;
     const ai = this.runner ? makeAiParser(this.runner.run) : undefined;
     const agent = this.runner ? (a) => runAgent({ db: this.db, run: this.runner.run, ...a }) : undefined;
-    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, aiQuery: this.runner ? makeAiQuery(this.runner.run) : undefined, agent, botUsername: env.BOT_USERNAME, defer, adminClaim: env.ADMIN_CLAIM_CODE, adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
+    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, aiQuery: this.runner ? makeAiQuery(this.runner.run) : undefined, agent, botUsername: env.BOT_USERNAME, defer, adminClaim: env.ADMIN_PASSWORD || env.ADMIN_CLAIM_CODE, adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
     this.app = createApp({
       db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),

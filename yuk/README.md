@@ -50,7 +50,7 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 
 
 ## Admin panel va karta orqali to'lov
-- **Birinchi admin:** botga `/admin KOD` yuboriladi (kod `ADMIN_CLAIM_CODE` sirri; admin tayinlangach ishlamaydi, keyin sirrni o'chiring). Boshqa adminlar panelda "Admin qilish" bilan qo'shiladi.
+- **Admin panelga kirish:** faqat bitta parol bilan. Botga `/admin PAROL` yuboriladi (parol Worker sirri `ADMIN_PASSWORD`; xabar chatdan o'chiriladi, 5 ta xato urinishdan keyin 15 daqiqa bloklanadi). Chiqish: `/adminchiqish`. Parolni almashtirish: `npx wrangler secret put ADMIN_PASSWORD`.
 - **Admin panel** (Menyu → Admin panel): statistika (foydalanuvchilar, e'lonlar, daromad, grafiklar), to'lovlar navbati, foydalanuvchilar (qidiruv, obuna sovg'a qilish, bloklash), e'lonlar moderatsiyasi, karta sozlamalari, CSV eksport (fayl adminning Telegramiga yuboriladi).
 - **To'lov:** foydalanuvchi tarifni tanlaydi -> admin kartasiga o'tkazadi -> chek rasmi va/yoki karta oxirgi 4 raqamini yuboradi -> admin xabar oladi, chekni ko'rib **tasdiqlaydi yoki rad etadi** -> tasdiqlansa obuna darhol yoqiladi (rad etilsa sabab bilan foydalanuvchiga xabar boradi).
 - Karta raqami faqat bazada (Admin panel -> Karta) saqlanadi, kodda yoki GitHub'da emas.
@@ -66,7 +66,7 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 
 ## Tezkor qidiruv oqimi va Prisep
 
-- Bot menyusida **Tezkor qidiruv** tugmasi: Yuk topish / Transport topish / Prisep topish → yo'nalish yozish yoki "Eng yangilar" → kartochkalar (bayroq, vazn, mashina, yuk nomi, masofa va soat, narx, vaqt), sahifalash va batafsil ko'rinish.
+- Bot menyusida **Tezkor qidiruv** tugmasi: Yuk topish / Transport topish / Prisep topish → faqat yozilgan yo'nalish bo'yicha (hamma e'lon tashlanmaydi) → kartochkalar (bayroq, vazn, mashina, yuk nomi, masofa va soat, narx, vaqt), sahifalash va batafsil ko'rinish.
 - **Prisep** — alohida tur (`kind='transport'` + `is_trailer=1`): yuk mashinasi o'zi borib prisepni yuk joyiga olib boradi. Mini-ilovada Izlash, E'lonlarim, "+" va Asosiy sahifada alohida tugma; guruhdagi "prisep bor/kerak", #prisep xabarlari ham shu turga tushadi.
 - Narx valyutasi: so'm, $ va ₽ (guruh xabarlaridan ham aniqlanadi).
 - Menyudagi **Mening e'lonlarim**, **E'lon qo'shish** (matn yozib: yuk/transport/prisep, loyiha → tasdiq) va **Sozlamalar** (til, telefon, rol, obuna) mini ilovasiz, bot ichida ishlaydi. Batafsil ko'rinishda 📍 Lokatsiya, telefon va guruhdagi xabarga o'tish bor.
