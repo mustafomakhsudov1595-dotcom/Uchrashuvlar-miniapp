@@ -21,6 +21,7 @@ const normEmail = (v) => {
 };
 
 export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {} }) {
+  // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
   const limiter = createLimiter();
@@ -158,8 +159,8 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (!str(b.brand)) return res.status(400).json({ error: 'Brendni kiriting' });
     const year = num(b.year);
     if (year != null && (year < 1950 || year > new Date().getFullYear() + 1)) return res.status(400).json({ error: "Yil noto'g'ri" });
-    const r = run('INSERT INTO vehicles (user_id,brand,year,type,load_side,plate) VALUES (?,?,?,?,?,?)',
-      req.user.id, str(b.brand), year, str(b.type), str(b.load_side), str(b.plate, 20));
+    const r = run('INSERT INTO vehicles (user_id,brand,year,type,load_side,plate,trailer_type,trailer_capacity) VALUES (?,?,?,?,?,?,?,?)',
+      req.user.id, str(b.brand), year, str(b.type), str(b.load_side), str(b.plate, 20), str(b.trailer_type), num(b.trailer_capacity));
     res.status(201).json(get('SELECT * FROM vehicles WHERE id = ?', r.lastInsertRowid));
   });
   app.delete('/api/vehicles/:id', (req, res) => {
@@ -182,10 +183,10 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (q) { // "Toshkentdan Samarqandga"
       const m = String(q).match(/^\s*(.+?)dan\s+(.+?)(?:ga|ka|qa|ya)?\s*$/i);
       if (m) { from = from || m[1]; to = to || m[2]; }
-      else { where.push('(l.from_city LIKE ? OR l.to_city LIKE ? OR l.title LIKE ?)'); args.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+      else { where.push('(l.from_city LIKE ? OR l.to_city LIKE ? OR l.from_country LIKE ? OR l.to_country LIKE ? OR l.title LIKE ?)'); args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
     }
-    if (from) { where.push('l.from_city LIKE ?'); args.push(`%${from}%`); }
-    if (to) { where.push('l.to_city LIKE ?'); args.push(`%${to}%`); }
+    if (from) { where.push('(l.from_city LIKE ? OR l.from_country LIKE ?)'); args.push(`%${from}%`, `%${from}%`); }
+    if (to) { where.push('(l.to_city LIKE ? OR l.to_country LIKE ?)'); args.push(`%${to}%`, `%${to}%`); }
     if (truck_type) { where.push('l.truck_type = ?'); args.push(truck_type); }
     const rows = all(`${listingSql} WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT 100`, ...args);
     const total = get(`SELECT COUNT(*) AS n FROM listings l WHERE ${where.join(' AND ')}`, ...args.slice(1)).n;
@@ -199,11 +200,13 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (kind === 'transport' && req.user.role === 'shipper') return res.status(403).json({ error: "Yuk egasi transport e'lon qila olmaydi" });
     if (!str(b.from_city) || !str(b.to_city)) return res.status(400).json({ error: 'Qayerdan va qayerga kiriting' });
     if (b.payment && !PAYMENTS.includes(b.payment)) return res.status(400).json({ error: "To'lov turi noto'g'ri" });
-    const r = run(`INSERT INTO listings (kind,owner_id,from_city,from_country,to_city,to_country,title,weight,truck_type,payment,price,description)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, kind, req.user.id, str(b.from_city), str(b.from_country) || "O'zbekiston",
+    const r = run(`INSERT INTO listings (kind,owner_id,from_city,from_country,to_city,to_country,title,weight,truck_type,payment,price,description,trailer_type,trailer_capacity)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, kind, req.user.id, str(b.from_city), str(b.from_country) || "O'zbekiston",
       str(b.to_city), str(b.to_country) || "O'zbekiston", str(b.title), num(b.weight), str(b.truck_type),
-      b.payment || null, num(b.price), str(b.description, 1000));
-    res.status(201).json(get(`${listingSql} WHERE l.id = ?`, req.user.id, r.lastInsertRowid));
+      b.payment || null, num(b.price), str(b.description, 1000), str(b.trailer_type), num(b.trailer_capacity));
+    const created = get(`${listingSql} WHERE l.id = ?`, req.user.id, r.lastInsertRowid);
+    postToGroups(req.user, created);
+    res.status(201).json(created);
   });
 
   app.get('/api/listings/:id', (req, res) => {
@@ -363,7 +366,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       link: botUsername ? `https://t.me/${botUsername}?start=${code}` : null,
     });
   });
-  app.get('/api/support', (req, res) => res.json({ url: supportUrl || (botUsername ? `https://t.me/${botUsername}` : null) }));
+  app.get('/api/support', (req, res) => res.json({ url: supportUrl || (botUsername ? `https://t.me/${botUsername}` : null), bot: botUsername || null }));
 
   // ---- rol almashtirish so'rovi ----
   app.post('/api/me/role-request', (req, res) => {
@@ -382,9 +385,45 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       'DELETE FROM messages WHERE from_id = ? OR to_id = ?', 'DELETE FROM favorites WHERE user_id = ?',
       'DELETE FROM favorites WHERE listing_id IN (SELECT id FROM listings WHERE owner_id = ?)',
       'DELETE FROM listings WHERE owner_id = ?', 'DELETE FROM saved_filters WHERE user_id = ?', 'DELETE FROM vehicles WHERE user_id = ?',
-      'DELETE FROM subscriptions WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM users WHERE id = ?',
+      'DELETE FROM subscriptions WHERE user_id = ?', 'DELETE FROM groups WHERE owner_id = ?', 'DELETE FROM group_codes WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM users WHERE id = ?',
     ]) run(sql, ...Array(sql.split('?').length - 1).fill(id));
     run('UPDATE listings SET dispatcher_id = NULL WHERE dispatcher_id = ?', id);
+    res.json({ ok: true });
+  });
+
+
+  // ---- Telegram guruhlarini ulash: yangi e'lonlar guruhga avtomatik tushadi ----
+  const PAY = { full: "To'liq", partial: 'Qisman', cash: 'Naqd' };
+  function postToGroups(user, l) {
+    const gs = all('SELECT chat_id FROM groups WHERE owner_id = ? AND autopost = 1', user.id);
+    if (!gs.length) return;
+    const text = [
+      l.kind === 'cargo' ? "📦 Yangi yuk e'loni" : "🚚 Yangi transport e'loni",
+      `${l.from_city} (${l.from_country}) → ${l.to_city} (${l.to_country})`,
+      [l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · '),
+      l.trailer_type && `Tirkama: ${l.trailer_type}${l.trailer_capacity ? ` · ${l.trailer_capacity} t` : ''}`,
+      l.price != null ? `Narx: ${Number(l.price).toLocaleString('ru')} so'm` : null,
+      l.payment && `To'lov: ${PAY[l.payment]}`,
+      l.description,
+    ].filter(Boolean).join('\n');
+    const markup = botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${botUsername}` }]] } : undefined;
+    for (const g of gs) notify(g.chat_id, text, markup);
+  }
+  app.get('/api/groups', (req, res) => res.json(all('SELECT id, title, autopost, created_at FROM groups WHERE owner_id = ? ORDER BY id DESC', req.user.id)));
+  app.post('/api/groups/code', (req, res) => {
+    run('DELETE FROM group_codes WHERE user_id = ? OR expires_at < ?', req.user.id, nowIso());
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => alphabet[b % alphabet.length]).join('');
+    const expires = new Date(Date.now() + 15 * 60000).toISOString();
+    run('INSERT INTO group_codes (code, user_id, expires_at) VALUES (?,?,?)', code, req.user.id, expires);
+    res.json({ code, expires_at: expires, bot: botUsername || null });
+  });
+  app.post('/api/groups/:id/autopost', (req, res) => {
+    run('UPDATE groups SET autopost = ? WHERE id = ? AND owner_id = ?', req.body?.on ? 1 : 0, req.params.id, req.user.id);
+    res.json({ ok: true });
+  });
+  app.delete('/api/groups/:id', (req, res) => {
+    run('DELETE FROM groups WHERE id = ? AND owner_id = ?', req.params.id, req.user.id);
     res.json({ ok: true });
   });
 

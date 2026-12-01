@@ -12,6 +12,7 @@ export function Drawer({ user, go, onClose, onHelp }) {
   const items = [
     ['⚙', 'Sozlamalar', () => go('settings')],
     ['🚚', 'Transport turlari', () => go('guide')],
+    ['👥', 'Guruhlar', () => go('groups')],
     ['🎁', "Do'stlarni taklif qilish", () => go('referral')],
     ['❔', 'Yordam', onHelp],
     ['🛡', 'Maxfiylik', () => go('privacy')],
@@ -234,5 +235,36 @@ export function Work({ back, go }) {
             <button className="link" onClick={() => go('detail', { id: l.id })}>Ochish</button>
             <button className="link" onClick={() => guard(async () => { await api.post(`/listings/${l.id}/release`); reload(); })}>Qaytarish</button></div></div>))}
     </div>
+  );
+}
+
+/* ---------- Guruhlar: Telegram guruhini ulash ---------- */
+export function Groups({ back }) {
+  const [list, reload] = useLoad(() => api.get('/groups'), []);
+  const [sup] = useLoad(() => api.get('/support'), []);
+  const [code, setCode] = useState(null);
+  const bot = sup?.bot ? `@${sup.bot}` : 'botni';
+  const copy = (text) => guard(async () => { await navigator.clipboard?.writeText(text); notice('Nusxalandi'); });
+  return (
+    <div className="pad"><Back onBack={back} title="Guruhlar" />
+      {list?.length === 0 && <Empty title="Ulangan guruh yo'q" text="Telegram guruhingizni ulang: yangi e'lonlaringiz guruhga avtomatik yuboriladi." />}
+      {list?.map((g) => (
+        <div key={g.id} className="card">
+          <div className="row"><span className="ico sm">👥</span><b className="grow">{g.title || 'Guruh'}</b>
+            <button className="link" onClick={() => guard(async () => { await api.del('/groups/' + g.id); reload(); })}>Uzish</button></div>
+          <label className="switch"><input type="checkbox" checked={!!g.autopost} onChange={(e) => guard(async () => { await api.post(`/groups/${g.id}/autopost`, { on: e.target.checked }); reload(); })} />
+            <span>E'lonlarni guruhga avtomatik yuborish</span></label>
+        </div>))}
+      <div className="card"><h3>Guruh ulash</h3>
+        <ol className="steps">
+          <li>{bot} guruhingizga qo'shing va xabar yuborish huquqini bering.</li>
+          <li>Pastdagi tugma bilan kod oling.</li>
+          <li>Guruhda <b>/connect KOD</b> deb yozing (buni faqat guruh admini qila oladi).</li>
+        </ol>
+        {code && <div className="codebox"><b>/connect {code.code}</b><button className="link" onClick={() => copy(`/connect ${code.code}`)}>Nusxalash</button>
+          <small className="muted">Kod 15 daqiqa amal qiladi.</small></div>}
+        <button className="btn" onClick={() => guard(async () => { setCode(await api.post('/groups/code')); })}>{code ? 'Yangi kod olish' : 'Kod olish'}</button>
+        <button className="link wide" onClick={reload}>Ro'yxatni yangilash</button>
+      </div></div>
   );
 }

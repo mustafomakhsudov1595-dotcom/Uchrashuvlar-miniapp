@@ -36,7 +36,7 @@ export function createBot(token, webAppUrl, db) {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
 
-  const notify = (chatId, text) => api('sendMessage', { chat_id: chatId, text });
+  const notify = (chatId, text, markup) => api('sendMessage', { chat_id: chatId, text, ...(markup && { reply_markup: markup }) });
 
   const userLang = (tgId) => db.prepare('SELECT lang FROM users WHERE tg_id = ?').get(tgId)?.lang;
   const setLang = (from, lang) => {
@@ -55,7 +55,8 @@ export function createBot(token, webAppUrl, db) {
 
   async function handle(update) {
     const m = update.message;
-    if (!m?.text || m.chat.type !== 'private') return;
+    if (!m?.text) return;
+    if (m.chat.type !== 'private') return handleGroup(m);
     const lang = userLang(m.from.id) || 'uz';
     if (m.text.startsWith('/start')) {
       const code = m.text.split(/\s+/)[1];
@@ -73,6 +74,22 @@ export function createBot(token, webAppUrl, db) {
       return sendWelcome(m.chat.id, picked[0]);
     }
   }
+  // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)
+  async function handleGroup(m) {
+    const [cmd, code] = m.text.trim().split(/\s+/);
+    if (cmd.split('@')[0] !== '/connect') return;
+    const say = (text) => api('sendMessage', { chat_id: m.chat.id, text, reply_to_message_id: m.message_id });
+    if (!code) return say("Ilovadagi Menyu → Guruhlar bo'limidan kod oling va yuboring: /connect KOD");
+    const row = db.prepare('SELECT * FROM group_codes WHERE code = ?').get(code.toUpperCase());
+    if (!row || row.expires_at < new Date().toISOString()) return say("Kod noto'g'ri yoki muddati tugagan. Ilovadan yangi kod oling.");
+    const member = await api('getChatMember', { chat_id: m.chat.id, user_id: m.from.id });
+    if (!member.ok || !['creator', 'administrator'].includes(member.result?.status)) return say("Guruhni faqat uning administratori ulay oladi.");
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title, owner_id = excluded.owner_id')
+      .run(m.chat.id, m.chat.title || null, row.user_id);
+    db.prepare('DELETE FROM group_codes WHERE code = ?').run(row.code);
+    return say("✅ Guruh ulandi. Endi yangi e'lonlaringiz shu guruhga avtomatik yuboriladi.");
+  }
+
   const sendWelcome = (chatId, lang) => api('sendMessage', {
     chat_id: chatId, text: t(lang).welcome,
     reply_markup: webAppUrl

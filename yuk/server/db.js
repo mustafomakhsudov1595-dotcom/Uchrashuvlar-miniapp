@@ -52,6 +52,18 @@ export const SCHEMA = `
       read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat_id INTEGER UNIQUE NOT NULL, title TEXT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      autopost INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS group_codes (
+      code TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -70,6 +82,10 @@ const MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN location TEXT',
   'ALTER TABLE users ADD COLUMN role_request TEXT',
   'ALTER TABLE listings ADD COLUMN dispatcher_id INTEGER',
+  'ALTER TABLE listings ADD COLUMN trailer_type TEXT',
+  'ALTER TABLE listings ADD COLUMN trailer_capacity REAL',
+  'ALTER TABLE vehicles ADD COLUMN trailer_type TEXT',
+  'ALTER TABLE vehicles ADD COLUMN trailer_capacity REAL',
 ];
 export function migrate(db) {
   for (const sql of MIGRATIONS) {

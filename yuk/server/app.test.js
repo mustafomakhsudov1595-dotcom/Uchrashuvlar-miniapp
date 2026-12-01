@@ -133,3 +133,55 @@ test('dispatcher ish maydoni, rol so‘rovi, akkauntni o‘chirish', async () =>
   assert.equal((await call(2, 'GET', '/listings?kind=cargo')).body.total, 0);
   close();
 });
+
+test("butun dunyo yo'nalishlari va tirkama (trailer)", async () => {
+  const { call, close } = await setup();
+  await onboard(call, 1, 'shipper'); await onboard(call, 2, 'carrier');
+  const l = (await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Hamburg', to_country: 'Germaniya',
+    truck_type: 'Tent', trailer_type: 'Konteyner tashuvchi', trailer_capacity: 28 })).body;
+  assert.equal(l.to_country, 'Germaniya'); assert.equal(l.trailer_type, 'Konteyner tashuvchi'); assert.equal(l.trailer_capacity, 28);
+  assert.equal((await call(2, 'GET', '/listings?kind=cargo&q=Germaniya')).body.total, 1);  // davlat bo'yicha qidiruv
+  assert.equal((await call(2, 'GET', '/listings?kind=cargo&to=germ')).body.total, 1);
+  assert.equal((await call(2, 'GET', '/listings?kind=cargo&to=Rossiya')).body.total, 0);
+  const v = (await call(2, 'POST', '/vehicles', { brand: 'Volvo FH', trailer_type: 'Ref tirkama', trailer_capacity: 22 })).body;
+  assert.equal(v.trailer_type, 'Ref tirkama');
+  close();
+});
+
+test("Telegram guruhini ulash va e'lonni guruhga yuborish", async () => {
+  const { createBot } = await import('./telegram.js');
+  const sent = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {            // Telegram API'ni almashtiramiz
+    const method = String(url).split('/').pop(), body = JSON.parse(init.body);
+    if (method === 'sendMessage') sent.push(body);
+    const status = body.user_id === 7 ? 'administrator' : 'member';
+    return { json: async () => ({ ok: true, result: { status } }) };
+  };
+  try {
+    const db = openDb(':memory:');
+    let bot;
+    const app = createApp({ db, botToken: 't', devAuth: true, botUsername: 'mybot', notify: (...a) => bot.notify(...a) });
+    bot = createBot('t', '', db);
+    const server = app.listen(0), base = `http://localhost:${server.address().port}/api`;
+    const call = (who, method, url, body) => realFetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(who) }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    await onboard(call, 1, 'shipper');
+    const { code } = (await call(1, 'POST', '/groups/code')).body;
+    const msg = (from, text) => ({ message: { message_id: 1, text, from: { id: from }, chat: { id: -100500, type: 'supergroup', title: 'Yuk guruhi' } } });
+    await bot.handleUpdate(msg(8, `/connect ${code}`));                   // admin emas
+    assert.equal((await call(1, 'GET', '/groups')).body.length, 0);
+    await bot.handleUpdate(msg(7, '/connect XXXXXX'));                    // noto'g'ri kod
+    assert.equal((await call(1, 'GET', '/groups')).body.length, 0);
+    await bot.handleUpdate(msg(7, `/connect@mybot ${code}`));             // to'g'ri
+    const gs = (await call(1, 'GET', '/groups')).body;
+    assert.equal(gs.length, 1); assert.equal(gs[0].title, 'Yuk guruhi');
+    sent.length = 0;
+    await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Dubay', to_country: 'BAA', trailer_type: 'Tent tirkama' });
+    assert.equal(sent.length, 1); assert.equal(sent[0].chat_id, -100500);
+    assert.match(sent[0].text, /Dubay \(BAA\)/); assert.match(sent[0].text, /Tent tirkama/);
+    await call(1, 'POST', `/groups/${gs[0].id}/autopost`, { on: false });
+    sent.length = 0;
+    await call(1, 'POST', '/listings', { kind: 'cargo', from_city: 'A', to_city: 'B' });
+    assert.equal(sent.length, 0);
+    server.close();
+  } finally { globalThis.fetch = realFetch; }
+});

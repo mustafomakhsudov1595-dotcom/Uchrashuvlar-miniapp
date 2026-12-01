@@ -25,7 +25,7 @@ export class Core extends DurableObject {
     this.app = createApp({
       db: this.db, botToken: env.BOT_TOKEN, devAuth: false, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
-      notify: (chatId, text) => { ctx.waitUntil(this.bot.notify(chatId, text)); },
+      notify: (chatId, text, markup) => { ctx.waitUntil(this.bot.notify(chatId, text, markup)); },
     });
   }
 

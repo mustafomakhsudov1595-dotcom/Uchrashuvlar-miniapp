@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, notice } from './api.js';
-import { Drawer, HelpSheet, Faq, Privacy, SettingsHub, Location, Profile, Account, Referral, Guide, Work } from './more.jsx';
-import { Back, Brand, COUNTRIES, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
+import { Groups, Drawer, HelpSheet, Faq, Privacy, SettingsHub, Location, Profile, Account, Referral, Guide, Work } from './more.jsx';
+import { Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { notice(e.message); } };
 
@@ -28,7 +28,7 @@ export default function Shell({ user, setUser, onLogout }) {
       favorites: <Favorites {...P} />, filters: <Filters {...P} onApply={(k, f) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify(f)); }} />,
       subs: <Subs {...P} />, vehicles: <Vehicles {...P} />,
       settings: <SettingsHub {...P} setUser={setUser} />, profile: <Profile {...P} setUser={setUser} />, location: <Location {...P} setUser={setUser} />,
-      account: <Account {...P} onLogout={onLogout} />, referral: <Referral {...P} />, faq: <Faq {...P} />, privacy: <Privacy {...P} />, work: <Work {...P} />,
+      account: <Account {...P} onLogout={onLogout} />, groups: <Groups {...P} />, referral: <Referral {...P} />, faq: <Faq {...P} />, privacy: <Privacy {...P} />, work: <Work {...P} />,
       guide: <Guide {...P} onSearch={(k, truck) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify({ from: '', to: '', truck_type: truck })); }} />,
     }[view.name];
   } else if (tab === 'home') body = <Home user={user} go={go} onMenu={() => setDrawer(true)} goSearch={(k) => { setKind(k); setTab('search'); }} />;
@@ -38,6 +38,7 @@ export default function Shell({ user, setUser, onLogout }) {
 
   return (
     <div className="shell">
+      <Lists />
       <div className="content">{body}</div>
       <nav className="bar">
         <button className={!view && tab === 'home' ? 'on' : ''} onClick={() => nav('home')}><i>⌂</i>Asosiy</button>
@@ -111,6 +112,7 @@ function Card({ l, onOpen, onFav }) {
         <div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div>
       </div>
       <hr /><div>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
+      {trailerText(l) && <div className="muted">🚛 {trailerText(l)}</div>}
     </div>
   );
 }
@@ -137,8 +139,8 @@ function Search({ kind, setKind, go }) {
         <button className="round soft" onClick={saveFilter} aria-label="Filtrni saqlash">🔔</button>
         <button className="round dark" onClick={() => setShowF(!showF)} aria-label="Filtr">⏷</button></div>
       {showF && <div className="card">
-        <Field label="Qayerdan"><input value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-        <Field label="Qayerga"><input value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+        <Field label="Qayerdan (shahar yoki davlat)"><input list="cities" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
+        <Field label="Qayerga (shahar yoki davlat)"><input list="cities" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
         <Field label="Transport turi"><Select value={f.truck_type} onChange={(v) => setF({ ...f, truck_type: v })} options={TRUCKS} placeholder="Barchasi" /></Field>
         <button className="link" onClick={() => setF({ from: '', to: '', truck_type: '' })}>Tozalash</button></div>}
       {err && <p className="muted">{err}</p>}
@@ -159,6 +161,7 @@ function Detail({ id, user, go, back }) {
         <div className="route big"><div><b>{l.from_city}</b><span>{l.from_country}</span></div><i>›</i><div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div></div>
         <hr />
         <p>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ')}</p>
+        {trailerText(l) && <p>🚛 {trailerText(l)}</p>}
         <p><b>{money(l.price)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
         {l.description && <p>{l.description}</p>}
         <p className="muted">{l.owner_org || l.owner_name} · {ago(l.created_at)}</p>
@@ -179,19 +182,22 @@ function Detail({ id, user, go, back }) {
 
 /* ---------- Yangi e'lon ---------- */
 function NewListing({ kind, back, done }) {
-  const [f, setF] = useState({ from_city: '', from_country: COUNTRIES[0], to_city: '', to_country: COUNTRIES[0], title: '', weight: '', truck_type: '', payment: 'full', price: '', description: '' });
+  const [f, setF] = useState({ from_city: '', from_country: COUNTRIES[0], to_city: '', to_country: COUNTRIES[0], title: '', weight: '', truck_type: '', trailer_type: '', trailer_capacity: '', payment: 'full', price: '', description: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const cargo = kind === 'cargo';
   return (
     <div className="pad"><Back onBack={back} title={cargo ? "Yangi yuk e'loni" : "Yangi transport e'loni"} />
       <div className="card">
-        <Field label="Qayerdan" required><input value={f.from_city} onChange={set('from_city')} /></Field>
-        <Select value={f.from_country} onChange={(v) => setF({ ...f, from_country: v })} options={COUNTRIES} />
-        <Field label="Qayerga" required><input value={f.to_city} onChange={set('to_city')} /></Field>
-        <Select value={f.to_country} onChange={(v) => setF({ ...f, to_country: v })} options={COUNTRIES} />
+        <p className="muted">Shahar va davlatni o'zingiz yozing: dunyoning istalgan joyiga e'lon berishingiz mumkin. Ro'yxatdagi takliflardan ham tanlash mumkin.</p>
+        <Field label="Qayerdan (shahar)" required><input list="cities" value={f.from_city} onChange={set('from_city')} placeholder="Masalan: Toshkent" /></Field>
+        <Field label="Qayerdan (davlat)"><input list="countries" value={f.from_country} onChange={set('from_country')} /></Field>
+        <Field label="Qayerga (shahar)" required><input list="cities" value={f.to_city} onChange={set('to_city')} placeholder="Masalan: Hamburg" /></Field>
+        <Field label="Qayerga (davlat)"><input list="countries" value={f.to_country} onChange={set('to_country')} /></Field>
         <Field label={cargo ? 'Yuk nomi' : 'Transport nomi'}><input value={f.title} onChange={set('title')} /></Field>
         <Field label={cargo ? "Og'irlik (tonna)" : "Yuk sig'imi (tonna)"}><input value={f.weight} onChange={set('weight')} inputMode="decimal" /></Field>
         <Field label="Transport turi"><Select value={f.truck_type} onChange={(v) => setF({ ...f, truck_type: v })} options={TRUCKS} placeholder="Tanlang" /></Field>
+        <Field label={cargo ? 'Kerakli tirkama (trailer)' : 'Tirkamangiz (trailer)'}><Select value={f.trailer_type} onChange={(v) => setF({ ...f, trailer_type: v })} options={TRAILERS} placeholder="Tanlang" /></Field>
+        {f.trailer_type && f.trailer_type !== 'Tirkamasiz' && <Field label="Tirkama sig'imi (tonna)"><input value={f.trailer_capacity} onChange={set('trailer_capacity')} inputMode="decimal" /></Field>}
         <Field label="To'lov turi"><Select value={f.payment} onChange={(v) => setF({ ...f, payment: v })} options={Object.entries(PAYMENT)} /></Field>
         <Field label="Narx (so'm)"><input value={f.price} onChange={set('price')} inputMode="numeric" /></Field>
         <Field label="Izoh"><textarea rows={3} value={f.description} onChange={set('description')} /></Field>
@@ -219,7 +225,7 @@ function Menu({ user, go }) {
   const [subs] = useLoad(() => api.get('/subscriptions'), []);
   const active = subs?.active?.[0];
   const days = active && Math.max(0, Math.ceil((new Date(active.ends_at) - Date.now()) / 86400000));
-  const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings']];
+  const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['👥', 'Guruhlar', 'groups'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings']];
   return (
     <div className="pad">
       <div className="card row">{subs && (active
@@ -310,11 +316,11 @@ function Filters({ back, onApply }) {
 }
 function Vehicles({ back }) {
   const [list, reload] = useLoad(() => api.get('/vehicles'), []);
-  const [f, setF] = useState({ brand: '', year: '', type: '', load_side: 'Orqa', plate: '' });
+  const [f, setF] = useState({ brand: '', year: '', type: '', load_side: 'Orqa', plate: '', trailer_type: '', trailer_capacity: '' });
   const years = Array.from({ length: new Date().getFullYear() - 1989 }, (_, k) => String(new Date().getFullYear() - k));
   return (
     <div className="pad"><Back onBack={back} title="Transport" />
-      {list?.map((v) => <div key={v.id} className="card row"><div className="grow"><b>{v.brand}</b><div className="muted">{[v.year, v.type, v.load_side && `${v.load_side} yuklash`, v.plate].filter(Boolean).join(' · ')}</div></div>
+      {list?.map((v) => <div key={v.id} className="card row"><div className="grow"><b>{v.brand}</b><div className="muted">{[v.year, v.type, v.load_side && `${v.load_side} yuklash`, v.plate].filter(Boolean).join(' · ')}</div>{trailerText(v) && <div className="muted">🚛 {trailerText(v)}</div>}</div>
         <button className="link" onClick={() => guard(async () => { await api.del('/vehicles/' + v.id); reload(); })}>O'chirish</button></div>)}
       <div className="card"><h3>Transport qo'shish</h3>
         <Field label="Brend" required><input value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /></Field>
@@ -322,7 +328,9 @@ function Vehicles({ back }) {
         <Field label="Turi"><Select value={f.type} onChange={(v) => setF({ ...f, type: v })} options={TRUCKS} placeholder="Tanlang" /></Field>
         <Field label="Yuklash tomoni"><Select value={f.load_side} onChange={(v) => setF({ ...f, load_side: v })} options={SIDES} /></Field>
         <Field label="Davlat raqami"><input value={f.plate} onChange={(e) => setF({ ...f, plate: e.target.value })} /></Field>
-        <button className="btn" onClick={() => guard(async () => { await api.post('/vehicles', f); setF({ ...f, brand: '', plate: '' }); reload(); })}>Qo'shish</button></div>
+        <Field label="Tirkama (trailer)"><Select value={f.trailer_type} onChange={(v) => setF({ ...f, trailer_type: v })} options={TRAILERS} placeholder="Tanlang" /></Field>
+        {f.trailer_type && f.trailer_type !== 'Tirkamasiz' && <Field label="Tirkama sig'imi (tonna)"><input value={f.trailer_capacity} onChange={(e) => setF({ ...f, trailer_capacity: e.target.value })} inputMode="decimal" /></Field>}
+        <button className="btn" onClick={() => guard(async () => { await api.post('/vehicles', f); setF({ ...f, brand: '', plate: '', trailer_type: '', trailer_capacity: '' }); reload(); })}>Qo'shish</button></div>
     </div>
   );
 }

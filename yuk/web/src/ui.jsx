@@ -1,6 +1,26 @@
 import { useEffect, useState } from 'react';
 
-export const COUNTRIES = ["O'zbekiston", 'Rossiya', "Qozog'iston", "Qirg'iziston", 'Tojikiston', 'Turkmaniston', 'Xitoy', 'Turkiya'];
+// Takliflar uchun; foydalanuvchi ro'yxatda yo'q davlat va shaharni ham o'zi yoza oladi.
+export const COUNTRIES = ["O'zbekiston", 'Rossiya', "Qozog'iston", "Qirg'iziston", 'Tojikiston', 'Turkmaniston', 'Afg\'oniston', 'Eron', 'Turkiya', 'Xitoy', 'Hindiston', 'Pokiston',
+  'Ozarbayjon', 'Gruziya', 'Armaniston', 'Ukraina', 'Belarus', 'Moldova', 'Polsha', 'Litva', 'Latviya', 'Estoniya', 'Germaniya', 'Fransiya', 'Italiya', 'Ispaniya',
+  'Niderlandiya', 'Belgiya', 'Chexiya', 'Slovakiya', 'Vengriya', 'Ruminiya', 'Bolgariya', 'Serbiya', 'Gretsiya', 'Avstriya', 'Shveytsariya', 'Buyuk Britaniya',
+  'Shvetsiya', 'Finlyandiya', 'Norvegiya', 'BAA', 'Saudiya Arabistoni', 'Qatar', 'Iroq', 'Isroil', 'Misr', 'Mo\'g\'uliston', 'Koreya', 'Yaponiya', 'Vetnam', 'Tailand',
+  'Malayziya', 'Indoneziya', 'AQSh', 'Kanada', 'Braziliya', 'Meksika', 'Janubiy Afrika'];
+export const CITIES = ['Toshkent', 'Samarqand', "Farg'ona", 'Andijon', 'Namangan', 'Buxoro', 'Nukus', 'Qarshi', 'Termiz', 'Urganch', 'Navoiy', 'Jizzax', 'Guliston',
+  "Qo'qon", 'Marg\'ilon', 'Angren', 'Olmaliq', 'Moskva', 'Sankt-Peterburg', 'Novosibirsk', 'Yekaterinburg', 'Kazan', 'Engels', 'Ivanovo', 'Almati', 'Shimkent',
+  'Bishkek', "O'sh", 'Dushanbe', "Ashxobod", 'Istanbul', 'Ankara', 'Urumchi', 'Guanchjou', 'Tehron', 'Dubay', 'Hamburg', 'Varshava', 'Minsk', 'Kiyev'];
+export const TRAILERS = ["Tirkamasiz", 'Tent tirkama', 'Ref tirkama', 'Izoterm tirkama', 'Konteyner tashuvchi (shassi)', 'Platforma', 'Past yuklovchi (lowboy)',
+  'Sisterna tirkama', 'Samosval tirkama', 'Avtomobil tashuvchi', 'Yog\'och tashuvchi', "Tirkamaning o'zini tashish (bo'sh)", 'Boshqa'];
+export const trailerText = (o) => (o?.trailer_type && o.trailer_type !== 'Tirkamasiz' ? `Tirkama: ${o.trailer_type}${o.trailer_capacity ? ` · ${o.trailer_capacity} t` : ''}` : null);
+
+export function Lists() {
+  return (
+    <>
+      <datalist id="countries">{COUNTRIES.map((c) => <option key={c} value={c} />)}</datalist>
+      <datalist id="cities">{CITIES.map((c) => <option key={c} value={c} />)}</datalist>
+    </>
+  );
+}
 export const TRUCKS = ['Labo', 'Kia Bongo', 'Gazel', 'Sprinter', 'Kichkina Isuzu', 'Tent', 'Ref', 'Izoterm', 'Konteyner', 'Platforma', 'Avtovoz', 'Sisterna', 'Samosval', 'Bort', 'Boshqa'];
 export const LANGS = [
   ['uz', "O'zbekcha", '🇺🇿'], ['uz_cyr', 'Ўзбекча (Кирилл)', '🇺🇿'], ['ru', 'Русский', '🇷🇺'],

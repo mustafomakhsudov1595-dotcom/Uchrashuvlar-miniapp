@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, inTelegram, getToken, setToken, notice } from './api.js';
-import { Brand, Field, Select, ROLES, TRUCKS, SIDES } from './ui.jsx';
+import { Brand, Field, Select, ROLES, TRUCKS, SIDES, TRAILERS } from './ui.jsx';
 import Shell from './screens.jsx';
 
 export default function App() {
@@ -64,7 +64,7 @@ function Auth({ onDone }) {
 function Onboarding({ user, onDone, onLogout }) {
   const [f, setF] = useState({ role: user.role || '', name: user.name || '', phone: user.phone || '', inn: user.inn || '', org: user.org || '' });
   const [pw, setPw] = useState({ password: '', confirm: '' });
-  const [car, setCar] = useState({ brand: '', year: '', type: '', load_side: 'Orqa' });
+  const [car, setCar] = useState({ brand: '', year: '', type: '', load_side: 'Orqa', trailer_type: '', trailer_capacity: '' });
   const steps = [!user.has_password && 'password', 'about', f.role === 'carrier' && 'vehicle', 'org'].filter(Boolean);
   const [i, setI] = useState(0);
   const step = steps[i];
@@ -121,6 +121,8 @@ function Onboarding({ user, onDone, onLogout }) {
           <Field label="Ishlab chiqarilgan yil" required><Select value={car.year} onChange={(v) => setCar({ ...car, year: v })} options={years} placeholder="Yilni tanlang" /></Field>
           <Field label="Moshina turi" required><Select value={car.type} onChange={(v) => setCar({ ...car, type: v })} options={TRUCKS} placeholder="Transport turini tanlang" /></Field>
           <Field label="Yuklash tomoni"><Select value={car.load_side} onChange={(v) => setCar({ ...car, load_side: v })} options={SIDES} /></Field>
+          <Field label="Tirkama (trailer)"><Select value={car.trailer_type} onChange={(v) => setCar({ ...car, trailer_type: v })} options={TRAILERS} placeholder="Tirkamasiz" /></Field>
+          {car.trailer_type && car.trailer_type !== 'Tirkamasiz' && <Field label="Tirkama sig'imi (tonna)"><input value={car.trailer_capacity} onChange={(e) => setCar({ ...car, trailer_capacity: e.target.value })} inputMode="decimal" /></Field>}
           <hr /><button className="link wide" onClick={skipVehicle}>Transportni keyin qo'shish</button>
         </>}
         {step === 'org' && <>
