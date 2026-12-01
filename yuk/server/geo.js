@@ -128,7 +128,7 @@ export function findCity(word, { exact = false } = {}) {
 
 // ---- davlat nomlari (turli tilda yozilishi) ----
 const COUNTRY_ALIASES = {
-  "O'zbekiston": ['uzbekistan', 'узбекистан', 'узбекистон', 'ozbekiston', 'uzbekiston', 'uzb'],
+  "O'zbekiston": ['uzbekistan', 'узбекистан', 'узбекистон', 'ozbekiston', 'uzbekiston', 'uzb', 'узб', 'ўзбекистон', 'узбекстан', 'uzbek'],
   Rossiya: ['russia', 'россия', 'rusiya', 'rossia', 'rus', 'россии', 'russland'],
   "Qozog'iston": ['kazakhstan', 'казахстан', 'qozogiston', 'qozoq', 'kazakistan'],
   "Qirg'iziston": ['kyrgyzstan', 'киргизия', 'кыргызстан', 'qirgiziston', 'qirgiz'],

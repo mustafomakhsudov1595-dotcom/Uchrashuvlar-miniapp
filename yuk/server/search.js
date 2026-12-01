@@ -27,7 +27,8 @@ export function resolvePlace(word, opts) {
 
 export function parseQuery(text) {
   const raw = String(text || '').trim().slice(0, 200);
-  const tokens = raw.split(/[\s,;:→>=\-–—]+/u).map((w) => w.replace(/^[#"«(]+|[")»?!.]+$/gu, '')).filter(Boolean);
+  const tokens = raw.split(/[\s,;:→>=\-–—]+/u).map((w) => w.replace(/^[#"«(]+|[")»?!.]+$/gu, '')).filter(Boolean)
+    .map((w, _, a) => (a.length > 1 && /^(uz|уз|o'?z|ўз)$/iu.test(w) ? 'uzb' : w)); // "uz buxoro" = O'zbekiston → Buxoro
   const places = []; const rest = [];
   let kind = null;
   for (let i = 0; i < tokens.length; i++) {

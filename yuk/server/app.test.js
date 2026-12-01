@@ -217,7 +217,8 @@ test("bot oqimi: til → telefon → menyu; boshqa raqam rad etiladi; veb akkaun
     assert.match(menu.text, /Muvaffaqiyatli/);
     const rows = menu.reply_markup.keyboard;
     assert.equal(rows[0][0].text, '🔍 Tezkor qidiruv'); assert.equal(rows[0][0].web_app, undefined);   // bot ichidagi qidiruv oqimi
-    assert.equal(rows[1][1].web_app.url, 'https://app.example.com/?go=new');
+    assert.deepEqual(rows[1].map((b) => b.web_app), [undefined, undefined]); // E'lonlarim / E'lon qo'shish ham bot ichida
+    assert.equal(rows[3][0].web_app, undefined);
     assert.equal(rows[2][1].text, '❓ Yordam');
     assert.equal(calls.find((c) => c.method === 'sendPhoto').photo, 'https://app.example.com/banner.png');
 
@@ -1025,7 +1026,7 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     const det = calls.find((c) => c.method === 'editMessageText');
     assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1\s+📞 0/);
     const btns = det.reply_markup.inline_keyboard.flat();
-    assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
+    assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '📍 Lokatsiya', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
     assert.equal(btns[1].url, 'https://t.me/c/1234567890/100');                          // asl Telegram xabariga havola
     calls.length = 0; await new Promise((r) => setTimeout(r, 650)); await press(2, `bk:${gid}:1`);
     assert.match(calls.find((c) => c.method === 'editMessageText').text, /^<b>1\. /);
@@ -1067,5 +1068,59 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     // chiqqandan keyin erkin matn endi bo'lim qidiruvi emas
     calls.length = 0; await send(2, 'salom');
     assert.doesNotMatch(JSON.stringify(msgs()), /Yuk topish/);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("menyu bot ichida: e'lonlarim, e'lon qo'shish (yuk/prisep), sozlamalar, lokatsiya; 'uz buxoro'", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, phone, lang) VALUES (7, 'Mijoz', '+998909998877', 'uz')").run();
+    const bot = createBot('t', 'https://app.example.com', db, { distance: false });
+    const send = (text) => bot.handleUpdate({ message: { message_id: 1, from: { id: 7, first_name: 'U' }, chat: { id: 7, type: 'private' }, text } });
+    const press = (data) => bot.handleUpdate({ callback_query: { id: 'c' + Math.random(), from: { id: 7 }, data, message: { message_id: 50, chat: { id: 7 } } } });
+    const wait = () => new Promise((r) => setTimeout(r, 650));
+    const msgs = () => calls.filter((c) => c.method === 'sendMessage');
+
+    await send("📢 Mening e'lonlarim");
+    assert.match(msgs().at(-1).text, /faol e'lon yo'q/);
+
+    // yuk e'loni qo'shish
+    await send("➕ E'lon qo'shish");
+    assert.deepEqual(msgs().at(-1).reply_markup.keyboard.flat().map((b) => b.text), ["📦 Yuk e'loni", "🚚 Transport e'loni", "🚛 Prisep e'loni", '⬅️ Orqaga']);
+    await send("📦 Yuk e'loni");
+    await send('Toshkent Moskva 20 tonna tent 1500$');
+    const draft = msgs().at(-1);
+    assert.match(draft.text, /Toshkent/); assert.match(draft.text, /Moskva/);
+    await press(draft.reply_markup.inline_keyboard[0][0].callback_data);
+    const l = db.prepare("SELECT * FROM listings WHERE kind = 'cargo'").get();
+    assert.equal(l.from_city, 'Toshkent'); assert.equal(l.to_city, 'Moskva'); assert.equal(l.currency, 'USD'); assert.equal(l.contact, '+998909998877');
+
+    // prisep: faqat turgan joyi
+    await send("➕ E'lon qo'shish"); await send("🚛 Prisep e'loni"); await send('Buxoro prisep tent 20 tonna');
+    await press(msgs().at(-1).reply_markup.inline_keyboard[0][0].callback_data);
+    const t = db.prepare("SELECT * FROM listings WHERE kind = 'transport'").get();
+    assert.equal(t.is_trailer, 1); assert.equal(t.from_city, 'Buxoro');
+
+    // mening e'lonlarim: ikkita, yopish
+    calls.length = 0; await send("📢 Mening e'lonlarim");
+    assert.match(msgs()[0].text, /faol: 2/);
+    await wait(); await press(`cl:${l.id}`);
+    assert.equal(db.prepare('SELECT status FROM listings WHERE id = ?').get(l.id).status, 'closed');
+    await wait(); await press(`rm:${t.id}`);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM listings WHERE id = ?').get(t.id).n, 0);
+
+    // sozlamalar: rol
+    calls.length = 0; await send('⚙️ Sozlamalar');
+    assert.equal(msgs().at(-1).reply_markup.inline_keyboard.length, 4);
+    await wait(); await press('set:role:carrier');
+    assert.equal(db.prepare('SELECT role FROM users WHERE tg_id = 7').get().role, 'carrier');
+
+    // lokatsiya (Batafsil ichida)
+    const lid = db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country) VALUES ('cargo', 1, 'Buxoro', 'O''zbekiston', 'Moskva', 'Rossiya')").run().lastInsertRowid;
+    await wait(); calls.length = 0; await press(`loc:${lid}`);
+    assert.equal(calls.filter((c) => c.method === 'sendLocation').length, 2);
   } finally { globalThis.fetch = realFetch; }
 });

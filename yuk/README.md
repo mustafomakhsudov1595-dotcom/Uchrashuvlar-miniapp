@@ -69,6 +69,8 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 - Bot menyusida **Tezkor qidiruv** tugmasi: Yuk topish / Transport topish / Prisep topish → yo'nalish yozish yoki "Eng yangilar" → kartochkalar (bayroq, vazn, mashina, yuk nomi, masofa va soat, narx, vaqt), sahifalash va batafsil ko'rinish.
 - **Prisep** — alohida tur (`kind='transport'` + `is_trailer=1`): yuk mashinasi o'zi borib prisepni yuk joyiga olib boradi. Mini-ilovada Izlash, E'lonlarim, "+" va Asosiy sahifada alohida tugma; guruhdagi "prisep bor/kerak", #prisep xabarlari ham shu turga tushadi.
 - Narx valyutasi: so'm, $ va ₽ (guruh xabarlaridan ham aniqlanadi).
+- Menyudagi **Mening e'lonlarim**, **E'lon qo'shish** (matn yozib: yuk/transport/prisep, loyiha → tasdiq) va **Sozlamalar** (til, telefon, rol, obuna) mini ilovasiz, bot ichida ishlaydi. Batafsil ko'rinishda 📍 Lokatsiya, telefon va guruhdagi xabarga o'tish bor.
+- "uz buxoro" — O'zbekistonning istalgan joyidan Buxoroga; "buxoro eron" — shu yo'nalishdagi hamma e'lonlar.
 - Telefon raqamlari obunasiz yopiq.
 
 ## Botga yozib e'lon qidirish
