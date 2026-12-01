@@ -19,3 +19,6 @@ Bot tokenini hech qachon repoga yozmang.
 ## Admin (bot orqali)
 Botga `/admin <PIN>` yuboring, so'ng: `/mahsulotlar`, `/narx ID NARX`, `/aksiya ID ESKI_NARX`, `/aksiyaoff ID`, `/yashir ID`, `/korsat ID`, `/yangi`, `/stat`, `/admin_yordam`.
 `src/products.js` dagi `confirmed: true` bo'lmagan mahsulotlar narxi TAXMINIY — tekshiring.
+
+## Rasm yuklash
+Admin har qanday rasm formatini yuklay oladi (JPEG, PNG, WebP, GIF, BMP, AVIF, SVG, HEIC/HEIF). HEIC uchun `public/vendor/heic2any.min.js` (heic2any, MIT; ichida libheif, LGPL-3) faqat kerak bo‘lganda yuklanadi.

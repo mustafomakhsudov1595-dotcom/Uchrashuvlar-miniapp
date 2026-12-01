@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CATEGORIES } from '../products.js';
 import ProductArt from '../art.jsx';
+import { toJpeg } from './imgdecode.js';
 
 const tg = window.Telegram?.WebApp;
 const fmt = (n) => String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m';
@@ -108,22 +109,6 @@ function Orders() {
 
 /* ---------- Mahsulotlar (kategoriyalar bo'yicha) ---------- */
 const MAXIMG = 10;
-const readImg = (file) => new Promise((res) => {
-  const im = new Image(); const url = URL.createObjectURL(file);
-  im.onload = () => res({ src: im, w: im.naturalWidth || im.width, h: im.naturalHeight || im.height, done: () => URL.revokeObjectURL(url) });
-  im.onerror = () => { URL.revokeObjectURL(url); res(null); }; im.src = url;
-});
-async function resize(file) { // katta telefon rasmini 800px JPEG ga kichraytiradi; o'qib bo'lmasa null
-  let r = await readImg(file);
-  if (!r && window.createImageBitmap) { try { const b = await createImageBitmap(file); r = { src: b, w: b.width, h: b.height, done: () => b.close?.() }; } catch { r = null; } }
-  if (!r || !r.w || !r.h) return null;
-  try {
-    const s = Math.min(1, 800 / Math.max(r.w, r.h)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r.w * s)); c.height = Math.max(1, Math.round(r.h * s));
-    c.getContext('2d').drawImage(r.src, 0, 0, c.width, c.height); r.done(); const d = c.toDataURL('image/jpeg', 0.8);
-    return d.startsWith('data:image/jpeg') ? d : null;
-  } catch { return null; }
-}
-
 // Rasm bo'lmasa kategoriyaga mos qadoq avtomatik tanlanadi (qo'lda tanlash shart emas)
 const DEFART = { oil: ['bottle', '#ffd84d'], drink: ['bottle', '#ff9a3c'], sweet: ['bar', '#7a4a2a'], bread: ['loaf'], grocery: ['bag', '#e2c36b'], dairy: ['carton', '#cfe3ff'], meat: ['meat'], fruit: ['fruit', '#ff7a5a', null, 'apple'], tea: ['tea', '#3b6b3a'], home: ['box', '#3a8fe8'] };
 const defArt = (cat, name, size) => { const [t, c1 = catOf(cat)?.c?.[0] || '#c9ad6a', , l] = DEFART[cat] || ['box']; return [t, c1, darken(c1), l || name.slice(0, 10), size || '']; };
@@ -138,10 +123,13 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const addFiles = async (e) => {
     const fl = [...(e.target.files || [])].slice(0, MAXIMG - imgs.length); e.target.value = ''; if (!fl.length) return;
-    setBusy(true); setErr(''); const out = []; let bad = 0;
-    for (let k = 0; k < fl.length; k++) { setProg(`Rasm ${k + 1}/${fl.length} tayyorlanmoqda…`); const d = await resize(fl[k]); if (d) out.push({ url: d, src: d }); else bad++; }
+    setBusy(true); setErr(''); const out = []; const bad = [];
+    for (let k = 0; k < fl.length; k++) {
+      setProg(`Rasm ${k + 1}/${fl.length} tayyorlanmoqda…`);
+      const r = await toJpeg(fl[k]); if (r.ok) out.push({ url: r.data, src: r.data }); else bad.push(r.why);
+    }
     setImgs((l) => [...l, ...out].slice(0, MAXIMG)); setBusy(false); setProg(''); haptic();
-    if (bad) setErr(`${bad} ta rasmni o'qib bo'lmadi (format qo'llab-quvvatlanmaydi). Boshqa rasm tanlang yoki «Rasmni bot orqali yuborish» tugmasini bosing.`);
+    if (bad.length) setErr(`${bad.length} ta rasmni o'qib bo'lmadi: ${bad.join('; ')}. Boshqa rasm tanlang yoki «Rasmni bot orqali yuborish» tugmasini bosing.`);
   };
   const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
   const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
@@ -174,7 +162,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     <>
       <div className="igrid">
         {imgs.length < MAXIMG && <label className={'iadd' + (busy ? ' dis' : '')}>{busy ? '⏳' : '📷'}<small>{busy ? (prog || 'Yuklanmoqda') : "Rasm qo'shish"}</small>
-          <input className="fileover" type="file" accept="image/*" multiple disabled={busy} onChange={addFiles} /></label>}
+          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple disabled={busy} onChange={addFiles} /></label>}
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
             <img src={im.src} alt="" />
