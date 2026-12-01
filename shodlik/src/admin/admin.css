@@ -1,8 +1,8 @@
 /* Admin panel qo'shimcha uslublari */
 .app.admin{padding-bottom:calc(92px + var(--sb))}
-.center-screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:10px}.center-screen h2{margin:0}
+.center-screen{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:10px}.center-screen h2{margin:0}
 .lock{font-size:64px;animation:bounce 2.4s ease-in-out infinite}
-.login{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px;max-width:420px;margin:0 auto;text-align:center}
+.login{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px;max-width:420px;margin:0 auto;text-align:center}
 .login h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.03em}.login .muted{margin:0 0 6px}
 .login input{width:100%;padding:16px;border-radius:14px;border:0;background:var(--fill);font-size:18px;text-align:center;letter-spacing:.12em;outline:none;color:var(--text)}
 .login input:focus{box-shadow:0 0 0 2px var(--tint)}.login .cta{margin-top:4px}
@@ -50,7 +50,7 @@
 .nav .emo{font-size:21px;filter:grayscale(1);opacity:.65;transition:.3s var(--ease)}.nav button.on .emo{filter:none;opacity:1;transform:scale(1.15)}
 /* rasmlar tarmog'i */
 .sheetpad{height:calc(40px + var(--sb))}
-.sheet{max-height:92dvh}
+.sheet{max-height:92vh;max-height:92dvh}
 .cnt{color:var(--muted);font-weight:600;text-transform:none;letter-spacing:0;margin-left:4px}
 .igrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .islot{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--fill);box-shadow:var(--shadow)}.islot img{width:100%;height:100%;object-fit:cover}
@@ -117,7 +117,7 @@
 .vseg{margin:0 0 14px}
 .prodpick{margin-top:12px;border-radius:18px;background:var(--card);box-shadow:var(--shadow);overflow:hidden}
 .pk-top{display:flex;align-items:center;gap:10px;padding:10px 10px 8px}.pk-top .search{flex:1;margin:0;height:38px}.pk-count{flex:none;font-size:12.5px;font-weight:700;color:var(--tint)}
-.pk-list{max-height:46dvh;overflow-y:auto;overscroll-behavior:contain;border-top:.5px solid var(--line)}
+.pk-list{max-height:46vh;max-height:46dvh;overflow-y:auto;overscroll-behavior:contain;border-top:.5px solid var(--line)}
 .pk-cat{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:var(--bg);font-size:12.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.pk-cat button{color:var(--tint);font-weight:700;text-transform:none;letter-spacing:0;font-size:13px}
 .pk-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 14px;border-bottom:.5px solid var(--line);text-align:left;transition:background .2s}.pk-row.on{background:rgba(229,32,46,.07)}
 .pk-row .athumb{width:44px;height:44px;border-radius:11px}
@@ -136,3 +136,7 @@
 .bgstat{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--sb));max-width:536px;margin:0 auto;z-index:50;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 30px rgba(0,0,0,.25);border:1px solid var(--line);animation:vin .3s var(--ease)}
 .bgstat div{flex:1;min-width:0;display:flex;flex-direction:column}.bgstat b{font-size:13.5px;line-height:1.25}.bgstat small{font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bgstat button{flex:none;width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--muted)}.bgstat.okk{border-color:rgba(48,161,78,.5)}.bgstat.okk b{color:var(--green)}.bgstat.bad{border-color:rgba(255,59,48,.5)}
+.iadd.bot{border-color:rgba(48,161,78,.55);color:var(--green);background:none}
+.reloadwarn{display:flex;gap:10px;align-items:flex-start;margin:10px 14px 0;padding:12px 14px;border-radius:14px;background:rgba(255,138,0,.16);border:1px solid rgba(255,138,0,.5)}
+.reloadwarn div{flex:1;display:flex;flex-direction:column;gap:3px}.reloadwarn b{font-size:13.5px}.reloadwarn small{font-size:12.5px;line-height:1.35;color:var(--muted)}.reloadwarn small b{color:var(--text)}
+.reloadwarn button{flex:none;padding:6px 12px;border-radius:10px;background:var(--fill);font-weight:700}

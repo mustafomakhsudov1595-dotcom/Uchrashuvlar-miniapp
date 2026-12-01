@@ -205,6 +205,14 @@ async function api(env, req, url) {
     const b64 = await env.KV.get('img:' + url.pathname.split('/').pop()); if (!b64) return new Response('', { status: 404 });
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return new Response(bin, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
   }
+  if (url.pathname === '/api/log' && req.method === 'POST') { // ilova xatolari / qurilma ma'lumoti (diagnostika). Faqat haqiqiy Telegram foydalanuvchisidan
+    const u = await verifyInit(env, req.headers.get('x-init-data')); if (!u) return json({ ok: false }, 401);
+    const key = 'logrl:' + u.id; if (await env.KV.get(key)) return json({ ok: true, skipped: true }); await env.KV.put(key, '1', { expirationTtl: 60 });
+    let b = {}; try { b = await req.json(); } catch { /* */ }
+    const list = JSON.parse((await env.KV.get('errlog')) || '[]'); const s = (v, n) => String(v ?? '').slice(0, n);
+    list.unshift({ ts: new Date().toISOString(), uid: u.id, name: s(u.first_name, 30), kind: s(b.kind, 20), msg: s(b.msg, 400), ua: s(b.ua, 220), url: s(b.url, 40), vw: s(b.vw, 20), extra: s(b.extra, 1800) });
+    await env.KV.put('errlog', JSON.stringify(list.slice(0, 60))); return json({ ok: true });
+  }
   const user = await verifyInit(env, req.headers.get('x-init-data'));
   if (!user) return json({ error: 'auth' }, 401);
   if (url.pathname.startsWith('/api/admin/')) return adminApi(env, req, url, user);

@@ -8,6 +8,35 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
     <title>Shodlik — Admin</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      /* Diagnostika (ES5): ilova xatolarini ekranda ko'rsatadi va serverga yuboradi */
+      (function () {
+        var sent = 0;
+        function send(kind, msg, extra) {
+          try {
+            if (sent > 8) return; sent++;
+            var x = new XMLHttpRequest(); x.open('POST', '/api/log'); x.setRequestHeader('content-type', 'application/json');
+            var tg = window.Telegram && window.Telegram.WebApp; x.setRequestHeader('x-init-data', (tg && tg.initData) || '');
+            x.send(JSON.stringify({ kind: kind, msg: String(msg).slice(0, 300), ua: navigator.userAgent, url: location.pathname, vw: innerWidth + 'x' + innerHeight, extra: extra || '' }));
+          } catch (e) {}
+        }
+        function show(msg) {
+          try {
+            if (document.getElementById('errbanner')) return;
+            var d = document.createElement('div'); d.id = 'errbanner';
+            d.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#7a0f1c;color:#fff;padding:10px 12px;border-radius:12px;font:13px/1.35 sans-serif;word-break:break-word';
+            d.textContent = 'Xato: ' + msg + ' (yopish uchun bosing)'; d.onclick = function () { if (d.parentNode) d.parentNode.removeChild(d); };
+            (document.body || document.documentElement).appendChild(d);
+          } catch (e) {}
+        }
+        window.__diag = { log: send, show: show };
+        window.addEventListener('error', function (e) {
+          var m = (e && e.message) || 'error'; if (/ResizeObserver|Script error/i.test(m)) return;
+          if (e && e.filename) m += ' @' + String(e.filename).split('/').pop() + ':' + e.lineno; send('error', m); show(m);
+        });
+        window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; send('reject', String((r && r.message) || r || 'promise')); });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

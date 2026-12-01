@@ -1,6 +1,7 @@
 // Rasm tayyorlash navbati: rasmlar fonda ketma-ket tayyorlanadi, muharrir yopilsa ham davom etadi.
 // Saqlashdan keyin tayyor bo'lgan rasm mahsulotga o'zi qo'shiladi (api: 'addimage').
 import { toJpeg } from './imgdecode.js';
+import { dlog } from './diag.js';
 
 let apiFn = async () => ({ ok: false });
 export const configure = (api) => { apiFn = api; };
@@ -38,7 +39,7 @@ async function pump() {
       j.state = 'working'; j.t0 = Date.now(); j.stage = 'boshlandi'; emit();
       const r = await toJpeg(j.file, (s) => { if (j.state === 'working') { j.stage = s; emit(); } }, j.ctl);
       if (j.state === 'cancelled') continue;
-      j.file = null; if (r.ok) { j.data = r.data; j.state = 'ready'; } else { j.why = r.why; j.state = 'bad'; }
+      j.file = null; if (r.ok) { j.data = r.data; j.state = 'ready'; } else { j.why = r.why; j.state = 'bad'; dlog('imgfail', `${j.name} ${j.size}B: ${r.why}`); }
       emit(); if (j.state === 'ready' && j.target) await attach(j);
     }
   } finally { running = false; }

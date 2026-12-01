@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CATEGORIES } from '../products.js';
 import ProductArt from '../art.jsx';
 import * as IQ from './imgqueue.js';
+import { dlog, markPick, clearPick, reloadedDuringPick, bootInfo } from './diag.js';
 
 const tg = window.Telegram?.WebApp;
 const fmt = (n) => String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m';
@@ -117,13 +118,20 @@ const DEFART = { oil: ['bottle', '#ffd84d'], drink: ['bottle', '#ff9a3c'], sweet
 const defArt = (cat, name, size) => { const [t, c1 = catOf(cat)?.c?.[0] || '#c9ad6a', , l] = DEFART[cat] || ['box']; return [t, c1, darken(c1), l || name.slice(0, 10), size || '']; };
 const lastCat = () => { try { return localStorage.getItem('adm-cat') || ''; } catch { return ''; } };
 
+const DRAFT_KEY = 'adm-draft';
+const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d && Date.now() - d.t < 2 * 3600e3 && d.f) return d.f; } catch { /* */ } return null; };
+const saveDraft = (f) => { try { if (f.name || f.price) localStorage.setItem(DRAFT_KEY, JSON.stringify({ t: Date.now(), f })); } catch { /* */ } };
+const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { /* */ } };
+
 function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const isNew = !p; const builtin = p && !p.custom;
   const blank = (cat) => ({ name: '', cat, size: '', price: '', oldPrice: '', desc: '', hidden: false, stock: '' });
-  const [f, setF] = useState(() => (isNew ? blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id) : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden, stock: p.stock ?? '' }));
+  const [restored] = useState(() => (isNew ? loadDraft() : null));
+  const [f, setF] = useState(() => (isNew ? { ...blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id), ...(restored || {}) } : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden, stock: p.stock ?? '' }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const nameRef = useRef(null);
   useQueue(); const [pend, setPend] = useState([]); // shu muharrir yaratgan rasm vazifalari (fon navbati)
+  useEffect(() => { if (isNew) saveDraft(f); }, [f]); // eslint-disable-line
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const jobs = pend.map(IQ.getJob).filter(Boolean);
   const working = jobs.filter((j) => ['pending', 'working'].includes(j.state)); const bad = jobs.filter((j) => j.state === 'bad');
@@ -133,11 +141,11 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     const items = rdy.map((j) => ({ url: j.data, src: j.data })); setImgs((l) => [...l, ...items].slice(0, MAXIMG)); rdy.forEach((j) => IQ.consume(j.id)); setPend((ids) => ids.filter((id) => !rdy.some((j) => j.id === id))); haptic();
   });
   const addFiles = (e) => {
-    const fl = [...(e.target.files || [])].slice(0, Math.max(0, room)); e.target.value = ''; if (!fl.length) return;
+    clearPick(); const fl = [...(e.target.files || [])].slice(0, Math.max(0, room)); dlog('picked', fl.map((x) => `${x.type || '?'}/${x.size}B`).join(', ') || 'bo‘sh'); e.target.value = ''; if (!fl.length) return;
     setErr(''); setPend((ids) => [...ids, ...IQ.addFiles(fl)]);
   };
   const dropJob = (j) => { IQ.cancel(j.id); setPend((ids) => ids.filter((id) => id !== j.id)); };
-  const closeIt = () => { pend.forEach((id) => IQ.cancel(id)); onClose(); };
+  const closeIt = () => { pend.forEach((id) => IQ.cancel(id)); clearDraft(); onClose(); };
   const remove = (i) => { haptic(); setImgs((l) => l.filter((_, k) => k !== i)); };
   const main = (i) => { haptic(); setImgs((l) => [l[i], ...l.filter((_, k) => k !== i)]); };
   const toBot = async (id) => {
@@ -152,12 +160,12 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     if (isNew && !imgs.length) body.art = defArt(f.cat, f.name.trim(), f.size);
     const r = await api('product', body);
     if (r.ok) {
-      notify(); const pid = r.product?.id || p?.id; if (working.length && pid) IQ.setTarget(working.map((j) => j.id), { id: pid, name: body.name }); setPend([]);
+      notify(); clearDraft(); const pid = r.product?.id || p?.id; if (working.length && pid) IQ.setTarget(working.map((j) => j.id), { id: pid, name: body.name }); setPend([]);
       if (isNew) { try { localStorage.setItem('adm-cat', f.cat); } catch {} }
       if (bot) { await toBot(r.product?.id || p?.id); onSaved(); }
       else if (again) { onAdded(); setFlash(`✓ «${body.name}» qo'shildi`); setF(blank(f.cat)); setImgs([]); setTimeout(() => setFlash(''), 2200); setTimeout(() => nameRef.current?.focus(), 50); }
       else onSaved();
-    } else { setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : `Saqlanmadi (${r.status || 'internet yo\'q'}${r.error ? ': ' + r.error : ''}). Qayta urinib ko'ring.`); notify('error'); }
+    } else { dlog('savefail', `${r.status} ${r.error || ''}`); setErr(r.error === 'invalid' ? "Nom va narxni to'ldiring" : `Saqlanmadi (${r.status || 'internet yo\'q'}${r.error ? ': ' + r.error : ''}). Qayta urinib ko'ring.`); notify('error'); }
     setBusy(false);
   };
   const ask = (t, go) => (tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go());
@@ -165,14 +173,18 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const reset = () => ask("Barcha o'zgarishlar bekor qilinib, asl holatga qaytarilsinmi?", async () => { const r = await api('reset', { id: p.id }); if (r.ok) { notify('warning'); onSaved(); } });
   const ok = f.price && f.name.trim() && !busy;
 
+  const viaBot = async () => { // eng ishonchli yo'l: rasmni bot chatiga yuborasiz (fayl tanlash oynasi kerak emas)
+    if (isNew) { if (!(f.price && f.name.trim())) { setErr('Avval mahsulot nomi va narxini yozing, keyin «📨 Telegram orqali» ni bosing.'); return; } await save(false, true); } else await toBot(p.id);
+  };
   const short = (t) => String(t || '').replace('Rasm ', '').slice(0, 34);
   const Photos = (
     <>
       <div className="igrid">
         {room > 0 && <label className="iadd">📷<small>Galereya</small>
-          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple onChange={addFiles} /></label>}
+          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple onClick={markPick} onChange={addFiles} /></label>}
         {room > 0 && <label className="iadd cam">📸<small>Kamera</small>
-          <input className="fileover" type="file" accept="image/*" capture="environment" onChange={addFiles} /></label>}
+          <input className="fileover" type="file" accept="image/*" capture="environment" onClick={markPick} onChange={addFiles} /></label>}
+        <button type="button" className="iadd bot" onClick={viaBot}>📨<small>Telegram orqali</small></button>
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
             <img src={im.src} alt="" />
@@ -194,6 +206,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     <Sheet onClose={closeIt}>
       <h2 className="etitle">Tez qo'shish</h2>
       {flash && <div className="okflash">{flash}</div>}
+      {restored && <div className="okflash">↩️ Oldingi yozganlaringiz tiklandi</div>}
       <div className="qcats">{CATS.map((c) => (
         <button key={c.id} className={f.cat === c.id ? 'on' : ''} onClick={() => { set('cat', c.id); haptic(); }}>
           <span style={{ background: `linear-gradient(160deg,${c.c[0]},${c.c[1]})` }}>{c.icon}</span><small>{c.name}</small></button>))}</div>
@@ -281,8 +294,8 @@ function MovePicker({ count, from, onClose, onPick }) {
   );
 }
 
-function Products() {
-  const [list, setList] = useState(null); const [cat, setCat] = useState(null); const [q, setQ] = useState(''); const [edit, setEdit] = useState(undefined);
+function Products({ autoNew }) {
+  const [list, setList] = useState(null); const [cat, setCat] = useState(null); const [q, setQ] = useState(''); const [edit, setEdit] = useState(autoNew && loadDraft() ? null : undefined);
   const [, setVer] = useState(0); const [catEdit, setCatEdit] = useState(undefined); const [sel, setSel] = useState(null); const [moving, setMoving] = useState(false);
   const load = useCallback(async () => { const [r, cr] = await Promise.all([api('catalog'), api('cats')]); if (cr.ok) setCats(cr.cats); if (r.ok) setList(r.products); setVer((v) => v + 1); }, []);
   useEffect(() => { load(); }, [load]);
@@ -509,7 +522,9 @@ function BgStatus() {
 
 /* ---------- Asosiy ---------- */
 export default function Admin() {
+  const [reloadWarn, setReloadWarn] = useState(() => reloadedDuringPick());
   const [state, setState] = useState('load'); const [tab, setTab] = useState('orders');
+  useEffect(() => { bootInfo(); if (reloadWarn) { dlog('reload', 'rasm tanlash paytida sahifa qayta yuklandi'); setTab('products'); } }, []); // eslint-disable-line
   const check = useCallback(async () => {
     if (!tg?.initData) return setState('notg');
     const r = await api('me'); setState(r.ok ? (r.admin ? 'ok' : 'login') : 'login');
@@ -522,8 +537,9 @@ export default function Admin() {
   const TABS = [['orders', '📦', 'Buyurtma'], ['products', '🏷', 'Mahsulot'], ['promo', '🎟', 'Promokod'], ['stats', '📊', 'Statistika'], ['settings', '⚙️', 'Sozlama']];
   return (
     <div className="app admin">
+      {reloadWarn && <div className="reloadwarn"><div><b>⚠️ Rasm tanlash paytida telefon ilovani qayta yukladi</b><small>Bu telefon xotirani tejash uchun qiladi. Yozganlaringiz saqlandi. Rasmni <b>«📨 Telegram orqali»</b> tugmasi bilan qo'shing — u hamma telefonda ishlaydi.</small></div><button onClick={() => setReloadWarn(false)}>OK</button></div>}
       <main key={tab} className="view">
-        {tab === 'orders' && <Orders />}{tab === 'products' && <Products />}{tab === 'promo' && <Promos />}{tab === 'stats' && <Stats />}{tab === 'settings' && <Settings />}
+        {tab === 'orders' && <Orders />}{tab === 'products' && <Products autoNew={reloadWarn} />}{tab === 'promo' && <Promos />}{tab === 'stats' && <Stats />}{tab === 'settings' && <Settings />}
       </main>
       <BgStatus />
       <nav className="nav"><div className="navin" style={{ '--i': TABS.findIndex((t) => t[0] === tab), '--n': TABS.length }}><span className="navpill" />
