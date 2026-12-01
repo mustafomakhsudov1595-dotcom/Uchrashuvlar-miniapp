@@ -4,8 +4,8 @@ const dir = '/tmp/claude-0/-home-user-Uchrashuvlar-miniapp/265575d5-758f-5ed9-aa
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 405, height: 877 }, deviceScaleFactor: 1, recordVideo: { dir, size: { width: 1080, height: 2340 } } });
+  const browser = await chromium.launch({ args: ['--force-device-scale-factor=2.6667', '--hide-scrollbars'] });
+  const ctx = await browser.newContext({ viewport: { width: 405, height: 877 }, recordVideo: { dir, size: { width: 1080, height: 2340 } } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERR', e.message));
   await page.goto('http://localhost:3111/?go=admin');
