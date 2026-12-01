@@ -3,5 +3,6 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-29",
   "workers_dev": true,
-  "vars": { "WEBAPP_URL": "https://bananchi-bola.uchrashuvlar-mini-app.workers.dev" }
+  "vars": { "WEBAPP_URL": "https://bananchi-bola.uchrashuvlar-mini-app.workers.dev" },
+  "kv_namespaces": [{ "binding": "BANAN", "id": "2eb6ce75a23342609b187b1597123adb" }]
 }

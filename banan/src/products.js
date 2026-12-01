@@ -1,14 +1,13 @@
 // ====== MAHSULOTLAR ======
 // Har bir mahsulotda `opts` — sotib olish variantlari: { label, price } (so'mda).
 // Narxlarni shu yerda o'zgartiring. `note` — qo'shimcha izoh (kg narxi va h.k.).
-export const CATEGORIES = [
-  { id: 'all', name: 'Hammasi', icon: '🍌' },
+export const DEFAULT_CATEGORIES = [
   { id: 'apple', name: 'Olma va nok', icon: '🍎' },
   { id: 'citrus', name: 'Sitrus', icon: '🍊' },
   { id: 'tropic', name: 'Tropik', icon: '🥑' },
 ];
 
-export const PRODUCTS = [
+export const DEFAULT_PRODUCTS = [
   { id: 'olma-aaa', cat: 'apple', name: 'Olma AAA', img: 'olma-aaa.jpg', badge: 'Hit',
     desc: 'Yirik, sershira qizil olma. Quti 14 kg.', note: '≈ 17 000 so\'m/kg',
     opts: [{ label: 'Quti · 14 kg', price: 220000 }] },
@@ -43,3 +42,5 @@ export const PRODUCTS = [
     desc: 'Xushbo\'y marakuya (passion fruit), pochkalarda. Quti ≈ 10 pochka.',
     opts: [{ label: 'Quti', price: 150000 }, { label: '1 pochka', price: 15000 }] },
 ];
+
+export const DEFAULT_CATALOG = { categories: DEFAULT_CATEGORIES, products: DEFAULT_PRODUCTS };

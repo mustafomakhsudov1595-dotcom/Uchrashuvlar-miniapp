@@ -8,3 +8,4 @@ export const CITY = "Qo'qon";
 // ko'rsatiladi (nusxalash + qo'ng'iroq qilish tugmalari bilan).
 export const MANAGER_USERNAME = '';
 export const CURRENCY = "so'm";
+export const API = 'https://bananchi-bola-bot.uchrashuvlar-mini-app.workers.dev/api';

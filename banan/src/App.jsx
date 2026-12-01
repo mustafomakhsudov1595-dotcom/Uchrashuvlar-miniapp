@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIES, PRODUCTS } from './products.js';
-import { CITY, CURRENCY, MANAGER_USERNAME, PHONE, PHONE_VIEW, SHOP_NAME, SLOGAN } from './config.js';
+import { createContext, useContext } from 'react';
+import { DEFAULT_CATALOG } from './products.js';
+import Admin from './Admin.jsx';
+import { API, CITY, CURRENCY, MANAGER_USERNAME, PHONE, PHONE_VIEW, SHOP_NAME, SLOGAN } from './config.js';
 
 const tg = window.Telegram?.WebApp;
 const fmt = (n) => n.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ' + CURRENCY;
 const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
-const img = (f) => `./img/${f}`;
+export const img = (f) => (f?.startsWith('u:') ? `${API}/img/${f.slice(2)}` : `./img/${f}`);
+const CatCtx = createContext({ cats: [], products: [] });
+const useCat = () => useContext(CatCtx);
+const STATUS = { new: ['Yangi', '#ffd60a'], accepted: ['Qabul qilindi', '#2ee59d'], delivering: ["Yo'lda", '#4db8ff'], done: ['Yetkazildi', '#2ee59d'], cancelled: ['Bekor qilindi', '#ff4d4d'] };
 const key = (id, o) => `${id}:${o}`;
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || ''); } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -100,7 +105,8 @@ function Detail({ p, cart, onChange, onClose }) {
   const [o, setO] = useState(0);
   const opt = p.opts[o];
   const q = cart[key(p.id, o)];
-  const cat = CATEGORIES.find((c) => c.id === p.cat);
+  const { cats } = useCat();
+  const cat = cats.find((c) => c.id === p.cat);
   return (
     <Sheet onClose={onClose}>
       <div className="dimg"><img src={img(p.img)} alt={p.name} />{p.badge && <span className="badge hit">{p.badge}</span>}</div>
@@ -135,6 +141,7 @@ function Perks() {
 }
 
 function Home({ go, openCat, cart, change, onOpen }) {
+  const { cats, products: PRODUCTS } = useCat();
   const hits = PRODUCTS.filter((p) => p.badge);
   return (
     <>
@@ -148,8 +155,9 @@ function Home({ go, openCat, cart, change, onOpen }) {
       <Perks />
       <div className="sec"><h3>Kategoriyalar</h3></div>
       <div className="cattiles">
-        {CATEGORIES.filter((c) => c.id !== 'all').map((c) => {
+        {cats.map((c) => {
           const ps = PRODUCTS.filter((p) => p.cat === c.id);
+          if (!ps.length) return null;
           return (
             <button key={c.id} className="cattile" onClick={() => openCat(c.id)}>
               <img src={img(ps[0].img)} alt="" />
@@ -176,9 +184,11 @@ function Home({ go, openCat, cart, change, onOpen }) {
 }
 
 function Catalog({ cat, setCat, cart, change, onOpen }) {
+  const { cats, products: PRODUCTS } = useCat();
+  const CATEGORIES = [{ id: 'all', name: 'Hammasi', icon: '🍌' }, ...cats];
   const [query, setQuery] = useState('');
   const list = useMemo(() => PRODUCTS.filter((p) =>
-    (cat === 'all' || p.cat === cat) && p.name.toLowerCase().includes(query.trim().toLowerCase())), [cat, query]);
+    (cat === 'all' || p.cat === cat) && p.name.toLowerCase().includes(query.trim().toLowerCase())), [cat, query, PRODUCTS]);
   return (
     <>
       <div className="searchbox"><Icon n="search" s={18} /><input placeholder="Mahsulot qidirish..." value={query} onChange={(e) => setQuery(e.target.value)} /></div>
@@ -210,19 +220,32 @@ function CartView({ items, total, count, change, onClear, go, addOrder }) {
     `\n\n💰 Jami: ${fmt(total)}\n🚚 Yetkazib berish: bepul (${CITY})\n\n👤 ${f.name}\n📞 ${f.phone}\n📍 ${f.address}` +
     (f.note ? `\n💬 ${f.note}` : '');
 
-  const submit = () => {
-    const m = text();
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
     haptic('medium');
     save('banan-form', { name: f.name, phone: f.phone, address: f.address });
-    addOrder({ items: items.map((i) => ({ k: i.k, name: i.name, label: i.label, price: i.price, q: i.q, img: i.img })), total, ...f });
-    setMsg(m);
-    setStep('done');
-    onClear();
-    if (MANAGER_USERNAME) {
-      const url = `https://t.me/${MANAGER_USERNAME}?text=${encodeURIComponent(m)}`;
-      tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url, '_blank');
-    } else {
-      try { tg?.sendData?.(JSON.stringify({ items: items.map((i) => ({ name: i.name, opt: i.label, q: i.q, price: i.price })), total, ...f })); } catch {}
+    let srv = null;
+    try {
+      const r = await fetch(`${API}/order`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ items: items.map((i) => ({ id: i.id, o: i.o, q: i.q })), ...f, initData: tg?.initData || '' }),
+      });
+      const d = await r.json();
+      if (d.ok) srv = d;
+    } catch {}
+    const m = text();
+    addOrder({ srvId: srv?.id, items: items.map((i) => ({ k: i.k, name: i.name, label: i.label, price: i.price, q: i.q, img: i.img })), total, ...f });
+    setMsg(m); setSent(!!srv); setStep('done'); onClear(); setBusy(false);
+    if (!srv) {
+      if (MANAGER_USERNAME) {
+        const url = `https://t.me/${MANAGER_USERNAME}?text=${encodeURIComponent(m)}`;
+        tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url, '_blank');
+      } else {
+        try { tg?.sendData?.(JSON.stringify({ items: items.map((i) => ({ name: i.name, opt: i.label, q: i.q, price: i.price })), total, ...f })); } catch {}
+      }
     }
   };
   const copy = async () => { try { await navigator.clipboard.writeText(msg); setCopied(true); } catch {} };
@@ -234,7 +257,7 @@ function CartView({ items, total, count, change, onClear, go, addOrder }) {
         <h2>Buyurtma qabul qilindi!</h2>
         <p className="desc">{CITY} bo'ylab 1 soat ichida eshigingizgacha yetkazamiz. Buyurtmangiz «Buyurtmalar» bo'limida saqlanadi.</p>
         <div className="ordertxt">{msg}</div>
-        <p className="hint">Agar buyurtma o'zi yuborilmagan bo'lsa — matnni nusxalab yuboring yoki qo'ng'iroq qiling.</p>
+        {!sent && <p className="hint">Buyurtma serverga yetmadi — matnni nusxalab yuboring yoki qo'ng'iroq qiling.</p>}
         <div className="row2">
           <button className="ghost" onClick={copy}>{copied ? '✔ Nusxalandi' : '📋 Nusxalash'}</button>
           <a className="ghost" href={`tel:${PHONE}`}>📞 Qo'ng'iroq</a>
@@ -285,7 +308,7 @@ function CartView({ items, total, count, change, onClear, go, addOrder }) {
       <label>Yetkazish manzili ({CITY})<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="Ko'cha, uy, mo'ljal" /></label>
       <label>Izoh (ixtiyoriy)<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
       <div className="summary"><div className="tot"><span>Jami</span><b>{fmt(total)}</b></div></div>
-      <button className="add big wide" disabled={!ok} onClick={submit}>Buyurtma berish</button>
+      <button className="add big wide" disabled={!ok || busy} onClick={submit}>{busy ? 'Yuborilmoqda...' : 'Buyurtma berish'}</button>
       <button className="link" onClick={() => setStep('cart')}>← Savatga qaytish</button>
     </>
   );
@@ -307,7 +330,7 @@ function Orders({ orders, reorder, go }) {
       <div className="sec"><h3>Mening buyurtmalarim</h3></div>
       {orders.map((o) => (
         <div className="order" key={o.id}>
-          <div className="ohead"><b>Buyurtma #{o.id}</b><span className="status">✓ Qabul qilindi</span></div>
+          <div className="ohead"><b>Buyurtma #{o.srvId || o.id}</b><span className="status" style={{ color: (STATUS[o.status] || STATUS.new)[1], background: (STATUS[o.status] || STATUS.new)[1] + '1f' }}>{(STATUS[o.status] || STATUS.new)[0]}</span></div>
           <div className="odate">{dateStr(o.ts)} · {o.address}</div>
           <div className="oimgs">{o.items.slice(0, 5).map((i) => <img key={i.k} src={img(i.img)} alt="" />)}</div>
           <ul>{o.items.map((i) => <li key={i.k}><span>{i.name} <small>({i.label})</small> × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}</ul>
@@ -351,25 +374,41 @@ export default function App() {
   const [open, setOpen] = useState(null);
   const [cart, change, clear, setCart] = useCart();
   const [orders, setOrders] = useState(() => load('banan-orders', []));
+  const [catalog, setCatalog] = useState(() => load('banan-catalog', DEFAULT_CATALOG));
+  useEffect(() => {
+    fetch(`${API}/catalog`).then((r) => r.json()).then((d) => { if (d.catalog) { setCatalog(d.catalog); save('banan-catalog', d.catalog); } }).catch(() => {});
+  }, []);
+  const PRODUCTS = useMemo(() => catalog.products.filter((p) => !p.hidden), [catalog]);
+  useEffect(() => {
+    const ids = orders.filter((o) => o.srvId && o.status !== 'done' && o.status !== 'cancelled').map((o) => o.srvId);
+    if (view !== 'orders' || !ids.length) return;
+    fetch(`${API}/order-status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) })
+      .then((r) => r.json()).then((d) => setOrders((a) => a.map((o) => (d.statuses?.[o.srvId] ? { ...o, status: d.statuses[o.srvId] } : o)))).catch(() => {});
+  }, [view]);
   useEffect(() => save('banan-orders', orders), [orders]);
 
   const items = Object.entries(cart).flatMap(([k, q]) => {
     const [id, o] = k.split(':');
     const p = PRODUCTS.find((x) => x.id === id);
     const opt = p?.opts[+o];
-    return opt ? [{ k, id, name: p.name, img: p.img, label: opt.label, price: opt.price, q }] : [];
+    return opt ? [{ k, id, o: +o, name: p.name, img: p.img, label: opt.label, price: opt.price, q }] : [];
   });
   const count = items.reduce((s, i) => s + i.q, 0);
   const total = items.reduce((s, i) => s + i.q * i.price, 0);
 
   const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
   const openCat = (c) => { setCat(c); go('catalog'); };
-  const addOrder = (o) => setOrders((a) => [{ id: 1000 + a.length + 1, ts: Date.now(), ...o }, ...a]);
+  const addOrder = (o) => setOrders((a) => [{ id: Date.now(), ts: Date.now(), status: 'new', ...o }, ...a]);
   const reorder = (o) => { const n = {}; o.items.forEach((i) => { n[i.k] = i.q; }); setCart(n); go('cart'); };
 
   const TABS = [['home', 'Bosh', 'home'], ['catalog', 'Katalog', 'grid'], ['cart', 'Savat', 'cart'], ['orders', 'Buyurtmalar', 'bag'], ['info', 'Info', 'info']];
 
+  const [isAdmin, setIsAdmin] = useState(location.hash === '#admin');
+  useEffect(() => { const h = () => setIsAdmin(location.hash === '#admin'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h); }, []);
+  if (isAdmin) return <Admin defaults={DEFAULT_CATALOG} />;
+
   return (
+    <CatCtx.Provider value={{ cats: catalog.categories, products: PRODUCTS }}>
     <div className="app">
       <div className="glow g1" /><div className="glow g2" />
       <header>
@@ -397,5 +436,6 @@ export default function App() {
 
       {open && <Detail p={open} cart={cart} onChange={change} onClose={() => setOpen(null)} />}
     </div>
+    </CatCtx.Provider>
   );
 }
