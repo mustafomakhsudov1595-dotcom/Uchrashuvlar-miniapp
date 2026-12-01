@@ -178,6 +178,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       if (!u.lang) return askLang(m.chat.id, lang);
       return afterLang(m.chat.id, m.from, u.lang);
     }
+    if (m.text.startsWith('/admin')) return claimAdmin(m);
     if (m.text.startsWith('/settings')) return askLang(m.chat.id, lang);
     const picked = LANGS.find(([, label]) => label === m.text);
     if (picked) {
@@ -187,6 +188,19 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (isHelpLabel(m.text) || m.text.startsWith('/help')) {
       return say(m.chat.id, t(lang).help, origin ? { inline_keyboard: [[{ text: t(lang).helpBtn, web_app: { url: appUrl('faq') } }]] } : undefined);
     }
+  }
+
+  // Birinchi adminni belgilash: /admin KOD (kod Worker sirri sifatida beriladi; admin tayinlangach ishlamaydi)
+  async function claimAdmin(m) {
+    const code = m.text.trim().split(/\s+/)[1];
+    api('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }); // kod chatda qolmasin
+    const secret = opts.adminClaim;
+    const ok = secret && code && code.length === secret.length && [...code].every((ch, i) => ch === secret[i]);
+    if (!ok) return;
+    if (db.prepare('SELECT 1 FROM users WHERE is_admin = 1').get()) return say(m.chat.id, 'Admin allaqachon tayinlangan.');
+    ensureUser(m.from);
+    db.prepare('UPDATE users SET is_admin = 1 WHERE tg_id = ?').run(m.from.id);
+    return say(m.chat.id, "✅ <b>Siz administratorsiz.</b>\nIlovani oching: <b>Menyu → Admin panel</b>.");
   }
 
   // Guruhda: /connect KOD — guruhni foydalanuvchi akkauntiga ulaydi (faqat guruh admini)
@@ -323,5 +337,12 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       for (const u of r.result) { offset = u.update_id + 1; Promise.resolve().then(() => handle(u)).catch(console.error); }
     }
   }
-  return { start, setup, notify, api, handleUpdate: handle, template: TEMPLATE };
+  // CSV kabi matnli faylni hujjat sifatida yuboradi
+  async function sendDocument(chatId, filename, text) {
+    const fd = new FormData();
+    fd.append('chat_id', String(chatId));
+    fd.append('document', new Blob([text], { type: 'text/csv' }), filename);
+    return fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: fd }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
+  }
+  return { start, setup, notify, api, sendDocument, handleUpdate: handle, template: TEMPLATE };
 }

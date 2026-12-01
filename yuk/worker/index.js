@@ -26,11 +26,12 @@ export class Core extends DurableObject {
     ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); });
     const defer = (p) => ctx.waitUntil(p);
     const ai = env.AI ? makeAiParser((model, input) => env.AI.run(model, input)) : undefined; // Workers AI bog'langan bo'lsa
-    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, defer, onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
+    this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, defer, adminClaim: env.ADMIN_CLAIM_CODE, onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
     this.app = createApp({
       db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
       notify: (chatId, text, markup) => { ctx.waitUntil(this.bot.notify(chatId, text, markup)); },
+      sendDocument: (chatId, name, text) => { ctx.waitUntil(this.bot.sendDocument(chatId, name, text)); },
     });
   }
 

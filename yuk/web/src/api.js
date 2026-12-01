@@ -27,3 +27,21 @@ export const api = {
 };
 export const notice = (m) => (tg?.showAlert ? tg.showAlert(m) : alert(m));
 export const openLink = (url) => (tg?.openLink ? tg.openLink(url) : window.open(url, '_blank'));
+
+// Chek rasmini brauzerda siqadi (eni 1280 gacha, JPEG) — server 700 KB dan kattasini qabul qilmaydi
+export async function compressImage(file) {
+  if (!file.type.startsWith('image/')) throw new Error('Faqat rasm yuklang');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Rasmni o‘qib bo‘lmadi')); i.src = url; });
+    const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    for (const q of [0.78, 0.6, 0.45, 0.3]) {
+      const data = c.toDataURL('image/jpeg', q);
+      if (data.length < 900000) return data;
+    }
+    throw new Error('Rasm juda katta');
+  } finally { URL.revokeObjectURL(url); }
+}

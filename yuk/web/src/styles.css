@@ -112,3 +112,17 @@ input, select, textarea { border-radius:14px; transition:box-shadow .15s, border
 .tpl { background:var(--soft); border-radius:12px; padding:12px; margin:8px 0; white-space:pre-wrap; font:14px/1.5 ui-monospace,Menlo,monospace; overflow-x:auto; }
 
 .noroute { margin:10px 0; } .noroute p { margin:8px 0 0; white-space:pre-wrap; word-break:break-word; }
+
+.cardbox { background:linear-gradient(135deg,#2a1b7a,#5b3df5 60%,#7a5cff); color:#fff; } .cardbox small { opacity:.9; } .cardbox .muted { color:#ffffffb8; }
+.cardnum { font:700 24px/1.2 ui-monospace,Menlo,monospace; letter-spacing:.06em; margin:14px 0; cursor:pointer; word-break:break-all; }
+.cardbox .btn.sm { background:#fff; color:var(--accent); box-shadow:none; }
+.receipt { width:100%; max-height:360px; object-fit:contain; border-radius:12px; margin:8px 0; background:var(--soft); }
+.warn { border:1px solid #d23b3b55; background:color-mix(in srgb, #d23b3b 8%, var(--card)); }
+input[type=file] { padding:10px; }
+.kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; } .kpi { background:var(--card); border-radius:16px; padding:12px; box-shadow:var(--shadow); } .kpi small { display:block; color:var(--muted); font-size:13px; } .kpi b { display:block; font-size:22px; letter-spacing:-.02em; margin:2px 0; } .kpi em { font-style:normal; font-size:12px; color:var(--muted); }
+.chart.sm { margin-top:8px; gap:3px; } .chart.sm i { border-radius:4px 4px 0 0; } .chart.sm em { font-size:11px; } .chart.sm span { font-size:11px; }
+.plain { background:none; border:0; padding:0; width:100%; text-align:left; color:inherit; font:inherit; } .actions { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); display:grid; gap:8px; }
+.actions .row { flex-wrap:wrap; } .actions input { margin:0; }
+.clip2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; margin:6px 0; word-break:break-word; }
+.tabs2 { overflow-x:auto; scrollbar-width:none; } .tabs2::-webkit-scrollbar { display:none; } .tabs2 button { white-space:nowrap; min-width:max-content; }
+.pad { overflow-x:hidden; }

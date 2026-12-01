@@ -16,6 +16,7 @@ export function Drawer({ user, go, onClose, onHelp }) {
     ['🎁', "Do'stlarni taklif qilish", () => go('referral')],
     ['❔', 'Yordam', onHelp],
     ['🛡', 'Maxfiylik', () => go('privacy')],
+    ...(user.is_admin ? [['🛠', 'Admin panel', () => go('admin')]] : []),
   ];
   return (
     <div className="drawer-wrap" onClick={onClose}>

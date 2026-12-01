@@ -48,6 +48,13 @@ Izlash sahifasida **O'zbekiston** (ichki) va **Xalqaro** bo'limlari, xalqaro bo'
 Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) guruhlar holati va so'nggi xabarlar qarorini ko'rsatadi.
 **Ish tugagach sirrni o'chiring:** `npx wrangler secret delete DIAG_KEY`.
 
+
+## Admin panel va karta orqali to'lov
+- **Birinchi admin:** botga `/admin KOD` yuboriladi (kod `ADMIN_CLAIM_CODE` sirri; admin tayinlangach ishlamaydi, keyin sirrni o'chiring). Boshqa adminlar panelda "Admin qilish" bilan qo'shiladi.
+- **Admin panel** (Menyu → Admin panel): statistika (foydalanuvchilar, e'lonlar, daromad, grafiklar), to'lovlar navbati, foydalanuvchilar (qidiruv, obuna sovg'a qilish, bloklash), e'lonlar moderatsiyasi, karta sozlamalari, CSV eksport (fayl adminning Telegramiga yuboriladi).
+- **To'lov:** foydalanuvchi tarifni tanlaydi -> admin kartasiga o'tkazadi -> chek rasmi va/yoki karta oxirgi 4 raqamini yuboradi -> admin xabar oladi, chekni ko'rib **tasdiqlaydi yoki rad etadi** -> tasdiqlansa obuna darhol yoqiladi (rad etilsa sabab bilan foydalanuvchiga xabar boradi).
+- Karta raqami faqat bazada (Admin panel -> Karta) saqlanadi, kodda yoki GitHub'da emas.
+
 ## Obuna va to'lov
 Tariflar `server/plans.js` da (narxni shu yerda o'zgartirasiz). Telefon raqamlar faqat faol obunachiga ko'rinadi.
 **To'lov tizimi (Payme/Click) hali ulanmagan**: "Obuna bo'lish" buyurtmani "kutilmoqda" holatida yaratadi,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, notice } from './api.js';
+import { Pay, Admin } from './admin.jsx';
 import { Groups, Drawer, HelpSheet, Faq, Privacy, SettingsHub, Location, Profile, Account, Referral, Guide, Work } from './more.jsx';
 import { Icon, Skeleton, Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
 
@@ -31,7 +32,7 @@ export default function Shell({ user, setUser, onLogout }) {
       favorites: <Favorites {...P} />, filters: <Filters {...P} onApply={(k, f) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify(f)); }} />,
       subs: <Subs {...P} />, vehicles: <Vehicles {...P} />,
       settings: <SettingsHub {...P} setUser={setUser} />, profile: <Profile {...P} setUser={setUser} />, location: <Location {...P} setUser={setUser} />,
-      account: <Account {...P} onLogout={onLogout} />, groups: <Groups {...P} />, referral: <Referral {...P} />, faq: <Faq {...P} />, privacy: <Privacy {...P} />, work: <Work {...P} />,
+      account: <Account {...P} onLogout={onLogout} />, groups: <Groups {...P} />, pay: <Pay {...P} id={view.id} />, admin: <Admin {...P} />, referral: <Referral {...P} />, faq: <Faq {...P} />, privacy: <Privacy {...P} />, work: <Work {...P} />,
       guide: <Guide {...P} onSearch={(k, truck) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify({ from: '', to: '', truck_type: truck })); }} />,
     }[view.name];
   } else if (tab === 'home') body = <Home user={user} go={go} onMenu={() => setDrawer(true)} goSearch={(k) => { setKind(k); setTab('search'); }} />;
@@ -253,7 +254,7 @@ function Menu({ user, go }) {
   const [subs] = useLoad(() => api.get('/subscriptions'), []);
   const active = subs?.active?.[0];
   const days = active && Math.max(0, Math.ceil((new Date(active.ends_at) - Date.now()) / 86400000));
-  const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['👥', 'Guruhlar', 'groups'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings']];
+  const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['👥', 'Guruhlar', 'groups'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings'], ...(user.is_admin ? [['🛠', 'Admin panel', 'admin']] : [])];
   return (
     <div className="pad">
       <div className="card row">{subs && (active
@@ -265,20 +266,21 @@ function Menu({ user, go }) {
 }
 
 /* ---------- Obunalar ---------- */
-function Subs({ back }) {
+function Subs({ back, go }) {
   const [tab, setTab] = useState('active');
   const [plans] = useLoad(() => api.get('/plans'), []);
   const [subs, reload] = useLoad(() => api.get('/subscriptions'), []);
   const buy = (p) => guard(async () => {
     const o = await api.post('/subscriptions', { plan_id: p.id });
-    notice(`Buyurtma #${o.id} yaratildi: ${money(o.amount)}. To'lov tasdiqlangach obuna avtomatik faollashadi.`); reload();
+    go('pay', { id: o.id }); // karta ma'lumotlari va chek yuklash ekrani
   });
+  const STATE = { created: "To'lov kutilmoqda", submitted: 'Tasdiqlanmoqda', rejected: 'Rad etilgan' };
   return (
     <div className="pad"><Back onBack={back} title="Obunalar" />
       <Tabs value={tab} onChange={setTab} items={[['active', '📦 Faol'], ['expired', "🚚 Muddati o'tgan"]]} />
       {tab === 'active' && <>
         {subs?.active.map((s) => <div key={s.id} className="card"><b>{s.title}</b><p className="muted">{new Date(s.ends_at).toLocaleDateString('ru')} gacha faol</p></div>)}
-        {subs?.pending.map((s) => <div key={s.id} className="card"><b>{s.title}</b> <span className="chip">To'lov kutilmoqda</span><p className="muted">Buyurtma #{s.id} · {money(s.amount)}</p></div>)}
+        {subs?.pending.map((s) => <button key={s.id} className="card row item" onClick={() => go('pay', { id: s.id })}><div className="grow"><b>{s.title}</b> <span className={`chip ${s.pay_state === 'rejected' ? '' : 'on'}`}>{STATE[s.pay_state] || s.pay_state}</span><p className="muted">Buyurtma #{s.id} · {money(s.amount)}</p></div><span className="chev">›</span></button>)}
         {plans?.map((p) => (
           <div key={p.id} className={`card plan ${p.best ? 'best' : ''}`}>
             <h3>{p.title} {p.best && <span className="pillx on">Eng tejamli</span>}</h3>

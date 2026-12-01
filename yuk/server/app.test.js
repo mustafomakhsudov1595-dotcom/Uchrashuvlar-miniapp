@@ -500,3 +500,108 @@ test("#yuk li har qanday xabar saqlanadi, ma'lumotlar to'g'rilanadi, tahrirlansa
     assert.equal(all().length, 2);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("karta orqali to'lov: buyurtma -> chek -> admin tasdiqlaydi -> obuna faol (rad etish ham)", async () => {
+  const notes = [], docs = [];
+  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true, adminTgIds: [99], distance: false,
+    notify: (id, text) => notes.push({ id, text }), sendDocument: (id, name, text) => docs.push({ id, name, text }) });
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}/api`;
+  const call = async (uid, method, url, body) => { const r = await fetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(uid) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json() }; };
+  try {
+    await onboard(call, 99, 'dispatcher'); await onboard(call, 2, 'carrier'); await onboard(call, 3, 'shipper');
+    await call(2, 'PUT', '/me', { phone: '901112233' });
+    assert.equal((await call(99, 'GET', '/me')).body.is_admin, true); assert.equal((await call(2, 'GET', '/me')).body.is_admin, false);
+    for (const u of ['/admin/stats', '/admin/users', '/admin/payments', '/admin/settings', '/admin/listings']) assert.equal((await call(2, 'GET', u)).status, 403, u);
+
+    // karta sozlanmaguncha to'lov yuborib bo'lmaydi
+    assert.equal((await call(2, 'GET', '/pay-info')).body.ready, false);
+    const o = (await call(2, 'POST', '/subscriptions', { plan_id: 'm1' })).body;
+    assert.equal((await call(2, 'POST', '/subscriptions', { plan_id: 'm1' })).body.id, o.id);                 // takroriy buyurtma ochilmaydi
+    assert.equal((await call(2, 'POST', `/subscriptions/${o.id}/paid`, { card4: '1234' })).status, 400);
+    assert.equal((await call(2, 'PUT', '/admin/settings', { card_number: '123' })).status, 403);
+    assert.equal((await call(99, 'PUT', '/admin/settings', { card_number: '12' })).status, 400);
+    await call(99, 'PUT', '/admin/settings', { card_number: '8600 1234 5678 9012', card_holder: 'ALI VALIYEV', card_bank: 'Uzcard', pay_note: 'Izohga #raqam yozing' });
+    const info = (await call(2, 'GET', '/pay-info')).body;
+    assert.equal(info.ready, true); assert.equal(info.card_number, '8600 1234 5678 9012'); assert.equal(info.card_holder, 'ALI VALIYEV');
+
+    // yuborish: chek yoki karta oxiri shart; noto'g'ri fayl rad etiladi
+    assert.equal((await call(2, 'POST', `/subscriptions/${o.id}/paid`, {})).status, 400);
+    assert.equal((await call(2, 'POST', `/subscriptions/${o.id}/paid`, { receipt: 'data:text/html;base64,PGI+' })).status, 400);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    assert.equal((await call(2, 'POST', `/subscriptions/${o.id}/paid`, { card4: '9012', receipt: png })).body.pay_state, 'submitted');
+    assert.equal((await call(2, 'POST', `/subscriptions/${o.id}/paid`, { card4: '9012' })).status, 404);       // ikkinchi marta yuborib bo'lmaydi
+    assert.ok(notes.some((n) => n.id === 99 && /#\d+/.test(n.text) && /9012/.test(n.text)));                    // admin xabardor qilindi
+    assert.equal((await call(2, 'GET', `/listings/1`)).status, 404);
+
+    // admin navbati, chek, tasdiqlash
+    const q = (await call(99, 'GET', '/admin/payments')).body;
+    assert.equal(q.length, 1); assert.equal(q[0].has_receipt, 1); assert.equal(q[0].payer_card4, '9012'); assert.equal(q[0].phone, '+998901112233');
+    assert.equal((await call(99, 'GET', `/admin/payments/${o.id}/receipt`)).body.mime, 'image/png');
+    assert.equal((await call(2, 'GET', '/subscriptions')).body.active.length, 0);                              // tasdiqlanmaguncha faol emas
+    assert.equal((await call(99, 'POST', `/admin/payments/${o.id}/approve`)).status, 200);
+    assert.equal((await call(99, 'POST', `/admin/payments/${o.id}/approve`)).status, 404);                     // ikki marta tasdiqlanmaydi
+    const act = (await call(2, 'GET', '/subscriptions')).body.active;
+    assert.equal(act.length, 1); assert.ok(new Date(act[0].ends_at) - Date.now() > 29 * 864e5);
+    assert.ok(notes.some((n) => n.text.includes('tasdiqlandi')));
+
+    // rad etish va qayta yuborish
+    const o2 = (await call(3, 'POST', '/subscriptions', { plan_id: 'd3' })).body;
+    await call(3, 'POST', `/subscriptions/${o2.id}/paid`, { card4: '1111' });
+    await call(99, 'POST', `/admin/payments/${o2.id}/reject`, { reason: 'Summa mos kelmadi' });
+    let pend = (await call(3, 'GET', '/subscriptions')).body.pending[0];
+    assert.equal(pend.pay_state, 'rejected'); assert.equal(pend.reject_reason, 'Summa mos kelmadi');
+    assert.equal((await call(3, 'POST', `/subscriptions/${o2.id}/paid`, { card4: '2222' })).status, 200);       // rad etilganini qayta yuborish mumkin
+    await call(3, 'POST', `/subscriptions/${o2.id}/cancel`);
+    assert.equal((await call(3, 'GET', '/subscriptions')).body.pending.length, 0);
+
+    // statistika, foydalanuvchilar, daromad
+    await call(3, 'POST', '/listings', { kind: 'cargo', from_city: 'Toshkent', to_city: 'Moskva', to_country: 'Rossiya' });
+    const st = (await call(99, 'GET', '/admin/stats')).body;
+    assert.equal(st.users.total, 3); assert.equal(st.users.onboarded, 3); assert.equal(st.users.daily.length, 14);
+    assert.equal(st.listings.total, 1); assert.equal(st.listings.international, 1); assert.equal(st.listings.top_routes[0].to_city, 'Moskva');
+    assert.equal(st.subs.revenue_total, 60000); assert.equal(st.subs.active_users, 1); assert.equal(st.subs.paid_orders, 1);
+    assert.equal((await call(99, 'GET', '/admin/users?q=998901112233')).body.total, 1);
+    assert.equal((await call(99, 'GET', '/admin/payments?state=history')).body.length, 1);                       // faqat tasdiqlangani (rad etilib bekor qilingani yo'q)
+
+    // sovg'a obuna, bloklash, adminni himoyalash, eksport
+    assert.equal((await call(99, 'POST', '/admin/users/3/grant', { days: 7 })).status, 200);
+    assert.equal((await call(3, 'GET', '/subscriptions')).body.active.length, 1);
+    assert.equal((await call(99, 'POST', '/admin/users/3/grant', { days: 0 })).status, 400);
+    assert.equal((await call(99, 'POST', '/admin/users/3/block', { on: true })).status, 200);
+    assert.equal((await call(3, 'GET', '/me')).status, 403);
+    const adminId = (await call(99, 'GET', '/me')).body.id;
+    assert.equal((await call(99, 'POST', `/admin/users/${adminId}/block`, { on: true })).status, 400);                // adminni bloklab bo'lmaydi
+    assert.equal((await call(99, 'POST', `/admin/users/${adminId}/admin`, { on: false })).status, 200);              // env-admin hali admin (DB flag'i sinov uchun)
+    await call(99, 'POST', '/admin/users/3/block', { on: false });
+    assert.equal((await call(3, 'GET', '/me')).status, 200);
+    assert.equal((await call(99, 'POST', '/admin/export', { kind: 'users' })).status, 200);
+    assert.equal(docs.length, 1); assert.equal(docs[0].id, 99); assert.equal(docs[0].name, 'foydalanuvchilar.csv');
+    assert.match(docs[0].text, /^\ufeffid,name,surname,phone/); assert.match(docs[0].text, /\+998901112233/);   // CSV Excel uchun UTF-8 BOM bilan
+    assert.equal((await call(99, 'POST', '/admin/export', { kind: 'nope' })).status, 400);
+  } finally { server.close(); }
+});
+
+test("/admin KOD: birinchi adminni bot orqali tayinlash", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    const bot = createBot('t', '', db, { distance: false, adminClaim: 'S3CRET-CODE' });
+    const send = (uid, text) => bot.handleUpdate({ message: { message_id: 5, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text } });
+    const admins = () => db.prepare('SELECT tg_id FROM users WHERE is_admin = 1').all().map((r) => r.tg_id);
+    await send(10, '/admin NOTO-GRI');                  // noto'g'ri kod: hech narsa bo'lmaydi
+    assert.deepEqual(admins(), []);
+    await send(10, '/admin');                           // kodsiz: hech narsa
+    assert.deepEqual(admins(), []);
+    assert.ok(calls.some((c) => c.method === 'deleteMessage'));   // kod chatdan o'chiriladi
+    await send(10, '/admin S3CRET-CODE');
+    assert.deepEqual(admins(), [10]);
+    assert.match(calls.filter((c) => c.method === 'sendMessage').at(-1).text, /administratorsiz/);
+    await send(11, '/admin S3CRET-CODE');               // admin bor: ikkinchi odam bo'la olmaydi
+    assert.deepEqual(admins(), [10]);
+    const noClaim = createBot('t', '', openDb(':memory:'), { distance: false });   // kod sozlanmagan bo'lsa umuman ishlamaydi
+    await noClaim.handleUpdate({ message: { message_id: 1, from: { id: 5 }, chat: { id: 5, type: 'private' }, text: '/admin undefined' } });
+  } finally { globalThis.fetch = realFetch; }
+});

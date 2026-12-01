@@ -67,6 +67,13 @@ export const SCHEMA = `
     CREATE TABLE IF NOT EXISTS places (
       k TEXT PRIMARY KEY, lat REAL, lon REAL
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY, value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS receipts (
+      sub_id INTEGER PRIMARY KEY REFERENCES subscriptions(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL, b64 TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -97,6 +104,14 @@ const MIGRATIONS = [
   'ALTER TABLE listings ADD COLUMN contact TEXT',
   'ALTER TABLE groups ADD COLUMN ingest INTEGER NOT NULL DEFAULT 1',
   "ALTER TABLE groups ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'",
+  'ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0',
+  "ALTER TABLE subscriptions ADD COLUMN pay_state TEXT NOT NULL DEFAULT 'created'",
+  'ALTER TABLE subscriptions ADD COLUMN paid_at TEXT',
+  'ALTER TABLE subscriptions ADD COLUMN payer_card4 TEXT',
+  'ALTER TABLE subscriptions ADD COLUMN reject_reason TEXT',
+  'ALTER TABLE subscriptions ADD COLUMN reviewed_by INTEGER',
+  'ALTER TABLE subscriptions ADD COLUMN reviewed_at TEXT',
   'ALTER TABLE listings ADD COLUMN distance_km INTEGER',
   'ALTER TABLE listings ADD COLUMN distance_src TEXT',
   'ALTER TABLE listings ADD COLUMN distance_try INTEGER NOT NULL DEFAULT 0',

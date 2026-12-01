@@ -16,12 +16,12 @@ if (!BOT_TOKEN && DEV_AUTH !== '1') { console.error('BOT_TOKEN .env faylida yoâ€
 
 const db = openDb();
 renormalize(db);
-const bot = BOT_TOKEN ? createBot(BOT_TOKEN, WEBAPP_URL, db) : null;
+const bot = BOT_TOKEN ? createBot(BOT_TOKEN, WEBAPP_URL, db, { adminClaim: process.env.ADMIN_CLAIM_CODE }) : null;
 const app = createApp({
   db, botToken: BOT_TOKEN, devAuth: DEV_AUTH === '1',
   botUsername: BOT_USERNAME, supportUrl: SUPPORT_URL,
   adminTgIds: ADMIN_TG_IDS.split(',').map(Number).filter(Boolean),
-  notify: bot ? bot.notify : undefined,
+  notify: bot ? bot.notify : undefined, sendDocument: bot ? bot.sendDocument : undefined,
 });
 app.listen(PORT, () => console.log(`Server: http://localhost:${PORT}`));
 bot?.start();

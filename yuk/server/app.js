@@ -6,6 +6,7 @@ import { PLANS, planById } from './plans.js';
 import { hashPassword, verifyPassword, newToken, createLimiter } from './security.js';
 import { computeDistance } from './geo.js';
 import { TEMPLATE } from './parser.js';
+import { registerAdmin } from './admin.js';
 
 const ROLES = ['carrier', 'dispatcher', 'shipper'];
 const LANGS = ['uz', 'uz_cyr', 'ru', 'en', 'fa', 'tr'];
@@ -22,7 +23,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {}, defer, distance = true }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {}, sendDocument = async () => {}, defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
@@ -39,7 +40,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   const publicUser = (u) => u && ({
     id: u.id, name: u.name, surname: u.surname, location: u.location, role_request: u.role_request, phone: u.phone, email: u.email, role: u.role, lang: u.lang,
     inn: u.inn, org: u.org, onboarded: !!u.onboarded, has_password: !!u.password_hash, tg: !!u.tg_id,
-    is_admin: !!u.tg_id && adminTgIds.includes(u.tg_id),
+    is_admin: isAdmin(u),
   });
   const activeSub = (userId) =>
     get("SELECT * FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ? ORDER BY ends_at DESC LIMIT 1", userId, nowIso());
@@ -103,6 +104,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       }
     }
     if (!user) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    if (user.blocked) return res.status(403).json({ error: 'Akkaunt bloklangan. Yordam uchun administratorga yozing' });
     req.user = user;
     next();
   });
@@ -320,35 +322,71 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     res.json({
       active: rows.filter((s) => s.status === 'active' && s.ends_at > now),
       expired: rows.filter((s) => s.status === 'active' && s.ends_at <= now),
-      pending: rows.filter((s) => s.status === 'pending'),
+      pending: rows.filter((s) => s.status === 'pending' && s.pay_state !== 'cancelled'),
     });
   });
-  // To'lov tizimi (Payme/Click) ulanmaguncha: buyurtma "kutilmoqda" holatida yaratiladi,
-  // to'lov tasdiqlangach admin faollashtiradi (yoki keyin webhook shu funksiyani chaqiradi).
+  // ---- karta orqali to'lov: buyurtma -> foydalanuvchi o'tkazadi va "to'ladim" bosadi (chek bilan) -> admin tasdiqlaydi -> obuna faol ----
+  const paySettings = () => Object.fromEntries(all('SELECT key, value FROM settings').map((r) => [r.key, r.value]));
+  const fmtCard = (n) => String(n || '').replace(/(\d{4})(?=\d)/g, '$1 ');
+  app.get('/api/pay-info', (req, res) => {
+    const s = paySettings();
+    res.json({ ready: !!s.card_number, card_number: fmtCard(s.card_number), card_holder: s.card_holder || '', card_bank: s.card_bank || '', note: s.pay_note || '' });
+  });
   app.post('/api/subscriptions', (req, res) => {
     const plan = planById(req.body?.plan_id);
     if (!plan) return res.status(400).json({ error: 'Tarif topilmadi' });
+    const open = all("SELECT * FROM subscriptions WHERE user_id = ? AND status = 'pending' AND pay_state IN ('created','submitted','rejected')", req.user.id);
+    const same = open.find((s) => s.plan_id === plan.id);
+    if (same) return res.status(200).json({ id: same.id, status: 'pending', amount: same.amount, pay_state: same.pay_state }); // takroriy buyurtma ochilmaydi
+    if (open.length >= 3) return res.status(429).json({ error: "Juda ko'p ochiq buyurtma. Avval eskilarini yakunlang yoki bekor qiling" });
     const r = run('INSERT INTO subscriptions (user_id, plan_id, amount) VALUES (?,?,?)', req.user.id, plan.id, plan.price);
-    res.status(201).json({ id: r.lastInsertRowid, status: 'pending', amount: plan.price });
+    res.status(201).json({ id: r.lastInsertRowid, status: 'pending', amount: plan.price, pay_state: 'created' });
   });
-  function isAdmin(u) { return !!u.tg_id && adminTgIds.includes(u.tg_id); }
-  app.post('/api/admin/subscriptions/:id/activate', (req, res) => {
-    if (!isAdmin(req.user)) return res.status(403).json({ error: 'Ruxsat yo‘q' });
-    const s = get("SELECT * FROM subscriptions WHERE id = ? AND status = 'pending'", req.params.id);
-    if (!s) return res.status(404).json({ error: 'Topilmadi' });
-    const cur = activeSub(s.user_id);
-    const start = cur ? new Date(cur.ends_at) : new Date();
-    const end = new Date(start.getTime() + planById(s.plan_id).days * 86400000);
-    run("UPDATE subscriptions SET status='active', starts_at=?, ends_at=? WHERE id=?", start.toISOString(), end.toISOString(), s.id);
-    const u = get('SELECT tg_id FROM users WHERE id = ?', s.user_id);
-    if (u.tg_id) notify(u.tg_id, `Obunangiz faollashtirildi: ${planById(s.plan_id).title}`);
+  app.post('/api/subscriptions/:id/paid', (req, res) => {
+    const s = get("SELECT * FROM subscriptions WHERE id = ? AND user_id = ? AND status = 'pending'", req.params.id, req.user.id);
+    if (!s || !['created', 'rejected'].includes(s.pay_state)) return res.status(404).json({ error: 'Buyurtma topilmadi yoki allaqachon yuborilgan' });
+    if (!paySettings().card_number) return res.status(400).json({ error: "To'lov usuli hali sozlanmagan" });
+    const card4 = req.body?.card4 ? String(req.body.card4).replace(/\D/g, '') : '';
+    if (card4 && card4.length !== 4) return res.status(400).json({ error: 'Karta raqamining oxirgi 4 ta raqamini kiriting' });
+    let receipt = null;
+    if (req.body?.receipt) {
+      const m = String(req.body.receipt).match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return res.status(400).json({ error: 'Chek rasmi noto‘g‘ri (JPG, PNG yoki WebP)' });
+      if (m[2].length > 950000) return res.status(413).json({ error: 'Chek rasmi juda katta' });
+      receipt = m;
+    }
+    if (!receipt && !card4) return res.status(400).json({ error: "Chek rasmini yuklang yoki karta oxirgi 4 raqamini kiriting: shunda to'lovni topish oson bo'ladi" });
+    run("UPDATE subscriptions SET pay_state = 'submitted', paid_at = ?, payer_card4 = ?, reject_reason = NULL WHERE id = ?", nowIso(), card4 || null, s.id);
+    if (receipt) run('INSERT INTO receipts (sub_id, mime, b64) VALUES (?,?,?) ON CONFLICT(sub_id) DO UPDATE SET mime = excluded.mime, b64 = excluded.b64', s.id, receipt[1], receipt[2]);
+    for (const id of adminChats()) notify(id, `💳 Yangi to'lov so'rovi #${s.id}\n${planById(s.plan_id)?.title}: ${Number(s.amount).toLocaleString('ru')} so'm\n${[req.user.name, req.user.surname].filter(Boolean).join(' ') || 'Foydalanuvchi'} ${req.user.phone || ''}${card4 ? `\nKarta: ••••${card4}` : ''}\nIlova → Admin panel → To'lovlar`);
+    res.json({ ok: true, pay_state: 'submitted' });
+  });
+  app.post('/api/subscriptions/:id/cancel', (req, res) => {
+    run("UPDATE subscriptions SET pay_state = 'cancelled' WHERE id = ? AND user_id = ? AND status = 'pending'", req.params.id, req.user.id);
     res.json({ ok: true });
   });
-  app.get('/api/admin/subscriptions', (req, res) => {
-    if (!isAdmin(req.user)) return res.status(403).json({ error: 'Ruxsat yo‘q' });
-    res.json(all(`SELECT s.*, u.name, u.phone FROM subscriptions s JOIN users u ON u.id = s.user_id WHERE s.status = 'pending' ORDER BY s.id`));
-  });
 
+  // Faol obuna berish (to'lov tasdiqlanganda yoki admin sovg'a qilganda). Mavjud obuna tugagach davom etadi.
+  function grantSub(userId, daysCount, planId, amount = 0) {
+    const cur = activeSub(userId);
+    const start = cur ? new Date(cur.ends_at) : new Date();
+    const end = new Date(start.getTime() + daysCount * 86400000);
+    run("INSERT INTO subscriptions (user_id, plan_id, amount, status, pay_state, starts_at, ends_at) VALUES (?,?,?,'active','approved',?,?)", userId, planId, amount, start.toISOString(), end.toISOString());
+    const u = get('SELECT tg_id FROM users WHERE id = ?', userId);
+    if (u?.tg_id) notify(u.tg_id, `✅ Obunangiz faollashtirildi: ${daysCount} kun (${end.toLocaleDateString('ru')} gacha)`);
+  }
+  function approveSub(s, admin) {
+    const plan = planById(s.plan_id);
+    const cur = activeSub(s.user_id);
+    const start = cur ? new Date(cur.ends_at) : new Date();
+    const end = new Date(start.getTime() + (plan?.days || 30) * 86400000);
+    run("UPDATE subscriptions SET status = 'active', pay_state = 'approved', starts_at = ?, ends_at = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", start.toISOString(), end.toISOString(), admin.id, nowIso(), s.id);
+    const u = get('SELECT tg_id FROM users WHERE id = ?', s.user_id);
+    if (u?.tg_id) notify(u.tg_id, `✅ To'lovingiz tasdiqlandi! Obuna faol: ${plan?.title || ''}, ${end.toLocaleDateString('ru')} gacha.`);
+  }
+  function isAdmin(u) { return !!u && (u.is_admin === 1 || (!!u.tg_id && adminTgIds.includes(u.tg_id))); }
+  const adminChats = () => [...new Set([...adminTgIds, ...all('SELECT tg_id FROM users WHERE is_admin = 1 AND tg_id IS NOT NULL').map((r) => r.tg_id)])];
+  registerAdmin(app, { get, all, run, notify, sendDocument, isAdmin, planById, approveSub, grantSub, adminChats, nowIso });
 
   // ---- do'stlarni taklif qilish: har 3 ta tasdiqlangan do'st = 3 kunlik obuna ----
   const REF_GOAL = 3;
@@ -391,7 +429,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     const role = req.body?.role;
     if (!ROLES.includes(role) || role === req.user.role) return res.status(400).json({ error: 'Boshqa rolni tanlang' });
     run('UPDATE users SET role_request = ? WHERE id = ?', role, req.user.id);
-    for (const id of adminTgIds) notify(id, `Rol so'rovi: ${req.user.name || 'foydalanuvchi'} (#${req.user.id}) ${req.user.role} → ${role}`);
+    for (const id of adminChats()) notify(id, `Rol so'rovi: ${req.user.name || 'foydalanuvchi'} (#${req.user.id}) ${req.user.role} → ${role}`);
     res.json({ ok: true });
   });
 
