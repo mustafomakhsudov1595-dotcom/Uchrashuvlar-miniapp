@@ -9,6 +9,7 @@ import { expireGroupListings } from './db.js';
 import { TEMPLATE } from './parser.js';
 import { registerAdmin } from './admin.js';
 import { groupPostText } from './format.js';
+import { normKind, kindSql, dbKind } from './kinds.js';
 
 const ROLES = ['carrier', 'dispatcher', 'shipper'];
 const LANGS = ['uz', 'uz_cyr', 'ru', 'en', 'fa', 'tr'];
@@ -185,8 +186,8 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   const hideContact = (rows) => rows.map(({ contact, ...rest }) => ({ ...rest, has_contact: !!contact }));
   app.get('/api/listings', (req, res) => {
     expireGroupListings(db); // eskirgan guruh e'lonlari yopiladi
-    const kind = req.query.kind === 'transport' ? 'transport' : 'cargo';
-    const where = ['l.kind = ?'], args = [req.user.id, kind];
+    const kind = normKind(req.query.kind);
+    const where = [kindSql(kind)], args = [req.user.id];
     if (req.query.mine) { where.push('l.owner_id = ?'); args.push(req.user.id); }
     else where.push("l.status = 'active'");
     if (req.query.favorites) where.push('EXISTS (SELECT 1 FROM favorites f2 WHERE f2.listing_id = l.id AND f2.user_id = ' + Number(req.user.id) + ')');
@@ -215,15 +216,17 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
 
   app.post('/api/listings', (req, res) => {
     const b = req.body || {};
-    const kind = b.kind === 'transport' ? 'transport' : 'cargo';
+    const kind = normKind(b.kind);
     if (kind === 'cargo' && req.user.role === 'carrier') return res.status(403).json({ error: "Yuk tashovchi yuk e'lon qila olmaydi" });
-    if (kind === 'transport' && req.user.role === 'shipper') return res.status(403).json({ error: "Yuk egasi transport e'lon qila olmaydi" });
-    if (!str(b.from_city) || !str(b.to_city)) return res.status(400).json({ error: 'Qayerdan va qayerga kiriting' });
+    if (kind !== 'cargo' && req.user.role === 'shipper') return res.status(403).json({ error: kind === 'trailer' ? "Yuk egasi prisep e'lon qila olmaydi" : "Yuk egasi transport e'lon qila olmaydi" });
+    // Prisep: faqat turgan joyi majburiy ("qayerga" — ixtiyoriy: qayerga olib borish kerak)
+    if (!str(b.from_city) || (kind !== 'trailer' && !str(b.to_city))) return res.status(400).json({ error: kind === 'trailer' ? 'Prisep turgan joyni kiriting' : 'Qayerdan va qayerga kiriting' });
+    const dk = dbKind(kind);
     if (b.payment && !PAYMENTS.includes(b.payment)) return res.status(400).json({ error: "To'lov turi noto'g'ri" });
-    const r = run(`INSERT INTO listings (kind,owner_id,from_city,from_country,to_city,to_country,title,weight,truck_type,payment,price,description,trailer_type,trailer_capacity)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, kind, req.user.id, str(b.from_city), str(b.from_country) || "O'zbekiston",
-      str(b.to_city), str(b.to_country) || "O'zbekiston", str(b.title), num(b.weight), str(b.truck_type),
-      b.payment || null, num(b.price), str(b.description, 1000), str(b.trailer_type), num(b.trailer_capacity));
+    const r = run(`INSERT INTO listings (kind,is_trailer,owner_id,from_city,from_country,to_city,to_country,title,weight,truck_type,payment,price,currency,description,trailer_type,trailer_capacity)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, dk.kind, dk.is_trailer, req.user.id, str(b.from_city), str(b.from_country) || "O'zbekiston",
+      str(b.to_city) || '—', str(b.to_country) || (str(b.to_city) ? "O'zbekiston" : '—'), str(b.title), num(b.weight), str(b.truck_type),
+      b.payment || null, num(b.price), ['USD', 'RUB'].includes(b.currency) ? b.currency : 'UZS', str(b.description, 1000), str(b.trailer_type), num(b.trailer_capacity));
     const created = get(`${listingSql} WHERE l.id = ?`, req.user.id, r.lastInsertRowid);
     postToGroups(req.user, created);
     ensureDistance(created.id);
@@ -264,7 +267,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   app.post('/api/filters', (req, res) => {
     const b = req.body || {};
     const r = run('INSERT INTO saved_filters (user_id,kind,from_city,to_city,truck_type) VALUES (?,?,?,?,?)',
-      req.user.id, b.kind === 'transport' ? 'transport' : 'cargo', str(b.from), str(b.to), str(b.truck_type));
+      req.user.id, normKind(b.kind), str(b.from), str(b.to), str(b.truck_type));
     res.status(201).json(get('SELECT * FROM saved_filters WHERE id = ?', r.lastInsertRowid));
   });
   app.delete('/api/filters/:id', (req, res) => {
@@ -275,13 +278,13 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   // ---- bosh sahifa statistikasi (haqiqiy ma'lumot) ----
   app.get('/api/stats', (req, res) => {
     const out = {};
-    for (const kind of ['cargo', 'transport']) {
-      const total = get("SELECT COUNT(*) AS n FROM listings WHERE kind = ? AND status = 'active'", kind).n;
+    for (const kind of ['cargo', 'transport', 'trailer']) {
+      const total = get(`SELECT COUNT(*) AS n FROM listings l WHERE ${kindSql(kind)} AND l.status = 'active'`).n;
       const days = [];
       for (let i = 4; i >= 0; i--) {
         const d = new Date(Date.now() - i * 86400000);
         const day = d.toISOString().slice(0, 10);
-        days.push({ day, dow: d.getUTCDay(), count: get('SELECT COUNT(*) AS n FROM listings WHERE kind = ? AND date(created_at) = ?', kind, day).n });
+        days.push({ day, dow: d.getUTCDay(), count: get(`SELECT COUNT(*) AS n FROM listings l WHERE ${kindSql(kind)} AND date(l.created_at) = ?`, day).n });
       }
       const [prev, last] = [days[3].count, days[4].count];
       out[kind] = { total, days, trend: prev ? Math.round(((last - prev) / prev) * 100) : null };

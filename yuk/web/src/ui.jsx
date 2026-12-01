@@ -43,7 +43,7 @@ export const ROLES = {
   shipper: ['Yuk egasi', "Yuk e'lon qiladi"],
 };
 export const DOW = ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
-export const money = (v) => (v == null ? 'Kelishiladi' : `${Number(v).toLocaleString('ru')} so'm`);
+export const money = (v, cur) => (v == null ? 'Kelishiladi' : cur === 'USD' ? `$${Number(v).toLocaleString('ru')}` : cur === 'RUB' ? `${Number(v).toLocaleString('ru')} ₽` : `${Number(v).toLocaleString('ru')} so'm`);
 
 export function ago(iso) {
   const s = (Date.now() - new Date(iso.replace(' ', 'T') + (iso.includes('Z') || iso.includes('T') ? '' : 'Z')).getTime()) / 1000;

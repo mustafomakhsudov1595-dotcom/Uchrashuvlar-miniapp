@@ -24,6 +24,8 @@ import { computeDistance } from './geo.js';
 import { parseQuery, placeFromText, searchListings, formatItem, esc, placeLabel } from './search.js';
 import { takeQuota, clearMemory, toHtml } from './agent.js';
 import { groupPostText } from './format.js';
+import { dbKind, kindOf } from './kinds.js';
+import { formatCard, fmtPrice, fmtWeight } from './search.js';
 
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
@@ -129,11 +131,64 @@ const AI_TEXT = {
   },
 };
 const at = (lang) => AI_TEXT[lang] || AI_TEXT.uz;
+
+// Tezkor qidiruv oqimi (bot ichida): bo'lim tanlash -> yo'nalish yozish -> kartochkalar -> Batafsil
+const FLOW = {
+  uz: {
+    choose: "Kerakli qidiruv bo'limini tanlang",
+    sec: { cargo: '📦 Yuk topish', transport: '🚚 Moshina topish', trailer: '🚛 Prisep topish' },
+    truck: '🚙 Avto turini o\'zgartirish', back: '⬅️ Orqaga', app: '📱 Ilovada ochish',
+    hint: { cargo: "📦 <b>Yuk topish.</b> Yo'nalishni yozing, masalan: <code>Buxoro Eron</code>", transport: "🚚 <b>Moshina topish.</b> Yo'nalishni yozing, masalan: <code>Toshkent Moskva</code>", trailer: "🚛 <b>Prisep topish.</b> Qayerdagi prisepni qidiryapsiz? Masalan: <code>Toshkent</code>" },
+    found: (total, today) => `🔎 <b>${total} ta e'lon topildi</b>, ${today} tasi bugungi`,
+    loose: { reverse: "↔️ Aynan shu yo'nalishda yo'q, <b>teskari yo'nalish</b>:", from: "Aynan shu yo'nalish yo'q. <b>Shu joydan</b> chiqadiganlar:", to: "Aynan shu yo'nalish yo'q. <b>Shu joyga</b> boradiganlar:", text: 'Matn bo\'yicha topilganlar:' },
+    more: (a, total) => `Ko'proq ko'rsatish (${a} - ${total})`,
+    detail: 'Batafsil', phone: '📞 Telefon raqam', goto: '↗️ Xabarga o\'tish', stale: '🚩 E\'lon eskirgan', up: '⬅️ Orqaga',
+    none: "😕 Hech narsa topilmadi. Boshqacha yozing yoki o'zingiz e'lon joylang.", lock: "🔒 Telefon raqam <b>obuna</b> bilan ochiladi.", subBtn: "🔓 Obuna bo'lish",
+    thanks: "🙏 Rahmat! E'lon tekshiriladi.", closed: "✅ Rahmat, e'lon eskirgan deb belgilandi va yopildi.", gone: "Bu e'lon endi mavjud emas.",
+    pickTruck: 'Mashina turini tanlang:', truckSet: (n) => `🚙 Mashina turi: <b>${n}</b>`, truckAll: '🔁 Barchasi', truckReset: "🚙 Mashina turi tozalandi.", noContact: "Aloqa ma'lumoti ko'rsatilmagan.",
+    home: '🏠 Asosiy menyu',
+  },
+  ru: {
+    choose: 'Выберите нужный раздел поиска',
+    sec: { cargo: '📦 Найти груз', transport: '🚚 Найти машину', trailer: '🚛 Найти прицеп' },
+    truck: '🚙 Изменить тип авто', back: '⬅️ Назад', app: '📱 Открыть в приложении',
+    hint: { cargo: '📦 <b>Поиск груза.</b> Напишите маршрут, например: <code>Бухара Иран</code>', transport: '🚚 <b>Поиск машины.</b> Напишите маршрут, например: <code>Ташкент Москва</code>', trailer: '🚛 <b>Поиск прицепа.</b> Где ищете прицеп? Например: <code>Ташкент</code>' },
+    found: (total, today) => `🔎 <b>Найдено объявлений: ${total}</b>, сегодняшних: ${today}`,
+    loose: { reverse: '↔️ По этому направлению нет, <b>обратное направление</b>:', from: 'Точного направления нет. <b>Из этого места</b>:', to: 'Точного направления нет. <b>В это место</b>:', text: 'Найдено по тексту:' },
+    more: (a, total) => `Показать ещё (${a} - ${total})`,
+    detail: 'Подробнее', phone: '📞 Номер телефона', goto: '↗️ Перейти к сообщению', stale: '🚩 Объявление устарело', up: '⬅️ Назад',
+    none: '😕 Ничего не найдено. Напишите иначе или разместите своё объявление.', lock: '🔒 Номер телефона открывается по <b>подписке</b>.', subBtn: '🔓 Оформить подписку',
+    thanks: '🙏 Спасибо! Объявление проверят.', closed: '✅ Спасибо, объявление отмечено устаревшим и закрыто.', gone: 'Этого объявления больше нет.',
+    pickTruck: 'Выберите тип машины:', truckSet: (n) => `🚙 Тип машины: <b>${n}</b>`, truckAll: '🔁 Все', truckReset: '🚙 Тип машины сброшен.', noContact: 'Контакт не указан.',
+    home: '🏠 Главное меню',
+  },
+  en: {
+    choose: 'Choose a search section',
+    sec: { cargo: '📦 Find cargo', transport: '🚚 Find a truck', trailer: '🚛 Find a trailer' },
+    truck: '🚙 Change truck type', back: '⬅️ Back', app: '📱 Open in app',
+    hint: { cargo: '📦 <b>Find cargo.</b> Type a route, e.g.: <code>Bukhara Iran</code>', transport: '🚚 <b>Find a truck.</b> Type a route, e.g.: <code>Tashkent Moscow</code>', trailer: '🚛 <b>Find a trailer.</b> Where is the trailer? E.g.: <code>Tashkent</code>' },
+    found: (total, today) => `🔎 <b>${total} listing(s) found</b>, ${today} from today`,
+    loose: { reverse: '↔️ Nothing on this exact route, <b>reverse direction</b>:', from: 'No exact route. <b>Departing from there</b>:', to: 'No exact route. <b>Going there</b>:', text: 'Matches by text:' },
+    more: (a, total) => `Show more (${a} - ${total})`,
+    detail: 'Details', phone: '📞 Phone number', goto: '↗️ Go to message', stale: '🚩 Listing is outdated', up: '⬅️ Back',
+    none: '😕 Nothing found. Try different words or post your own listing.', lock: '🔒 The phone number unlocks with a <b>subscription</b>.', subBtn: '🔓 Subscribe',
+    thanks: '🙏 Thanks! The listing will be checked.', closed: '✅ Thanks, the listing was marked outdated and closed.', gone: 'This listing no longer exists.',
+    pickTruck: 'Choose a truck type:', truckSet: (n) => `🚙 Truck type: <b>${n}</b>`, truckAll: '🔁 All', truckReset: '🚙 Truck type cleared.', noContact: 'No contact provided.',
+    home: '🏠 Main menu',
+  },
+};
+const fl = (lang) => FLOW[lang] || FLOW.uz;
+const labelIs = (pick) => (text) => Object.values(FLOW).some((x) => pick(x) === text);
+const isBackLabel = labelIs((x) => x.back), isTruckLabel = labelIs((x) => x.truck);
+const sectionOfLabel = (text) => { for (const x of Object.values(FLOW)) for (const [k, v] of Object.entries(x.sec)) if (v === text) return k; return null; };
+const TRUCK_LIST = ['Tent', 'Ref', 'Izoterm', 'Konteyner', 'Platforma', 'Samosval', 'Sisterna', 'Labo', 'Gazel', 'Kia Bongo', 'Sprinter', 'Kichkina Isuzu'];
+const PAGE = 5;
 const isAiLabel = (text) => Object.values(AI_TEXT).some((x) => x.label === text);
 // Oddiy yo'nalish so'rovi (tez qidiruv, AI xarajatisiz) yoki savol/amal (AI agent)?
 const AGENT_INTENT = /[?？؟]|(necha|qancha|km|masofa|narx|qanday|nima|kim\b|qaysi|nega|maslahat|bojxona|hujjat|e'lon\s*(qo'sh|ber|joyla)|joylamoq|qo'shmoq|chiqarmoq|publish|post|how|what|price|cost|distance|why|can you|help|customs|сколько|как|что|почему|цена|стоимость|расстояни|разместить|добавить|помог|хочу|таможн|документ|rahmat|salom|assalom|привет|hello|hi\b|thanks)/iu;
 const needsAgent = (text) => text.length > 60 || AGENT_INTENT.test(text);
 const isHelpLabel = (text) => Object.values(TEXT).some((x) => x.menu.help === text);
+const isSearchLabel = (text) => Object.values(TEXT).some((x) => x.menu.search === text);
 
 const normPhone = (v) => {
   const d = String(v || '').replace(/\D/g, '');
@@ -181,7 +236,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const m = t(lang).menu;
     const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
     return {
-      keyboard: [[web(m.search, 'search')], [web(m.mine, 'mine'), web(m.add, 'new')], [{ text: at(lang).label }, { text: m.help }], [web(m.settings, 'settings')],
+      keyboard: [[{ text: m.search }], [web(m.mine, 'mine'), web(m.add, 'new')], [{ text: at(lang).label }, { text: m.help }], [web(m.settings, 'settings')],
         ...(admin && origin ? [[{ text: '🛠 Admin panel', web_app: { url: appUrl('admin') } }]] : [])],
       resize_keyboard: true, is_persistent: true,
     };
@@ -249,6 +304,15 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (picked) {
       setLang(m.from, picked[0]);
       return afterLang(m.chat.id, m.from, picked[0]);
+    }
+    if (isSearchLabel(m.text)) return openSearchMenu(m, lang);
+    const sec = sectionOfLabel(m.text);
+    if (sec) return openSection(m, lang, sec);
+    if (isBackLabel(m.text)) return goBack(m, lang);
+    if (isTruckLabel(m.text)) return askTruck(m, lang);
+    if (!m.text.startsWith('/') && !isHelpLabel(m.text) && !isAiLabel(m.text)) {
+      const st = getState(m.from.id);
+      if (st?.mode === 'search' && st.kind) return searchInSection(m, lang, st); // bo'lim ichida yozilgan har qanday matn — qidiruv
     }
     if (m.text === '/ai' || m.text.startsWith('/ai ') || isAiLabel(m.text)) return say(m.chat.id, at(lang).intro);
     if (m.text.startsWith('/reset')) { clearMemory(db, m.from.id); return say(m.chat.id, at(lang).reset); }
@@ -319,6 +383,160 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     return say(chatId, text, rows.length ? { inline_keyboard: rows } : undefined);
   }
 
+  // ================= Tezkor qidiruv oqimi (videodagi kabi) =================
+  const getState = (tgId) => {
+    const st = db.prepare('SELECT * FROM bot_state WHERE tg_id = ?').get(tgId);
+    return st && st.at > new Date(Date.now() - 6 * 3600000).toISOString() ? st : null; // 6 soatdan keyin eskiradi
+  };
+  const setState = (tgId, patch) => {
+    const cur = db.prepare('SELECT * FROM bot_state WHERE tg_id = ?').get(tgId) || {};
+    const n = { mode: null, kind: null, truck: null, q: null, ...cur, ...patch };
+    db.prepare('INSERT INTO bot_state (tg_id, mode, kind, truck, q, at) VALUES (?,?,?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET mode=excluded.mode, kind=excluded.kind, truck=excluded.truck, q=excluded.q, at=excluded.at')
+      .run(tgId, n.mode, n.kind, n.truck, n.q, new Date().toISOString());
+  };
+
+  async function openSearchMenu(m, lang) {
+    const F = fl(lang);
+    setState(m.from.id, { mode: 'menu', kind: null, truck: null, q: null });
+    return say(m.chat.id, F.choose, { keyboard: [[{ text: F.sec.cargo }], [{ text: F.sec.transport }], [{ text: F.sec.trailer }], [{ text: F.back }]], resize_keyboard: true, is_persistent: true });
+  }
+  async function openSection(m, lang, kind) {
+    const F = fl(lang);
+    setState(m.from.id, { mode: 'search', kind, truck: null, q: null });
+    await say(m.chat.id, F.hint[kind], { keyboard: [[{ text: F.truck }], ...(origin ? [[{ text: F.app, web_app: { url: `${origin}/?go=search&kind=${kind}` } }]] : []), [{ text: F.back }]], resize_keyboard: true, is_persistent: true });
+    return showResults(m.chat.id, lang, m.from.id, 0);
+  }
+  async function goBack(m, lang) {
+    setState(m.from.id, { mode: null, kind: null, truck: null, q: null });
+    return say(m.chat.id, fl(lang).home, mainMenu(lang, isAdminTg(m.from.id)));
+  }
+  async function askTruck(m, lang) {
+    const F = fl(lang);
+    const rows = [];
+    for (let i = 0; i < TRUCK_LIST.length; i += 2) rows.push(TRUCK_LIST.slice(i, i + 2).map((n, j) => ({ text: n, callback_data: `t:${i + j}` })));
+    rows.push([{ text: F.truckAll, callback_data: 't:-' }]);
+    return say(m.chat.id, F.pickTruck, { inline_keyboard: rows });
+  }
+
+  // Foydalanuvchi bo'lim ichida yo'nalish yozdi: tushunib, qidiramiz
+  async function searchInSection(m, lang, st) {
+    const gate = searchAllowed(m.from.id, !!opts.aiQuery);
+    if (!gate.ok) return;
+    api('sendChatAction', { chat_id: m.chat.id, action: 'typing' });
+    let q = parseQuery(m.text);
+    if ((!q.found || (q.found === 1 && q.rest.length)) && gate.useAi && opts.aiQuery) {
+      const a = await opts.aiQuery(m.text);
+      if (a && (a.from || a.to)) {
+        const f = placeFromText(a.from), to = placeFromText(a.to);
+        q = { ...q, from: f && to ? f : null, to: f && to ? to : null, any: f && to ? null : f || to, truck: q.truck || a.truck_type };
+      }
+    }
+    const hasQuery = q.found || q.from || q.to || q.any || q.rest.length;
+    if (!hasQuery) return say(m.chat.id, fl(lang).none);
+    // so'rovni saqlaymiz (keyingi sahifalar uchun); aniq turi bo'lim bilan belgilanadi
+    const keep = { from: q.from, to: q.to, any: q.any, rest: q.rest, truck: q.truck || null };
+    setState(m.from.id, { q: JSON.stringify(keep), truck: q.truck || st.truck || null });
+    return showResults(m.chat.id, lang, m.from.id, 0);
+  }
+
+  // Natijalar: sarlavha + 5 tadan kartochka (har biri alohida xabar, "Batafsil" tugmasi bilan) + "Ko'proq ko'rsatish"
+  async function showResults(chatId, lang, tgId, offset) {
+    const F = fl(lang);
+    const st = getState(tgId);
+    if (!st?.kind) return;
+    const saved = st.q ? JSON.parse(st.q) : null;
+    const q = { ...(saved || {}), kind: st.kind, truck: st.truck || saved?.truck || null, latest: !saved, found: saved ? 1 : 0, rest: saved?.rest || [] };
+    const res = searchListings(db, q, PAGE, offset);
+    if (offset === 0) {
+      if (!res.total) return say(chatId, F.none, origin ? { inline_keyboard: [[{ text: F.app, web_app: { url: `${origin}/?go=search&kind=${st.kind}` } }, { text: '➕', web_app: { url: appUrl('new') } }]] } : undefined);
+      if (res.mode !== 'latest') { // yo'nalish yozilganda sarlavha; bo'lim ochilganda (eng yangilar) videodagidek to'g'ridan-to'g'ri ro'yxat
+        const loose = F.loose[res.mode] ? `\n${F.loose[res.mode]}` : '';
+        await say(chatId, `${F.found(res.total, res.today)}${loose}`);
+      }
+    }
+    for (const [i, l] of res.items.entries()) {
+      const rows = [[{ text: F.detail, callback_data: `d:${l.id}:${offset + i + 1}` }]];
+      const last = i === res.items.length - 1;
+      if (last && offset + res.items.length < res.total) rows.push([{ text: F.more(offset + res.items.length + 1, res.total), callback_data: `more:${offset + PAGE}` }]);
+      await say(chatId, formatCard(l, offset + i + 1), { inline_keyboard: rows });
+    }
+  }
+
+  // Batafsil ko'rinish: asl matn, hisoblagichlar va amallar
+  const eventCount = (id, kind) => db.prepare('SELECT COUNT(*) AS n FROM listing_events WHERE listing_id = ? AND kind = ?').get(id, kind).n;
+  function detailView(l, idx, lang) {
+    const F = fl(lang);
+    const card = formatCard(l, idx);
+    const original = l.source === 'group' ? `\n\n${esc((l.description || '').slice(0, 700))}` : l.description ? `\n\n${esc(l.description.slice(0, 700))}` : '';
+    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}`;
+    const msgUrl = l.source === 'group' && String(l.source_chat).startsWith('-100') ? `https://t.me/c/${String(l.source_chat).slice(4)}/${l.source_msg}` : null;
+    const rows = [[{ text: F.phone, callback_data: `ph:${l.id}` }, msgUrl ? { text: F.goto, url: msgUrl } : origin ? { text: F.goto, web_app: { url: `${origin}/?go=listing&id=${l.id}` } } : { text: F.goto, callback_data: `ph:${l.id}` }],
+      [{ text: F.stale, callback_data: `old:${l.id}` }, { text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
+    return { text, rows };
+  }
+
+  // Yangi tugma bosilishlari. true — qayta ishlandi.
+  const lastPress = new Map();
+  async function flowCallback(cb) {
+    const [action, a1, a2] = String(cb.data || '').split(':');
+    if (!['more', 'd', 'bk', 'ph', 'old', 't'].includes(action) || !cb.message) return false;
+    const now = Date.now();
+    if (now - (lastPress.get(cb.from.id) || 0) < 600) { await api('answerCallbackQuery', { callback_query_id: cb.id }); return true; } // tez-tez bosishdan himoya
+    lastPress.set(cb.from.id, now);
+    const lang = getUser(cb.from.id)?.lang || 'uz', F = fl(lang);
+    const chatId = cb.message.chat.id, msgId = cb.message.message_id;
+    const ack = (text, alert = false) => api('answerCallbackQuery', { callback_query_id: cb.id, ...(text && { text, show_alert: alert }) });
+    const edit = (text, rows) => api('editMessageText', { chat_id: chatId, message_id: msgId, text, parse_mode: 'HTML', ...(rows && { reply_markup: { inline_keyboard: rows } }) });
+
+    if (action === 't') { // mashina turini tanlash
+      const name = a1 === '-' ? null : TRUCK_LIST[Number(a1)];
+      setState(cb.from.id, { truck: name });
+      await ack();
+      await api('editMessageText', { chat_id: chatId, message_id: msgId, text: name ? F.truckSet(name) : F.truckReset, parse_mode: 'HTML' });
+      return showResults(chatId, lang, cb.from.id, 0), true;
+    }
+    if (action === 'more') {
+      await ack();
+      const keep = cb.message.reply_markup?.inline_keyboard?.slice(0, 1); // "Ko'proq" tugmasini olib tashlaymiz, "Batafsil" qoladi
+      if (keep) await api('editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: keep } });
+      await showResults(chatId, lang, cb.from.id, Number(a1) || 0);
+      return true;
+    }
+    const l = db.prepare('SELECT l.*, u.name AS owner_name, u.phone AS owner_phone FROM listings l JOIN users u ON u.id = l.owner_id WHERE l.id = ?').get(Number(a1));
+    if (!l || l.status !== 'active') { await ack(F.gone, true); return true; }
+    const user = getUser(cb.from.id);
+    const markEvent = (kind) => db.prepare('INSERT OR IGNORE INTO listing_events (listing_id, tg_id, kind, at) VALUES (?,?,?,?)').run(l.id, cb.from.id, kind, new Date().toISOString());
+    if (action === 'd' || action === 'bk') {
+      await ack();
+      if (action === 'bk') { await edit(formatCard(l, Number(a2) || 1), [[{ text: F.detail, callback_data: `d:${l.id}:${Number(a2) || 1}` }]]); return true; }
+      markEvent('view');
+      const v = detailView(l, Number(a2) || 1, lang);
+      await edit(v.text, v.rows);
+      return true;
+    }
+    if (action === 'ph') { // telefon: faqat obunachiga (yoki e'lon egasiga)
+      const owner = user && user.id === l.owner_id;
+      if (!owner && !isSubscribed(user)) {
+        await ack(undefined);
+        await say(chatId, F.lock, origin ? { inline_keyboard: [[{ text: F.subBtn, web_app: { url: appUrl('subs') } }]] } : undefined);
+        return true;
+      }
+      await ack();
+      markEvent('phone');
+      const contact = l.contact || l.owner_phone;
+      await say(chatId, contact ? `📞 <b>${esc(contact)}</b>` : F.noContact);
+      return true;
+    }
+    if (action === 'old') { // "e'lon eskirgan": 2 xil foydalanuvchi bildirsa e'lon yopiladi
+      markEvent('stale');
+      const n = eventCount(l.id, 'stale');
+      if (n >= 2) { db.prepare("UPDATE listings SET status = 'closed' WHERE id = ?").run(l.id); await ack(F.closed, true); await edit(`${formatCard(l, Number(a2) || 1)}\n\n<i>${F.closed}</i>`); }
+      else await ack(F.thanks, true);
+      return true;
+    }
+    return false;
+  }
+
   // ---- AI agent bilan suhbat ----
   async function agentChat(m, lang) {
     const L = at(lang);
@@ -349,6 +567,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   async function handleCallback(cb) {
+    if (await flowCallback(cb)) return;
     const [action, id] = String(cb.data || '').split(':');
     if (!['pub', 'drf'].includes(action) || !cb.message) return api('answerCallbackQuery', { callback_query_id: cb.id });
     const lang = getUser(cb.from.id)?.lang || 'uz', L = at(lang);
@@ -359,10 +578,11 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (action === 'drf') { db.prepare('DELETE FROM ai_drafts WHERE id = ?').run(id); await api('answerCallbackQuery', { callback_query_id: cb.id }); return finish(L.cancelled); }
     const user = getUser(cb.from.id), d = JSON.parse(row.data);
     if (!user?.onboarded) return api('answerCallbackQuery', { callback_query_id: cb.id, text: L.notReg, show_alert: true });
-    if ((d.kind === 'cargo' && user.role === 'carrier') || (d.kind === 'transport' && user.role === 'shipper')) return api('answerCallbackQuery', { callback_query_id: cb.id, text: L.forbidden, show_alert: true });
+    if ((d.kind === 'cargo' && user.role === 'carrier') || (d.kind !== 'cargo' && user.role === 'shipper')) return api('answerCallbackQuery', { callback_query_id: cb.id, text: L.forbidden, show_alert: true });
     db.prepare('DELETE FROM ai_drafts WHERE id = ?').run(id); // ikki marta bosilsa takror e'lon bo'lmasin
-    const r = db.prepare(`INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price) VALUES (?,?,?,?,?,?,?,?,?)`)
-      .run(d.kind, user.id, d.from_city, d.from_country, d.to_city, d.to_country, d.weight, d.truck_type, d.price);
+    const dk = dbKind(d.kind);
+    const r = db.prepare(`INSERT INTO listings (kind, is_trailer, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+      .run(dk.kind, dk.is_trailer, user.id, d.from_city, d.from_country, d.to_city, d.to_country, d.weight, d.truck_type, d.price);
     await api('answerCallbackQuery', { callback_query_id: cb.id });
     const listingId = r.lastInsertRowid;
     if (opts.distance !== false) { const job = computeDistance(db, listingId).catch(() => {}); if (opts.defer) opts.defer(job); else await job; }
@@ -466,17 +686,18 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     let saved = 0, dup = 0;
     const ids = [];
     for (const [i, it] of items.entries()) {
-      const kind = tag === 'cargo' || tag === 'transport' ? tag : it.kind;
+      const kind = ['cargo', 'transport', 'trailer'].includes(tag) ? tag : it.kind;
+      const dk = dbKind(kind);
       const contact = it.contact || fallbackContact;
       // Takrorlar: bir xil yo'nalish/yuk/aloqa 48 soat ichida (bir nechta guruhga yoki qayta yozilgan) bir marta saqlanadi
       const same = db.prepare(`SELECT 1 FROM listings WHERE source = 'group' AND kind = ? AND from_city = ? AND to_city = ? AND COALESCE(weight, 0) = COALESCE(?, 0)
         AND COALESCE(truck_type, '') = COALESCE(?, '') AND COALESCE(contact, '') = COALESCE(?, '') AND created_at > datetime('now', '-48 hours')
         AND (? = 0 OR description = ?) LIMIT 1`)   // yo'nalishsiz e'lonlar matni bo'yicha solishtiriladi
-        .get(kind, it.from_city, it.to_city, it.weight, it.truck_type, contact, it.from_city === '—' && it.to_city === '—' ? 1 : 0, (it.text || body).slice(0, 1000));
+        .get(dk.kind, it.from_city, it.to_city, it.weight, it.truck_type, contact, it.from_city === '—' && it.to_city === '—' ? 1 : 0, (it.text || body).slice(0, 1000));
       if (same) { dup++; continue; }
-      const r = db.prepare(`INSERT OR IGNORE INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, description,
-          source, source_chat, source_msg, source_part, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?,?)`)
-        .run(kind, poster?.id || g.owner_id, it.from_city, it.from_country, it.to_city, it.to_country, it.weight, it.truck_type, it.price, (it.text || body).slice(0, 1000),
+      const r = db.prepare(`INSERT OR IGNORE INTO listings (kind, is_trailer, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, currency, title, description,
+          source, source_chat, source_msg, source_part, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?,?)`)
+        .run(dk.kind, dk.is_trailer, poster?.id || g.owner_id, it.from_city, it.from_country, it.to_city, it.to_country, it.weight, it.truck_type, it.price, it.currency || 'UZS', it.title || null, (it.text || body).slice(0, 1000),
           m.chat.id, m.message_id, i, m.chat.title || null, author || null, contact);
       if (r.changes) { saved++; ids.push(r.lastInsertRowid); }
     }

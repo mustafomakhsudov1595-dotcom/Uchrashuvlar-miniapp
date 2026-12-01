@@ -21,7 +21,7 @@ export default function Shell({ user, setUser, onLogout }) {
   const view = stack[stack.length - 1] || null;
   const [drawer, setDrawer] = useState(false);
   const [help, setHelp] = useState(false);
-  const [kind, setKind] = useState(() => (startGo === 'search' && ['cargo', 'transport'].includes(qp.get('kind')) ? qp.get('kind') : user.role === 'shipper' ? 'transport' : 'cargo')); // Izlash: haydovchi yuk, yuk egasi transport qidiradi
+  const [kind, setKind] = useState(() => (startGo === 'search' && ['cargo', 'transport', 'trailer'].includes(qp.get('kind')) ? qp.get('kind') : user.role === 'shipper' ? 'transport' : 'cargo')); // Izlash: haydovchi yuk, yuk egasi transport qidiradi
   const [mineKind, setMineKind] = useState(dKind); // E'lonlarim: o'zi qo'ygan tur
   const go = (name, props = {}) => setStack((st) => [...(st[st.length - 1]?.name === 'pick' ? st.slice(0, -1) : st), { name, ...props }]);
   const back = () => setStack((st) => st.slice(0, -1));
@@ -65,6 +65,7 @@ export default function Shell({ user, setUser, onLogout }) {
           <h3>Nimani e'lon qilasiz?</h3>
           <button className="btn" onClick={() => go('new', { kind: 'cargo' })}>📦 Yuk</button>
           <button className="btn" onClick={() => go('new', { kind: 'transport' })}>🚚 Transport</button>
+          <button className="btn" onClick={() => go('new', { kind: 'trailer' })}>🚛 Prisep</button>
         </div></div>)}
     </div>
   );
@@ -93,6 +94,7 @@ function Home({ user, go, goSearch, onMenu }) {
         <button className="round ghost" onClick={() => go('chats')} aria-label="Xabarlar">🔔</button></div>
       <div className="sheetup">
         <div className="two"><button className="btn" onClick={() => goSearch('cargo')}>📦 Yuklar</button><button className="btn" onClick={() => goSearch('transport')}>🚚 Transport</button></div>
+        <button className="btn ghost" onClick={() => goSearch('trailer')}>🚛 Prisep</button>
         {user.role === 'dispatcher' && (
           <>
             <div className="row"><div className="grow"><h2>Boshqaruvdagi yuklarim</h2><p className="muted">Ilova ichida davom ettirishingiz mumkin bo'lgan yuklaringiz.</p></div>
@@ -102,9 +104,11 @@ function Home({ user, go, goSearch, onMenu }) {
         <h2>Analitika</h2>
         {st && <div className="card two stat">
           <div><small className="muted">Yuklar</small><b>{st.cargo.total.toLocaleString('ru')}</b></div>
-          <div><small className="muted">Transportlar</small><b>{st.transport.total.toLocaleString('ru')}</b></div></div>}
+          <div><small className="muted">Transportlar</small><b>{st.transport.total.toLocaleString('ru')}</b></div>
+          {st.trailer && <div><small className="muted">Prisep</small><b>{st.trailer.total.toLocaleString('ru')}</b></div>}</div>}
         <Chart k="cargo" title="Yuk e'lonlari" icon="📦" />
         <Chart k="transport" title="Transport e'lonlari" icon="🚚" />
+        <Chart k="trailer" title="Prisep e'lonlari" icon="🚛" />
       </div>
     </>
   );
@@ -124,7 +128,7 @@ function Card({ l, onOpen, onFav }) {
             <div><b>{l.from_city}</b><span>{l.from_country}</span></div><i>›</i>
             <div className="r"><b>{l.to_city}</b><span>{l.to_country}</span></div>
           </div>}
-      <hr /><div>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
+      <hr /><div>{kindOf(l) === 'trailer' && '🚛 '}{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
       {trailerText(l) && <div className="muted">🚛 {trailerText(l)}</div>}
       {l.distance_km != null && <div className="muted">📏 {km(l)}</div>}
       {l.source === 'group' && <div className="srcbadge">👥 {l.source_title || 'Guruh'}{l.author ? ` · ${l.author}` : ''}</div>}
@@ -154,7 +158,7 @@ function Search({ kind, setKind, go }) {
       <form className="card searchbox" onSubmit={(e) => { e.preventDefault(); reload(); }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Misol: Toshkentdan Samarqandga" /><button aria-label="Izlash">⌕</button></form>
       <div className="row bar2">
-        <div className="kindpills">{[['cargo', '📦 Yuk'], ['transport', '🚚 Transport']].map(([k, label]) => (
+        <div className="kindpills">{KINDS.map(([k, label]) => (
           <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{label}</button>))}</div>
         <span className="grow" />
         <button className="round soft" onClick={saveFilter} aria-label="Filtrni saqlash">🔔</button>
@@ -177,6 +181,8 @@ function Search({ kind, setKind, go }) {
 }
 
 /* ---------- E'lon sahifasi ---------- */
+const KINDS = [['cargo', '📦 Yuk'], ['transport', '🚚 Transport'], ['trailer', '🚛 Prisep']];
+const kindOf = (l) => (l.kind === 'cargo' ? 'cargo' : l.is_trailer ? 'trailer' : 'transport');
 const noRoute = (l) => l.from_city === '—' && l.to_city === '—';
 const km = (l) => `${l.distance_src === 'estimate' ? '≈ ' : ''}${Number(l.distance_km).toLocaleString('ru')} km`;
 
@@ -191,7 +197,7 @@ function Detail({ id, user, go, back }) {
   if (!l) return <div className="pad"><Back onBack={back} title="E'lon" /></div>;
   const own = l.owner_id === user.id;
   return (
-    <div className="pad"><Back onBack={back} title={l.kind === 'cargo' ? "Yuk e'loni" : "Transport e'loni"} />
+    <div className="pad"><Back onBack={back} title={{ cargo: "Yuk e'loni", transport: "Transport e'loni", trailer: "Prisep e'loni" }[kindOf(l)]} />
       <div className="card">
         {noRoute(l)
           ? <div className="noroute"><span className="chip">Yo'nalish aniqlanmadi</span></div>
@@ -200,7 +206,7 @@ function Detail({ id, user, go, back }) {
         <p>{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ')}</p>
         {trailerText(l) && <p>🚛 {trailerText(l)}</p>}
         {l.distance_km != null && <p>📏 Masofa: <b>{km(l)}</b></p>}
-        <p><b>{money(l.price)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
+        <p><b>{money(l.price, l.currency)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
         {l.description && <p>{l.description}</p>}
         <p className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'Guruh'} · ${l.author || ''}` : (l.owner_org || l.owner_name)} · {ago(l.created_at)}</p>
       </div>
@@ -220,24 +226,26 @@ function Detail({ id, user, go, back }) {
 
 /* ---------- Yangi e'lon ---------- */
 function NewListing({ kind, back, done }) {
-  const [f, setF] = useState({ from_city: '', from_country: COUNTRIES[0], to_city: '', to_country: COUNTRIES[0], title: '', weight: '', truck_type: '', trailer_type: '', trailer_capacity: '', payment: 'full', price: '', description: '' });
+  const [f, setF] = useState({ from_city: '', from_country: COUNTRIES[0], to_city: '', to_country: COUNTRIES[0], title: '', weight: '', truck_type: '', trailer_type: '', trailer_capacity: '', payment: 'full', currency: 'UZS', price: '', description: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const cargo = kind === 'cargo';
+  const cargo = kind === 'cargo', trailer = kind === 'trailer';
   return (
-    <div className="pad"><Back onBack={back} title={cargo ? "Yangi yuk e'loni" : "Yangi transport e'loni"} />
+    <div className="pad"><Back onBack={back} title={cargo ? "Yangi yuk e'loni" : trailer ? "Yangi prisep e'loni" : "Yangi transport e'loni"} />
       <div className="card">
         <p className="muted">Shahar va davlatni o'zingiz yozing: dunyoning istalgan joyiga e'lon berishingiz mumkin. Ro'yxatdagi takliflardan ham tanlash mumkin.</p>
-        <Field label="Qayerdan (shahar)" required><input list="cities" value={f.from_city} onChange={set('from_city')} placeholder="Masalan: Toshkent" /></Field>
+        {trailer && <p className="muted">🚛 Prisep: yuk mashinasi o'zi borib prisepni yuk joyiga olib boradi. Prisep turgan joyni kiriting; borishi mumkin bo'lgan manzil ixtiyoriy.</p>}
+        <Field label={trailer ? 'Prisep turgan joy (shahar)' : 'Qayerdan (shahar)'} required><input list="cities" value={f.from_city} onChange={set('from_city')} placeholder="Masalan: Toshkent" /></Field>
         <Field label="Qayerdan (davlat)"><input list="countries" value={f.from_country} onChange={set('from_country')} /></Field>
-        <Field label="Qayerga (shahar)" required><input list="cities" value={f.to_city} onChange={set('to_city')} placeholder="Masalan: Hamburg" /></Field>
+        <Field label={trailer ? 'Qayerga (ixtiyoriy)' : 'Qayerga (shahar)'} required={!trailer}><input list="cities" value={f.to_city} onChange={set('to_city')} placeholder="Masalan: Hamburg" /></Field>
         <Field label="Qayerga (davlat)"><input list="countries" value={f.to_country} onChange={set('to_country')} /></Field>
-        <Field label={cargo ? 'Yuk nomi' : 'Transport nomi'}><input value={f.title} onChange={set('title')} /></Field>
-        <Field label={cargo ? "Og'irlik (tonna)" : "Yuk sig'imi (tonna)"}><input value={f.weight} onChange={set('weight')} inputMode="decimal" /></Field>
-        <Field label="Transport turi"><Select value={f.truck_type} onChange={(v) => setF({ ...f, truck_type: v })} options={TRUCKS} placeholder="Tanlang" /></Field>
-        <Field label={cargo ? 'Kerakli tirkama (trailer)' : 'Tirkamangiz (trailer)'}><Select value={f.trailer_type} onChange={(v) => setF({ ...f, trailer_type: v })} options={TRAILERS} placeholder="Tanlang" /></Field>
+        <Field label={cargo ? 'Yuk nomi' : trailer ? 'Prisep nomi' : 'Transport nomi'}><input value={f.title} onChange={set('title')} /></Field>
+        <Field label={cargo ? "Og'irlik (tonna)" : trailer ? "Prisep sig'imi (tonna)" : "Yuk sig'imi (tonna)"}><input value={f.weight} onChange={set('weight')} inputMode="decimal" /></Field>
+        {!trailer && <Field label="Transport turi"><Select value={f.truck_type} onChange={(v) => setF({ ...f, truck_type: v })} options={TRUCKS} placeholder="Tanlang" /></Field>}
+        <Field label={trailer ? 'Prisep turi' : cargo ? 'Kerakli tirkama (trailer)' : 'Tirkamangiz (trailer)'}><Select value={f.trailer_type} onChange={(v) => setF({ ...f, trailer_type: v })} options={TRAILERS} placeholder="Tanlang" /></Field>
         {f.trailer_type && f.trailer_type !== 'Tirkamasiz' && <Field label="Tirkama sig'imi (tonna)"><input value={f.trailer_capacity} onChange={set('trailer_capacity')} inputMode="decimal" /></Field>}
         <Field label="To'lov turi"><Select value={f.payment} onChange={(v) => setF({ ...f, payment: v })} options={Object.entries(PAYMENT)} /></Field>
-        <Field label="Narx (so'm)"><input value={f.price} onChange={set('price')} inputMode="numeric" /></Field>
+        <Field label="Valyuta"><Select value={f.currency} onChange={(v) => setF({ ...f, currency: v })} options={[['UZS', "so'm"], ['USD', 'USD ($)'], ['RUB', 'RUB (₽)']]} /></Field>
+        <Field label="Narx"><input value={f.price} onChange={set('price')} inputMode="numeric" /></Field>
         <Field label="Izoh"><textarea rows={3} value={f.description} onChange={set('description')} /></Field>
         <button className="btn" onClick={() => guard(async () => { await api.post('/listings', { kind, ...f }); done(); })}>E'lon qilish</button>
       </div></div>
@@ -249,9 +257,11 @@ function Mine({ kind, setKind, go, user }) {
   const [data] = useLoad(() => api.get(`/listings?kind=${kind}&mine=1`), [kind]);
   const allowed = kind === 'cargo' ? user.role !== 'carrier' : user.role !== 'shipper';
   return (
-    <div className="pad"><Tabs value={kind} onChange={setKind} items={[['cargo', '📦 Yuk'], ['transport', '🚚 Transport']]} />
+    <div className="pad"><Tabs value={kind} onChange={setKind} items={KINDS} />
       {!data && <Skeleton n={2} />}
-      {data?.items.length === 0 && (kind === 'cargo'
+      {data?.items.length === 0 && (kind === 'trailer'
+        ? <Empty title="Sizda hali prisep e'lonlari yo'q." text="Prisepingizni e'lon qiling: yuk egalari uni topadi." action={allowed ? "Yangi prisep qo'shish" : null} onAction={() => go('new', { kind })} />
+        : kind === 'cargo'
         ? <Empty title="Sizda hali yuk e'lonlari yo'q." text="Takliflarni qabul qilish uchun birinchi yuk e'loningizni joylashtiring." action={allowed ? 'Yangi yuk qo\'shish' : null} onAction={() => go('new', { kind })} />
         : <Empty title="Sizda hali transport e'lonlari yo'q." text="Yuk takliflarini olish uchun transport e'lonini joylashtiring." action={allowed ? "Yangi transport qo'shish" : null} onAction={() => go('new', { kind })} />)}
       {data?.items.map((l) => <Card key={l.id} l={l} onOpen={(id) => go('detail', { id })} />)}
@@ -336,10 +346,11 @@ function Chat({ userId, listingId, back }) {
 function Favorites({ back, go }) {
   const [c, , , ] = useLoad(() => api.get('/listings?kind=cargo&favorites=1'), []);
   const [t] = useLoad(() => api.get('/listings?kind=transport&favorites=1'), []);
-  const items = [...(c?.items || []), ...(t?.items || [])];
+  const [tr] = useLoad(() => api.get('/listings?kind=trailer&favorites=1'), []);
+  const items = [...(c?.items || []), ...(t?.items || []), ...(tr?.items || [])];
   return (
     <div className="pad"><Back onBack={back} title="Saralangan e'lonlarim" />
-      {c && t && items.length === 0 && <Empty title="Saralangan e'lonlar yo'q" text="Izlash sahifasida 🏷 belgisini bosing." />}
+      {c && t && tr && items.length === 0 && <Empty title="Saralangan e'lonlar yo'q" text="Izlash sahifasida 🏷 belgisini bosing." />}
       {items.map((l) => <Card key={l.id} l={l} onOpen={(id) => go('detail', { id })} />)}</div>
   );
 }
@@ -349,7 +360,7 @@ function Filters({ back, onApply }) {
     <div className="pad"><Back onBack={back} title="Saqlangan filtr" />
       {list?.length === 0 && <Empty title="Saqlangan filtrlar yo'q" text="Izlash sahifasida filtr belgilab 🔔 tugmasini bosing." />}
       {list?.map((f) => <div key={f.id} className="card row"><button className="link grow left" onClick={() => onApply(f.kind, { from: f.from_city || '', to: f.to_city || '', truck_type: f.truck_type || '' })}>
-        {f.kind === 'cargo' ? '📦' : '🚚'} {[f.from_city, f.to_city].filter(Boolean).join(' → ') || 'Barcha yo\'nalishlar'} {f.truck_type && `· ${f.truck_type}`}</button>
+        {f.kind === 'cargo' ? '📦' : f.kind === 'trailer' ? '🚛' : '🚚'} {[f.from_city, f.to_city].filter(Boolean).join(' → ') || 'Barcha yo\'nalishlar'} {f.truck_type && `· ${f.truck_type}`}</button>
         <button className="link" onClick={() => guard(async () => { await api.del('/filters/' + f.id); reload(); })}>O'chirish</button></div>)}
     </div>
   );

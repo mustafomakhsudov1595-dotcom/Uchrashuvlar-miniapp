@@ -202,7 +202,7 @@ function AdminListings() {
       <p className="muted">{data ? `${fmt(data.total)} ta e'lon` : '…'}</p>
       {data?.items.map((l) => (
         <div key={l.id} className="card">
-          <div className="row"><b className="grow">#{l.id} · {l.kind === 'cargo' ? '📦' : '🚚'} {l.from_city === '—' ? 'Yo\'nalishsiz' : `${l.from_city} → ${l.to_city}`}</b>{l.status === 'closed' && <span className="chip">yopiq</span>}</div>
+          <div className="row"><b className="grow">#{l.id} · {l.kind === 'cargo' ? '📦' : l.is_trailer ? '🚛' : '🚚'} {l.from_city === '—' ? 'Yo\'nalishsiz' : `${l.from_city} → ${l.to_city}`}</b>{l.status === 'closed' && <span className="chip">yopiq</span>}</div>
           <div className="muted">{[l.weight && `${l.weight} t`, l.truck_type, l.distance_km && `${fmt(l.distance_km)} km`].filter(Boolean).join(' · ')}</div>
           <div className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'guruh'} · ${l.author || ''}` : `Ilova · ${l.owner_name || ''}`} · {ago(l.created_at)}{l.contact && ` · ${l.contact}`}</div>
           {l.description && <div className="clip2">{l.description}</div>}

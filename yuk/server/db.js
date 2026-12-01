@@ -92,6 +92,12 @@ export const SCHEMA = `
       chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, title TEXT, from_id INTEGER, author TEXT, username TEXT,
       text TEXT NOT NULL, reason TEXT NOT NULL, saved INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS listing_events (
+      listing_id INTEGER NOT NULL, tg_id INTEGER NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (listing_id, tg_id, kind)
+    );
+    CREATE TABLE IF NOT EXISTS bot_state (
+      tg_id INTEGER PRIMARY KEY, mode TEXT, kind TEXT, truck TEXT, q TEXT, at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -131,6 +137,8 @@ const MIGRATIONS = [
   'ALTER TABLE subscriptions ADD COLUMN reviewed_by INTEGER',
   'ALTER TABLE subscriptions ADD COLUMN reviewed_at TEXT',
   'ALTER TABLE listings ADD COLUMN source_part INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE listings ADD COLUMN is_trailer INTEGER NOT NULL DEFAULT 0',
+  "ALTER TABLE listings ADD COLUMN currency TEXT NOT NULL DEFAULT 'UZS'",
   'ALTER TABLE listings ADD COLUMN distance_km INTEGER',
   'ALTER TABLE listings ADD COLUMN distance_src TEXT',
   'ALTER TABLE listings ADD COLUMN distance_try INTEGER NOT NULL DEFAULT 0',

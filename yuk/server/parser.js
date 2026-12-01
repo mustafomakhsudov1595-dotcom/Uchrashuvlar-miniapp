@@ -123,11 +123,12 @@ export function countRouteLines(text) {
 const TAGS = {
   cargo: ['yuk', 'yukbor', 'юк', 'груз', 'cargo', 'load', 'yuk_bor'],
   transport: ['transport', 'mashina', 'mashinabor', 'машина', 'truck', 'transportbor', 'mashina_bor'],
+  trailer: ['prisep', 'pritsep', 'pricep', 'прицеп', 'полуприцеп', 'trailer', 'tirkama', 'treyler', 'трейлер'],
   any: ['elon', 'eълон', 'объявление', 'ad', 'reys', 'рейс'],
 };
 export function hashtagKind(text) {
   const tags = [...String(text || '').toLowerCase().matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]);
-  for (const kind of ['cargo', 'transport', 'any']) if (tags.some((t) => TAGS[kind].includes(t) || TAGS[kind].includes(t.replace(/_/g, '')))) return kind;
+  for (const kind of ['cargo', 'transport', 'trailer', 'any']) if (tags.some((t) => TAGS[kind].includes(t) || TAGS[kind].includes(t.replace(/_/g, '')))) return kind;
   return null;
 }
 
@@ -151,6 +152,8 @@ export function normPhone(v) {
 const WEIGHT = /(\d+(?:[.,]\d+)?)\s*(?:tonna|tonn|tons?|tonnes?|тонн\p{L}*|тн|tn|t|т|تن|吨|噸)(?![\p{L}])/iu;
 const KG = /(\d[\d\s.,]{0,8}\d|\d)\s*(?:kg|кг|килограмм\p{L}*|kilo)(?![\p{L}])/iu;
 const CARGO_WORD = /(?<![\p{L}])(yuk|груз|cargo|юк|load|freight|shipment|truck|lorry|zagruz|загрузк|mashina|машин|avto|transport|транспорт|reys|рейс|фура|fura|yük|kamyon|بار|货|车)/iu;
+const TRAILER = /(prisep|pritsep|pricep|polupritsep|polupricep|прицеп|полуприцеп|trailer|treyler|трейлер|tirkama)/iu;
+const CARGOISH = /(?<![\p{L}])(yuk|юк|груз|cargo|load)(?![\p{L}])/iu;
 const TRANSPORT = /(mashina\s+bor|transport\s+bor|bo['’ʻ]?sh\s+(mashina|fura)|свободн\w*\s+(машин|фур)|машина\s+свободна|free\s+truck|truck\s+available|empty\s+truck|available\s+truck|boş\s+(araç|tır)|yuk\s+(kerak|qidir)|груз\s+(нужен|ищу)|ищу\s+груз|(looking|need)\s+(for\s+)?(a\s+)?(cargo|load))/iu;
 
 // Xabar e'longa o'xshaydimi (sun'iy intellektga yuborishdan oldingi arzon tekshiruv)
@@ -186,12 +189,20 @@ export function extractFields(raw) {
   const user = text.match(/@([A-Za-z0-9_]{5,32})/)?.[1];
   const priceMatch = text.match(/(\d[\d\s.,]{2,12}\d)\s*(so['’ʻ]?m|сум|sum|uzs)(?![\p{L}])/iu)
     || text.match(/(?:narx|цена|price)\s*[:\-]\s*(\d[\d\s.,]{3,12}\d)(?![\d\s.,]*\s*(?:\$|usd|eur|€|rub|₽|руб|у\.е))/iu); // "Narx: 3 000 000"
-  const price = priceMatch ? Number(priceMatch[1].replace(/[\s.,]/g, '')) : null;
+  let price = priceMatch ? Number(priceMatch[1].replace(/[\s.,]/g, '')) : null, currency = 'UZS';
+  if (price == null) { // dollar yoki rubl: "$2 800", "2800$", "1500 usd", "150000 руб"
+    const usd = text.match(/\$\s*(\d[\d\s.,]{0,9}\d|\d)|(\d[\d\s.,]{0,9}\d|\d)\s*(?:\$|usd|dollar|долл\p{L}*|у\.?\s?е\.?)(?![\p{L}])/iu);
+    const rub = text.match(/(\d[\d\s.,]{0,9}\d|\d)\s*(?:₽|руб\p{L}*|rub)(?![\p{L}])/iu);
+    if (usd) { price = Number((usd[1] || usd[2]).replace(/[\s.,]/g, '')); currency = 'USD'; }
+    else if (rub) { price = Number(rub[1].replace(/[\s.,]/g, '')); currency = 'RUB'; }
+  }
+  const cargoName = text.match(/(?:yuk\s*nomi|yuk|юк|груз|cargo|mahsulot|товар)\s*[:\-]\s*([^\n,;]{2,40})/iu)?.[1]?.trim();
   return {
-    kind: TRANSPORT.test(text) ? 'transport' : 'cargo',
+    kind: TRAILER.test(text) && !CARGOISH.test(text) ? 'trailer' : TRANSPORT.test(text) ? 'transport' : 'cargo',
     weight: weight && weight > 0 && weight < 1000 ? weight : null,
     truck_type: TRUCKS.find(([re]) => re.test(text))?.[1] || null,
-    price: price && price > 0 ? price : null,
+    price: price && price > 0 ? price : null, currency,
+    title: cargoName && !/^\d/.test(cargoName) && !WEIGHT.test(cargoName) ? cargoName.slice(0, 40) : null,
     phone, user, contact: phone || (user ? `@${user}` : null),
   };
 }
@@ -205,9 +216,9 @@ export function mergeParsed(rule, ai) {
   const pick = (k) => rule[k] ?? ai[k] ?? null;
   const country = (src, side) => (src[`${side}_country`] !== '—' ? src[`${side}_country`] : (route === rule ? ai : rule)[`${side}_country`] || '—');
   return {
-    kind: rule.kind === 'transport' || ai.kind === 'transport' ? 'transport' : 'cargo',
+    kind: rule.kind === 'trailer' || ai.kind === 'trailer' ? 'trailer' : rule.kind === 'transport' || ai.kind === 'transport' ? 'transport' : 'cargo',
     from_city: route.from_city, from_country: country(route, 'from'), to_city: route.to_city, to_country: country(route, 'to'),
-    weight: pick('weight'), truck_type: pick('truck_type'), price: pick('price'), contact: pick('contact'),
+    weight: pick('weight'), truck_type: pick('truck_type'), price: pick('price'), currency: rule.price != null ? rule.currency : ai.currency || 'UZS', title: pick('title'), contact: pick('contact'),
   };
 }
 
@@ -224,9 +235,9 @@ export function parseListing(raw, { explicit = false } = {}) {
   if (!explicit && !(f.weight || f.truck_type || f.phone || f.user || CARGO_WORD.test(text))) return null;
   const [a, b] = route.map(cityInfo);
   return {
-    kind: TRANSPORT.test(text) ? 'transport' : 'cargo',
+    kind: f.kind,
     from_city: a.city, from_country: a.country, to_city: b.city, to_country: b.country,
-    weight: f.weight, truck_type: f.truck_type, price: f.price, contact: f.contact,
+    weight: f.weight, truck_type: f.truck_type, price: f.price, currency: f.currency, title: f.title, contact: f.contact,
   };
 }
 

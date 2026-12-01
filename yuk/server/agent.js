@@ -31,9 +31,9 @@ Only when the message is just place names, continue the language of the earlier 
 Be concise (at most ~6 short lines), warm and practical; use a few emojis. Never use markdown tables.
 
 TOOLS (one per step; reply with JSON only):
-- search_listings {from,to,kind,truck_type}: find active listings. "from"/"to" = city or country names in Uzbek Latin (Toshkent, Buxoro, Eron, Rossiya); kind = "cargo" (loads) or "transport" (trucks). Cards with the found listings are attached to your reply automatically, so do NOT list or invent listings yourself: say briefly what was found.
+- search_listings {from,to,kind,truck_type}: find active listings. "from"/"to" = city or country names in Uzbek Latin (Toshkent, Buxoro, Eron, Rossiya); kind = "cargo" (loads), "transport" (trucks) or "trailer" (prisep/прицеп/tirkama listings). Cards with the found listings are attached to your reply automatically, so do NOT list or invent listings yourself: say briefly what was found.
 - distance {from,to}: road distance in km between two CITIES. Use it for every distance / travel-time question and never guess kilometres.
-- draft_listing {kind,from,to,weight,truck_type,price}: prepare a listing draft for the user (kind cargo or transport; price in so'm, optional). Ask for the missing essentials (kind, from, to) first. The user publishes it with a button — never claim it is already published.
+- draft_listing {kind,from,to,weight,truck_type,price}: prepare a listing draft for the user (kind cargo, transport or trailer; price in so'm, optional; a trailer listing needs only the place where the trailer is). Ask for the missing essentials (kind, from, to) first. The user publishes it with a button — never claim it is already published.
 - my_listings {}: show the user's own listings.
 Output: {"action":"tool","tool":"<name>",...fields} to call a tool, or {"action":"final","reply":"<your answer>"} to answer.
 
@@ -83,7 +83,7 @@ export function takeQuota(db, tgId, limit) {
 }
 
 // ---- vositalar ----
-const KINDS = ['cargo', 'transport'];
+const KINDS = ['cargo', 'transport', 'trailer'];
 const compact = (l) => `#${l.id} ${l.kind} ${l.from_city === '—' ? 'yo\'nalish noma\'lum' : `${l.from_city}→${l.to_city}`}${l.to_country && l.to_country !== '—' ? ` (${l.from_country}→${l.to_country})` : ''}${l.weight ? ` ${l.weight}t` : ''}${l.truck_type ? ` ${l.truck_type}` : ''}${l.distance_km ? ` ${l.distance_km}km` : ''} ${agoText(l.created_at)}`;
 
 async function runTool(ctx, o) {
@@ -115,13 +115,13 @@ async function runTool(ctx, o) {
     const kind = KINDS.includes(o.kind) ? o.kind : null;
     if (!kind) return { error: 'kind is required: cargo or transport' };
     if (kind === 'cargo' && user.role === 'carrier') return { error: 'carriers cannot post cargo; they can post transport' };
-    if (kind === 'transport' && user.role === 'shipper') return { error: 'shippers cannot post transport; they can post cargo' };
-    if (!o.from || !o.to) return { error: 'from and to are required' };
-    if (String(o.from).length > 40 || String(o.to).length > 40) return { error: 'place names too long' };
-    const a = cityInfo(o.from), b = cityInfo(o.to);
+    if (kind !== 'cargo' && user.role === 'shipper') return { error: 'shippers cannot post transport or trailers; they can post cargo' };
+    if (!o.from || (kind !== 'trailer' && !o.to)) return { error: 'from and to are required (a trailer needs only from)' };
+    if (String(o.from).length > 40 || String(o.to || '').length > 40) return { error: 'place names too long' };
+    const a = cityInfo(o.from), b = o.to ? cityInfo(o.to) : { city: '—', country: '—' };
     const weight = typeof o.weight === 'number' && o.weight > 0 && o.weight < 1000 ? o.weight : null;
     const price = typeof o.price === 'number' && o.price > 0 && o.price < 1e12 ? Math.round(o.price) : null;
-    const draft = { kind, from_city: a.city, from_country: a.country === '—' ? "O'zbekiston" : a.country, to_city: b.city, to_country: b.country === '—' ? "O'zbekiston" : b.country, weight, truck_type: truckOf(o.truck_type), price };
+    const draft = { kind, from_city: a.city, from_country: a.country === '—' ? "O'zbekiston" : a.country, to_city: b.city, to_country: b.country === '—' ? (o.to ? "O'zbekiston" : '—') : b.country, weight, truck_type: truckOf(o.truck_type), price };
     const id = Array.from(crypto.getRandomValues(new Uint8Array(5)), (x) => x.toString(36).padStart(2, '0')).join('').slice(0, 8);
     db.prepare('DELETE FROM ai_drafts WHERE tg_id = ? OR at < ?').run(ctx.tgId, new Date(Date.now() - 3600000).toISOString());
     db.prepare('INSERT INTO ai_drafts (id, tg_id, data, at) VALUES (?, ?, ?, ?)').run(id, ctx.tgId, JSON.stringify(draft), new Date().toISOString());

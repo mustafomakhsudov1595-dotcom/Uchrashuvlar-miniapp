@@ -8,10 +8,11 @@ const TRUCK_NAMES = ['Labo', 'Kia Bongo', 'Gazel', 'Sprinter', 'Kichkina Isuzu',
 const ITEM = {
   type: 'object',
   properties: {
-    kind: { type: 'string', enum: ['cargo', 'transport'] },
+    kind: { type: 'string', enum: ['cargo', 'transport', 'trailer'] },
     from_city: { type: 'string' }, from_country: { type: 'string' },
     to_city: { type: 'string' }, to_country: { type: 'string' },
-    weight_tons: { type: 'number' }, truck_type: { type: 'string' }, price_uzs: { type: 'number' },
+    weight_tons: { type: 'number' }, truck_type: { type: 'string' }, cargo_name: { type: 'string' },
+    price: { type: 'number' }, currency: { type: 'string', enum: ['UZS', 'USD', 'RUB', ''] },
     phone: { type: 'string' }, username: { type: 'string' },
   },
 };
@@ -19,7 +20,7 @@ const SCHEMA = { type: 'object', properties: { listings: { type: 'array', items:
 
 const SYSTEM = `You read ONE message from a freight/logistics Telegram group (Uzbekistan / Turkmenistan / Iran / CIS). It can be in ANY language or script (Uzbek Latin or Cyrillic, Russian, English, Turkish, Persian, Arabic, Chinese...) and often contains emojis.
 Extract EVERY advertisement in it: a cargo that needs a truck, or a truck that is available / looking for cargo. One message may contain SEVERAL ads (a list of routes): return one item per route. Phone numbers or @usernames listed once in the message (header/footer) belong to all ads.
-Fields: kind = "cargo" (cargo needs a truck) or "transport" (a truck is available, or the sender looks for cargo); from_city / to_city = place names in Uzbek Latin (Toshkent, Moskva, Hamburg, Mashhad, Bandar Abbos) — a country name is fine when no city is given; from_country / to_country in Uzbek Latin (O'zbekiston, Rossiya, Eron, Turkmaniston, Germaniya...) or empty; weight_tons in tons (convert kg, "20t"=20); truck_type one of ${TRUCK_NAMES.join(', ')} or empty; price_uzs only if stated in so'm/сум/UZS; phone with country code; username without @.
+Fields: kind = "cargo" (cargo needs a truck), "transport" (a truck is available, or the sender looks for cargo) or "trailer" (a semi-trailer / prisep / прицеп / tirkama is offered or wanted on its own, without a cargo); from_city / to_city = place names in Uzbek Latin (Toshkent, Moskva, Hamburg, Mashhad, Bandar Abbos) — a country name is fine when no city is given; from_country / to_country in Uzbek Latin (O'zbekiston, Rossiya, Eron, Turkmaniston, Germaniya...) or empty; weight_tons in tons (convert kg, "20t"=20); truck_type one of ${TRUCK_NAMES.join(', ')} or empty; cargo_name = what is shipped, if stated (mebel, un, kimyo...); price with currency UZS/USD/RUB only if a price is stated; phone with country code; username without @.
 If only one end of the route is stated, fill that end and leave the other empty. Fix obvious spelling mistakes in place names.
 Return {"listings": []} for ordinary chat, greetings, questions without an offer, spam or ads without any place.
 Examples:
@@ -42,11 +43,11 @@ function validate(o) {
   const phone = normPhone(str(o.phone, 25));
   const user = str(o.username, 33).replace(/^@/, '');
   return {
-    kind: o.kind === 'transport' ? 'transport' : 'cargo',
+    kind: o.kind === 'trailer' ? 'trailer' : o.kind === 'transport' ? 'transport' : 'cargo',
     from_city: a.city, from_country: country(a.country, o.from_country),
     to_city: b.city, to_country: country(b.country, o.to_country),
     weight: num(o.weight_tons, 0, 1000), truck_type: TRUCK_NAMES.includes(o.truck_type) ? o.truck_type : null,
-    price: num(o.price_uzs, 0, 1e12), contact: phone || (/^[A-Za-z0-9_]{5,32}$/.test(user) ? `@${user}` : null),
+    price: num(o.price ?? o.price_uzs, 0, 1e12), currency: ['USD', 'RUB'].includes(o.currency) ? o.currency : 'UZS', title: str(o.cargo_name, 40) || null, contact: phone || (/^[A-Za-z0-9_]{5,32}$/.test(user) ? `@${user}` : null),
   };
 }
 

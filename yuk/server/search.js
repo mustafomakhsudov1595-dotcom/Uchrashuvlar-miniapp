@@ -1,15 +1,17 @@
 // Botga erkin matn bilan qidiruv: "Buxoro eron", "Toshkent - Moskva tent", "из Ташкента в Москву", "Tehran Bukhara truck" ...
 // Yo'nalish qoida bo'yicha ajratiladi; topilmasa (yoki boshqa til bo'lsa) sun'iy intellekt (aiQuery) yordam beradi.
-import { findCity, findCountry, key } from './geo.js';
+import { findCity, findCountry, key, countryFlag } from './geo.js';
 import { truckOf } from './parser.js';
+import { kindSql } from './kinds.js';
 
 // Qidiruvga aralashmaydigan xizmat so'zlari va ularning vazifasi
 const AFTER_FROM = new Set(['dan', 'den', 'дан', 'tan', 'ten']);          // "Buxoro dan"
 const AFTER_TO = new Set(['ga', 'ka', 'qa', 'gacha', 'га', 'ка', 'қа', 'гача']); // "Eron ga"
 const BEFORE_FROM = new Set(['из', 'от', 'from', 'iz', 'ot']);
 const BEFORE_TO = new Set(['в', 'на', 'до', 'to', 'v', 'do']);
-const NOISE = new Set(['yuk', 'yuklar', 'transport', 'mashina', 'mashinalar', 'bor', 'kerak', 'topib', 'ber', 'bering', 'qidir', 'izla', 'izlash', 'elon', 'e\'lon', 'va', 'груз', 'грузы', 'машина', 'нужен', 'найти', 'найди', 'cargo', 'load', 'truck', 'find', 'search', 'need', 'the', 'a', 'tent', 'ref', 'fura', 'tonna', 'tonn', 'ton', 'tons', 'тонна', 'тонн', 'bu', 'ni', 'da', 'ham', 'bir', 'men', 'iltimos']);
+const NOISE = new Set(['prisep', 'prisepi', 'pritsep', 'pricep', 'прицеп', 'полуприцеп', 'trailer', 'treyler', 'tirkama', 'yuk', 'yuklar', 'transport', 'mashina', 'mashinalar', 'bor', 'kerak', 'topib', 'ber', 'bering', 'qidir', 'izla', 'izlash', 'elon', 'e\'lon', 'va', 'груз', 'грузы', 'машина', 'нужен', 'найти', 'найди', 'cargo', 'load', 'truck', 'find', 'search', 'need', 'the', 'a', 'tent', 'ref', 'fura', 'tonna', 'tonn', 'ton', 'tons', 'тонна', 'тонн', 'bu', 'ni', 'da', 'ham', 'bir', 'men', 'iltimos']);
 const KIND_TRANSPORT = /^(transport|mashina|mashinalar|машина|truck|fura|фура)$/iu;
+const KIND_TRAILER = /^(prisep|prisepi|pritsep|pricep|прицеп|полуприцеп|trailer|treyler|tirkama)$/iu;
 const KIND_CARGO = /^(yuk|yuklar|груз|грузы|cargo|load)$/iu;
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[ʻʼ’`´‘]/g, "'");
@@ -30,7 +32,7 @@ export function parseQuery(text) {
   let kind = null;
   for (let i = 0; i < tokens.length; i++) {
     const w = tokens[i], low = norm(w);
-    if (KIND_TRANSPORT.test(w)) kind = kind || 'transport'; else if (KIND_CARGO.test(w)) kind = kind || 'cargo';
+    if (KIND_TRAILER.test(w)) kind = kind || 'trailer'; else if (KIND_TRANSPORT.test(w)) kind = kind || 'transport'; else if (KIND_CARGO.test(w)) kind = kind || 'cargo';
     if (AFTER_FROM.has(low) || AFTER_TO.has(low) || BEFORE_FROM.has(low) || BEFORE_TO.has(low) || NOISE.has(low)) continue;
     // ikki so'zli nomlar: "Bandar Abbos", "Sankt Peterburg", "Buyuk Britaniya"
     const two = i + 1 < tokens.length ? resolvePlace(`${w} ${tokens[i + 1]}`, { exact: true }) : null;
@@ -69,47 +71,55 @@ function cond(place, side, args) {
   return `(l.${side}_city LIKE ?)`;
 }
 
-// Bazadan e'lon qidiradi. Natija: { items, mode } — mode: exact | reverse | from | to | any | text | none
-export function searchListings(db, q, limit = 6) {
-  const base = `SELECT l.*, u.name AS owner_name, u.phone AS owner_phone FROM listings l JOIN users u ON u.id = l.owner_id WHERE l.status = 'active'`;
-  const order = ` ORDER BY (l.kind = 'cargo') DESC, l.id DESC LIMIT ${limit}`;
-  const run = (conds, args, extra = {}) => {
-    const w = [...conds];
-    const a = [...args];
-    if (q.kind || extra.kind) { w.push('l.kind = ?'); a.push(q.kind || extra.kind); }
+// Bazadan e'lon qidiradi (sahifalab). Natija: { items, mode, total, today } — mode: exact | reverse | from | to | any | text | latest | none
+// q.latest = true: yo'nalishsiz eng yangi e'lonlar ro'yxati (bot "Yuk topish" bo'limini ochganda)
+export function searchListings(db, q, limit = 6, offset = 0) {
+  const base = ` FROM listings l JOIN users u ON u.id = l.owner_id WHERE l.status = 'active'`;
+  const order = q.kind ? 'l.id DESC' : "(l.kind = 'cargo') DESC, l.id DESC";
+  const build = (conds, args, extra = {}) => {
+    const w = [...conds], a = [...args];
+    if (q.kind) w.push(kindSql(q.kind));
     if (q.truck && !extra.noTruck) { w.push('l.truck_type = ?'); a.push(q.truck); }
-    return db.prepare(base + (w.length ? ` AND ${w.join(' AND ')}` : '') + order).all(...a);
+    return { where: w.length ? ` AND ${w.join(' AND ')}` : '', args: a };
   };
+  const count = (bd) => db.prepare(`SELECT COUNT(*) AS n ${base}${bd.where}`).get(...bd.args).n;
+  const result = (bd, mode) => {
+    const total = count(bd);
+    if (!total) return null;
+    return {
+      items: db.prepare(`SELECT l.*, u.name AS owner_name, u.phone AS owner_phone ${base}${bd.where} ORDER BY ${order} LIMIT ${Number(limit)} OFFSET ${Number(offset)}`).all(...bd.args),
+      mode, total, today: db.prepare(`SELECT COUNT(*) AS n ${base}${bd.where} AND date(l.created_at) = date('now')`).get(...bd.args).n,
+    };
+  };
+  const none = { items: [], mode: 'none', total: 0, today: 0 };
   const one = (place, side) => { const a = []; return [cond(place, side, a), a]; };
 
   if (q.from && q.to) {
     for (const [mode, f, t] of [['exact', q.from, q.to], ['reverse', q.to, q.from]]) {
       const a = []; const c = [cond(f, 'from', a), cond(t, 'to', a)];
-      const items = run(c, a); if (items.length) return { items, mode };
+      const r = result(build(c, a), mode); if (r) return r;
     }
     for (const [mode, place, side] of [['from', q.from, 'from'], ['to', q.to, 'to']]) {
-      const [c, a] = one(place, side); const items = run([c], a); if (items.length) return { items, mode };
+      const [c, a] = one(place, side); const r = result(build([c], a), mode); if (r) return r;
     }
-    return { items: [], mode: 'none' };
+    return none;
   }
   const single = q.from ? [q.from, 'from', 'from'] : q.to ? [q.to, 'to', 'to'] : q.any ? [q.any, 'any', 'any'] : null;
   if (single) {
     const [place, side, mode] = single;
     let c, a;
     if (side === 'any') { a = []; c = `(${cond(place, 'from', a)} OR ${cond(place, 'to', a)})`; } else [c, a] = one(place, side);
-    let items = run([c], a);
-    if (!items.length && q.truck) items = run([c], a, { noTruck: true });
-    return { items, mode: items.length ? mode : 'none' };
+    return result(build([c], a), mode) || (q.truck && result(build([c], a, { noTruck: true }), mode)) || none;
   }
   // yo'nalish yo'q: matn bo'yicha (masalan "un", "mebel", "22 tonna tent")
-  const words = q.rest.slice(0, 3);
-  if (words.length || q.truck) {
+  const words = (q.rest || []).slice(0, 3);
+  if (words.length || (q.truck && !q.latest)) {
     const c = [], a = [];
     for (const w of words) { c.push('(l.description LIKE ? OR l.title LIKE ? OR l.from_city LIKE ? OR l.to_city LIKE ?)'); a.push(...Array(4).fill(`%${w}%`)); }
-    const items = run(c, a);
-    return { items, mode: items.length ? 'text' : 'none' };
+    return result(build(c, a), 'text') || none;
   }
-  return { items: [], mode: 'none' };
+  if (q.latest) return result(build([], []), 'latest') || none;
+  return none;
 }
 
 // ---- javobni tayyorlash (Telegram HTML) ----
@@ -130,5 +140,27 @@ export function formatItem(l, i, showContact) {
   const meta = [l.weight && `${l.weight} t`, l.truck_type, l.distance_km && `📏 ${Number(l.distance_km).toLocaleString('ru')} km`, `🕒 ${agoText(l.created_at)}`].filter(Boolean).join(' · ');
   const contact = showContact ? (l.contact || l.owner_phone) : null;
   const src = l.source === 'group' && l.source_title ? `\n    👥 ${esc(l.source_title)}` : '';
-  return `${i + 1}. ${l.kind === 'cargo' ? '📦' : '🚚'} ${head}\n    ${esc(meta)}${contact ? `\n    📞 ${esc(contact)}` : ''}${src}`;
+  return `${i + 1}. ${l.kind === 'cargo' ? '📦' : l.is_trailer ? '🚛' : '🚚'} ${head}\n    ${esc(meta)}${contact ? `\n    📞 ${esc(contact)}` : ''}${src}`;
+}
+
+// ---- videodagi kartochka ko'rinishi: bayroqlar, vazn, mashina, yuk nomi, masofa va soat, narx, vaqt ----
+const CURS = { UZS: (n) => `${n} so'm`, USD: (n) => `$${n}`, RUB: (n) => `${n} ₽` };
+export const fmtPrice = (l) => (l.price != null ? (CURS[l.currency] || CURS.UZS)(Number(l.price).toLocaleString('ru')) : null);
+export const fmtWeight = (w) => (w == null ? null : w < 1 ? `${Math.round(w * 1000)} kg` : `${w} t`);
+export function formatCard(l, i) {
+  const noRoute = l.from_city === '—' && l.to_city === '—';
+  const place = (city, country) => (city === '—' ? '—' : `${countryFlag(country)} ${esc(city)}`.trim());
+  const head = noRoute ? `📝 ${esc((l.description || '').replace(/\s+/g, ' ').slice(0, 80))}` : `${place(l.from_city, l.from_country)} → ${place(l.to_city, l.to_country)}`;
+  const hours = l.distance_km ? ` · ${(l.distance_km / 58).toFixed(1)} soat` : '';
+  const lines = [
+    `<b>${i}. ${head}</b>`,
+    l.source === 'group' ? `🔵 Telegram${l.source_title ? ` · ${esc(l.source_title)}` : ''}` : '📱 Ilova',
+    fmtWeight(l.weight) && `⚖ ${fmtWeight(l.weight)}`,
+    l.kind === 'transport' && l.is_trailer ? `🚛 Prisep${l.trailer_type ? `: ${esc(l.trailer_type)}` : ''}${l.trailer_capacity ? ` · ${l.trailer_capacity} t` : ''}` : l.truck_type && `🚚 ${esc(l.truck_type)}`,
+    l.title && `📦 ${esc(l.title)}`,
+    l.distance_km ? `📏 ${Number(l.distance_km).toLocaleString('ru')} km${hours}` : null,
+    fmtPrice(l) && `💵 ${fmtPrice(l)}`,
+    `🕒 ${agoText(l.created_at)}`,
+  ].filter(Boolean);
+  return lines.join('\n');
 }

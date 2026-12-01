@@ -64,6 +64,13 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 - **Takrorlar:** bir xil yo'nalish/yuk/aloqa 48 soat ichida (bir nechta guruhda) bir marta saqlanadi. **Eskirish:** guruh e'lonlari 4 kundan keyin avtomatik yopiladi.
 - **Jurnal** (Admin panel → 📋 Jurnal): bot e'longa o'xshagan har bir xabar bilan nima qilgani (saqlandi / takror / AI topmadi ...); o'tkazib yuborilganini "E'lon sifatida saqlash" bilan qo'lda qo'shish mumkin. Faqat e'longa o'xshagan xabarlar yoziladi, oxirgi 300 tasi saqlanadi.
 
+## Tezkor qidiruv oqimi va Prisep
+
+- Bot menyusida **Tezkor qidiruv** tugmasi: Yuk topish / Transport topish / Prisep topish → yo'nalish yozish yoki "Eng yangilar" → kartochkalar (bayroq, vazn, mashina, yuk nomi, masofa va soat, narx, vaqt), sahifalash va batafsil ko'rinish.
+- **Prisep** — alohida tur (`kind='transport'` + `is_trailer=1`): yuk mashinasi o'zi borib prisepni yuk joyiga olib boradi. Mini-ilovada Izlash, E'lonlarim, "+" va Asosiy sahifada alohida tugma; guruhdagi "prisep bor/kerak", #prisep xabarlari ham shu turga tushadi.
+- Narx valyutasi: so'm, $ va ₽ (guruh xabarlaridan ham aniqlanadi).
+- Telefon raqamlari obunasiz yopiq.
+
 ## Botga yozib e'lon qidirish
 Foydalanuvchi botga yo'nalishni yozadi ("Buxoro Eron", "Toshkent Moskva tent", "из Ташкента в Москву", "Taşkent'ten İran'a") — bot e'lonlarni topib, natijani tugmalar bilan qaytaradi.
 Yo'nalish qoida bilan (`server/search.js`), tushunilmasa Cloudflare Workers AI bilan (`makeAiQuery`) aniqlanadi. Telefon/aloqa faqat faol obunachiga ko'rsatiladi.

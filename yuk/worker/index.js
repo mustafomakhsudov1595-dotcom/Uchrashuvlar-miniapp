@@ -1,4 +1,4 @@
-// build: 1796145322 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796146189 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -77,6 +77,11 @@ export class Core extends DurableObject {
       const rule = parseMessage(text);
       const ai = wantAi && this.runner ? await makeAiParser(this.runner.run)(text) : [];
       return Response.json({ rule, ai, looks: looksLikeListing(text) });
+    }
+    if (url.pathname === '/diag/stt' && request.method === 'POST') { // nutqni matnga aylantirish (video ovozi uchun)
+      const { audio, language } = await request.json();
+      try { const out = await this.env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio, task: 'transcribe', ...(language && { language }) }); return Response.json({ ok: true, out }); }
+      catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 300) }); }
     }
     if (url.pathname === '/diag/budget') return Response.json(this.runner?.status() ?? null);
     if (url.pathname === '/diag/agent' && request.method === 'POST') { // AI agentni Telegramsiz sinash

@@ -260,3 +260,9 @@ export async function computeDistance(db, listingId, fetchFn = fetch) {
   db.prepare('UPDATE listings SET distance_km = ?, distance_src = ? WHERE id = ?').run(km, src, listingId);
   return { km, src };
 }
+
+// Davlat bayrog'i: "O'zbekiston" -> 🇺🇿 (noma'lum bo'lsa bo'sh)
+export function countryFlag(name) {
+  const iso = COUNTRY_ISO[String(name || '').toLowerCase().replace(/[ʻʼ’`´‘]/g, "'")];
+  return iso ? String.fromCodePoint(...[...iso].map((c) => 127397 + c.charCodeAt(0))) : '';
+}
