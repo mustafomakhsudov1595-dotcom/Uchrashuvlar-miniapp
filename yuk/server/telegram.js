@@ -629,7 +629,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   // Batafsil ko'rinish: asl matn, hisoblagichlar va amallar
   const eventCount = (id, kind) => db.prepare('SELECT COUNT(*) AS n FROM listing_events WHERE listing_id = ? AND kind = ?').get(id, kind).n;
   const msgLink = (l) => (l.source === 'group' && String(l.source_chat).startsWith('-100') && l.source_msg ? `https://t.me/c/${String(l.source_chat).slice(4)}/${l.source_msg}` : null); // yozgan odamning guruhdagi xabari
-  function detailView(l, idx, lang, phone) {
+  function detailView(l, idx, lang, phone, places) {
     const F = fl(lang);
     const card = formatCard(l, idx);
     const original = l.description ? `\n\n${esc((phone === undefined ? maskContacts(l.description) : l.description).slice(0, 700))}` : ''; // raqam bosilgandagina asl matn ochiladi
@@ -637,8 +637,15 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
     const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}` }],
-      [{ text: bx(lang).loc, callback_data: `loc:${l.id}` }, { text: F.stale, callback_data: `old:${l.id}` }],
+      [{ text: bx(lang).loc, callback_data: `loc:${l.id}:${idx}` }, { text: F.stale, callback_data: `old:${l.id}` }],
       [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
+    if (places) { // lokatsiya ko'rinishi: shu xabarning o'zida joylar va xarita havolalari (Google Maps, Yandex Navigator) + Orqaga
+      const lines = places.map((p) => `${p.label}: <b>${esc(p.city)}</b>`).join('\n');
+      const links = places.map((p) => [
+        { text: `🗺 Google Maps · ${p.city}`, url: `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}` },
+        { text: `🧭 Yandex · ${p.city}`, url: `https://yandex.com/maps/?rtext=~${p.lat},${p.lon}&rtt=auto` }]);
+      return { text: `${text}\n\n${lines || bx(lang).noLoc}`, rows: [...links, [{ text: F.up, callback_data: `d:${l.id}:${idx}` }]] };
+    }
     if (phone !== undefined) return { text, rows: [[{ text: F.up, callback_data: `d:${l.id}:${idx}` }]] }; // raqam ko'rinishida faqat Orqaga: oldingi (yashirin) ko'rinishga qaytaradi
     return { text, rows };
   }
@@ -689,18 +696,16 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       await say(chatId, rows.length ? bx(lang).gotoAsk : F.noContact, rows.length ? { inline_keyboard: rows } : undefined);
       return true;
     }
-    if (action === 'loc') { // yuklash (va tushirish) joyi lokatsiyasi
+    if (action === 'loc') { // lokatsiya: shu xabar tahrirlanadi (alohida xabar yuborilmaydi)
       await ack();
-      let sent = 0;
+      const places = [];
       for (const [city, country, label] of [[l.from_city, l.from_country, bx(lang).locFrom], [l.to_city, l.to_country, bx(lang).locTo]]) {
         if (!city || city === '—') continue;
         const g = await geocode(db, city, country).catch(() => null);
-        if (!g) continue;
-        await say(chatId, `${label}: <b>${esc(city)}</b>`);
-        await api('sendLocation', { chat_id: chatId, latitude: g.lat, longitude: g.lon });
-        sent++;
+        if (g) places.push({ label, city, lat: g.lat, lon: g.lon });
       }
-      if (!sent) await say(chatId, bx(lang).noLoc);
+      const v = detailView(l, Number(a2) || 1, lang, undefined, places);
+      await edit(v.text, v.rows);
       return true;
     }
     const markEvent = (kind) => db.prepare('INSERT OR IGNORE INTO listing_events (listing_id, tg_id, kind, at) VALUES (?,?,?,?)').run(l.id, cb.from.id, kind, new Date().toISOString());
@@ -728,7 +733,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (action === 'old') { // "e'lon eskirgan": 2 xil foydalanuvchi bildirsa e'lon yopiladi
       markEvent('stale');
       const n = eventCount(l.id, 'stale');
-      if (n >= 2) { db.prepare("UPDATE listings SET status = 'closed' WHERE id = ?").run(l.id); await ack(F.closed, true); await edit(`${formatCard(l, Number(a2) || 1)}\n\n<i>${F.closed}</i>`); }
+      if (n >= 2 || isAdminTg(cb.from.id)) { // admin bossa darhol yopiladi (boshqalarga ko'rinmaydi), oddiy foydalanuvchilardan 2 ta bildirish kerak
+         db.prepare("UPDATE listings SET status = 'closed' WHERE id = ?").run(l.id); await ack(F.closed, true); await edit(`${formatCard(l, Number(a2) || 1)}\n\n<i>${F.closed}</i>`); }
       else await ack(F.thanks, true);
       return true;
     }
