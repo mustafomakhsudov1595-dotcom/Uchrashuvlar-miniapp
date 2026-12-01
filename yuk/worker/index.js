@@ -1,4 +1,4 @@
-// build: 1796153617 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796154418 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings } from '../server/db.js';
 import { createApp } from '../server/app.js';

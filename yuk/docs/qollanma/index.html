@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YukFarGo — video qo'llanma</title>
+<style>
+  :root { --bg:#0e1621; --panel:#17212b; --bubble:#182533; --mine:#2b5278; --brand1:#5b3df5; --brand2:#8f6cff; --txt:#e8eef5; --mut:#7d8e9f; --btn:#2b394a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { width:100%; height:100%; background:#0b0f16; font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans","Apple Color Emoji","Noto Color Emoji",sans-serif; color:var(--txt); overflow:hidden; }
+  #app { position:relative; width:405px; height:720px; margin:0 auto; background:var(--bg); display:flex; flex-direction:column; overflow:hidden; }
+  header { height:56px; background:var(--panel); display:flex; align-items:center; gap:10px; padding:0 12px; flex:none; border-bottom:1px solid #0b121a; }
+  header .back { font-size:22px; color:#6ab3f3; }
+  .ava { width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg,var(--brand1),var(--brand2)); display:grid; place-items:center; font-size:20px; }
+  header b { font-size:16px; display:block; } header small { color:var(--mut); font-size:12px; }
+  #chat { flex:1; overflow:hidden; padding:10px 10px 6px; display:flex; flex-direction:column; justify-content:flex-end; gap:6px; background:radial-gradient(circle at 20% 10%,#14202d,#0e1621 60%); }
+  #scroll { display:flex; flex-direction:column; gap:6px; overflow:hidden; }
+  .row { display:flex; flex-direction:column; align-items:flex-start; max-width:92%; animation:pop .25s ease-out; }
+  .row.me { align-items:flex-end; align-self:flex-end; }
+  @keyframes pop { from { opacity:0; transform:translateY(8px) scale(.98); } to { opacity:1; transform:none; } }
+  .bubble { background:var(--bubble); border-radius:14px; padding:7px 11px; font-size:13.5px; line-height:1.38; white-space:pre-line; word-break:break-word; }
+  .me .bubble { background:var(--mine); }
+  .bubble b { font-weight:700; } .bubble code { background:#0b121a; padding:1px 5px; border-radius:5px; font-family:ui-monospace,monospace; font-size:12.5px; }
+  .bubble .time { float:right; margin:6px 0 0 10px; font-size:10.5px; color:var(--mut); }
+  .ikb { width:100%; display:flex; flex-direction:column; gap:3px; margin-top:3px; }
+  .ikb .r { display:flex; gap:3px; }
+  .ikb button, #kb button { flex:1; border:0; background:rgba(40,56,76,.92); color:#cfe3f7; border-radius:9px; padding:9px 6px; font-size:13px; font-family:inherit; position:relative; transition:transform .12s, background .12s; }
+  .pressed { background:#4a6d94 !important; transform:scale(.96); }
+  #kb { flex:none; background:var(--panel); padding:6px; display:flex; flex-direction:column; gap:5px; min-height:52px; }
+  #kb .r { display:flex; gap:5px; } #kb button { background:var(--btn); color:#e8eef5; padding:12px 6px; font-size:13.5px; }
+  #input { flex:none; height:46px; background:var(--panel); display:flex; align-items:center; gap:10px; padding:0 10px; border-top:1px solid #0b121a; }
+  #input .field { flex:1; height:34px; border-radius:17px; background:#0e1621; display:flex; align-items:center; padding:0 14px; font-size:14px; color:var(--txt); overflow:hidden; white-space:nowrap; }
+  #input .ph { color:#566676; } #input .open { background:linear-gradient(135deg,var(--brand1),var(--brand2)); padding:7px 12px; border-radius:16px; font-size:13px; font-weight:600; }
+  #cap { position:absolute; left:10px; right:10px; top:62px; z-index:5; background:linear-gradient(135deg,var(--brand1),var(--brand2)); color:#fff; border-radius:14px; padding:10px 13px; font-size:14px; font-weight:600; line-height:1.35; box-shadow:0 6px 20px rgba(91,61,245,.45); opacity:0; transform:translateY(-8px); transition:all .3s; }
+  #cap.on { opacity:1; transform:none; }
+  #tap { position:absolute; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background:rgba(255,255,255,.35); border:2px solid #fff; z-index:9; pointer-events:none; opacity:0; }
+  #tap.go { animation:tap .7s ease-out; }
+  @keyframes tap { 0% { opacity:0; transform:scale(1.6); } 25% { opacity:1; } 100% { opacity:0; transform:scale(.7); } }
+  #title { position:absolute; inset:0; z-index:20; background:linear-gradient(160deg,#241a63,#5b3df5 55%,#8f6cff); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:30px; gap:14px; transition:opacity .6s; }
+  #title.off { opacity:0; pointer-events:none; }
+  #title .logo { width:96px; height:96px; border-radius:26px; background:rgba(255,255,255,.18); display:grid; place-items:center; font-size:52px; }
+  #title h1 { font-size:30px; } #title p { font-size:16px; opacity:.9; line-height:1.4; } #title small { opacity:.75; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><span class="back">‹</span><div class="ava">🚛</div><div><b>YukFarGo</b><small>bot</small></div></header>
+  <div id="cap"></div>
+  <div id="chat"><div id="scroll"></div></div>
+  <div id="kb"></div>
+  <div id="input"><div class="field" id="field"><span class="ph">Xabar</span></div><span class="open">▣ Ochish</span></div>
+  <div id="tap"></div>
+  <div id="title"><div class="logo">🚛</div><h1>YukFarGo</h1><p>Yuk va transport topish boti<br><b>Video qo'llanma</b></p><small>Telegram bot · @YukFarGo_bot</small></div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const scroll = $('#scroll'), kb = $('#kb'), cap = $('#cap'), tap = $('#tap'), field = $('#field');
+const clock = () => '12:' + String(10 + (clock.n = (clock.n || 0) + (Math.random() < .3 ? 1 : 0))).padStart(2, '0');
+let ready = false;
+
+function trim() { while (scroll.scrollHeight > $('#chat').clientHeight - 6) { const v = [...scroll.children].find((c) => !c.classList.contains('keep')); if (!v) break; scroll.removeChild(v); } }
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>');
+
+function ikb(rows, row) {
+  const box = document.createElement('div'); box.className = 'ikb';
+  for (const r of rows) { const d = document.createElement('div'); d.className = 'r'; for (const t of r) { const b = document.createElement('button'); b.textContent = t; d.appendChild(b); } box.appendChild(d); }
+  row.appendChild(box);
+}
+function bot(text, rows) {
+  const row = document.createElement('div'); row.className = 'row';
+  const b = document.createElement('div'); b.className = 'bubble'; b.innerHTML = fmt(text) + `<span class="time">${clock()}</span>`; row.appendChild(b);
+  if (rows) ikb(rows, row);
+  scroll.appendChild(row); trim(); return row;
+}
+function edit(row, text, rows) {
+  row.querySelector('.bubble').innerHTML = fmt(text) + `<span class="time">${clock()}</span>`;
+  row.querySelector('.ikb')?.remove(); if (rows) ikb(rows, row); trim();
+}
+async function type(text) {
+  field.innerHTML = '';
+  for (const ch of text) { field.textContent += ch; await sleep(75); }
+  await sleep(350);
+  const row = document.createElement('div'); row.className = 'row me';
+  row.innerHTML = `<div class="bubble">${esc(text)}<span class="time">${clock()}</span></div>`;
+  scroll.appendChild(row); trim();
+  field.innerHTML = '<span class="ph">Xabar</span>';
+}
+function setKb(rows) {
+  kb.innerHTML = '';
+  for (const r of rows || []) { const d = document.createElement('div'); d.className = 'r'; for (const t of r) { const b = document.createElement('button'); b.textContent = t; d.appendChild(b); } kb.appendChild(d); }
+}
+async function pressBtn(label, scope) {
+  const all = [...(scope || document).querySelectorAll('button')].filter((b) => b.textContent.trim() === label);
+  const b = all[all.length - 1]; if (!b) throw new Error('tugma yo\'q: ' + label);
+  const rc = b.getBoundingClientRect(), app = $('#app').getBoundingClientRect();
+  tap.style.left = rc.left - app.left + rc.width / 2 + 'px'; tap.style.top = rc.top - app.top + rc.height / 2 + 'px';
+  tap.classList.remove('go'); void tap.offsetWidth; tap.classList.add('go');
+  b.classList.add('pressed'); await sleep(450); b.classList.remove('pressed');
+}
+async function say(label, userText) { // pastki menyu tugmasi bosiladi: foydalanuvchi xabari sifatida ko'rinadi
+  await pressBtn(label, kb);
+  const row = document.createElement('div'); row.className = 'row me';
+  row.innerHTML = `<div class="bubble">${esc(label)}<span class="time">${clock()}</span></div>`; scroll.appendChild(row); trim();
+}
+async function caption(text, ms = 2600) { cap.textContent = text; cap.classList.add('on'); await sleep(ms); }
+const hide = () => cap.classList.remove('on');
+window.ready = () => ready;
+
+const MENU = [['🔍 Tezkor qidiruv'], ["📢 Mening e'lonlarim", "➕ E'lon qo'shish"], ['🤖 AI yordamchi', '❓ Yordam'], ['⚙️ Sozlamalar'], ['🛠 Admin panel']];
+const C1 = '🇺🇿 Buxoro → 🇮🇷 Saraxs\n🔵 Telegram · Olot Bojxona Posti\n🚚 Tent, Ref\n⚖ 22 t\n📏 629 km · 10.9 soat\n🕒 8 daqiqa oldin';
+const C2 = '🇺🇿 Toshkent → 🇮🇷 Lutfobot\n🔵 Telegram · Olot Bojxona Posti\n🚚 Tent\n📏 1 880 km · 32.4 soat\n🕒 10 daqiqa oldin';
+const C3 = '🇺🇿 Buxoro → 🇮🇷 Tehron\n🔵 Telegram · Olot Bojxona Posti\n🚚 Ref\n📏 1 644 km · 28.3 soat\n🕒 12 daqiqa oldin';
+const ORIG = '🇺🇿 Buxor 🇮🇷 Lutfobot saraks\n📦 Yuk bor\n🚚 Tent Ref\n💵 Joyida\n';
+const ORIG_MASK = ORIG + '+••• •• •••••\nSrochna furalar kerak';
+const ORIG_OPEN = ORIG + '+998938200831\nSrochna furalar kerak';
+
+async function main() {
+  await sleep(3200); $('#title').classList.add('off'); await sleep(900);
+
+  // 1) Boshlash
+  await caption("1-qadam. Botni oching va /start bosing", 2200);
+  await type('/start'); hide(); await sleep(400);
+  bot('🌐 **Tilni tanlang**');
+  setKb([["🇺🇿 O'zbekcha", '🇺🇿 Ўзбекча'], ['🇷🇺 Русский', '🇬🇧 English'], ['فارسی 🇮🇷', '🇹🇷 Türkçe']]);
+  await caption("Qulay tilni tanlang", 1800);
+  await say("🇺🇿 O'zbekcha"); hide(); await sleep(500);
+  bot("🔐 **Xavfsizlik tizimining yangilanishi** tufayli quyidagi tugmani bosish orqali telefon raqamingizni saqlashingizni so'raymiz.");
+  setKb([['📱 Telefon raqamni yuborish']]);
+  await caption("Telefon raqamingizni bir marta yuboring", 2000);
+  await say('📱 Telefon raqamni yuborish'); hide(); await sleep(600);
+  bot("✅ **Muvaffaqiyatli ro'yxatdan o'tdingiz!** Pastdagi menyudan foydalaning.");
+  setKb(MENU.slice(0, 4));
+  await caption("Asosiy menyu tayyor: hammasi bot ichida ishlaydi", 2800); hide();
+
+  // 2) Tezkor qidiruv
+  await caption("2-qadam. Yuk qidirish: «Tezkor qidiruv»", 2000);
+  await say('🔍 Tezkor qidiruv'); hide(); await sleep(400);
+  bot('Kerakli qidiruv bo\'limini tanlang');
+  setKb([['📦 Yuk topish'], ['🚚 Moshina topish'], ['🚛 Prisep topish'], ['⬅️ Orqaga']]);
+  await caption("Yuk, moshina yoki prisep bo'limini tanlang", 2400);
+  await say('📦 Yuk topish'); hide(); await sleep(400);
+  bot('📦 **Yuk topish.** Yo\'nalishni yozing, masalan: `Uzb Eron`');
+  setKb([['🚙 Avto turini o\'zgartirish'], ['⬅️ Orqaga']]);
+  await caption("Yo'nalishni yozing: «Uzb Eron» — O'zbekistonning istalgan joyidan Eronga", 3000);
+  await type('Uzb Eron'); hide(); await sleep(500);
+  bot('🔎 **3 ta e\'lon topildi**, 3 tasi bugungi');
+  await sleep(300);
+  const c1 = bot('**1.** ' + C1, [['Batafsil']]); await sleep(350);
+  const c2 = bot('**2.** ' + C2, [['Batafsil']]); await sleep(350);
+  const c3 = bot('**3.** ' + C3, [['Batafsil'], ["Ko'proq ko'rsatish (4 - 9)"]]);
+  await caption("Faqat siz yozgan yo'nalishdagi yuklar chiqadi — har biri alohida xabarda", 3200); hide();
+
+  // 3) Batafsil
+  await caption("3-qadam. «Batafsil» — to'liq ma'lumot", 2000);
+  const tgt = [c1, c2, c3].find((r) => r.isConnected) || c3; tgt.classList.add('keep');
+  const T = tgt === c1 ? C1 : tgt === c2 ? C2 : C3, N = tgt === c1 ? '**1.** ' : tgt === c2 ? '**2.** ' : '**3.** ';
+  await pressBtn('Batafsil', tgt);
+  edit(tgt, N + T + '\n\n' + ORIG_MASK + '\n\n👀 1   📞 0', [['📞 Telefon raqam', '↗️ Xabarga o\'tish'], ['🚩 E\'lon eskirgan'], ['⬅️ Orqaga']]);
+  await caption("Xabar tahrirlanadi, telefon raqamlar yashirin turadi", 3000);
+  await pressBtn('📞 Telefon raqam', tgt); hide();
+  edit(tgt, N + T + '\n\n' + ORIG_OPEN + '\n\n👀 1   📞 1', [['⬅️ Orqaga']]);
+  await caption("«Telefon raqam» bosilsa raqamlar shu xabarning o'zida ochiladi", 3200); hide();
+  await pressBtn('⬅️ Orqaga', tgt);
+  edit(tgt, N + T + '\n\n' + ORIG_MASK + '\n\n👀 1   📞 1', [['📞 Telefon raqam', '↗️ Xabarga o\'tish'], ['🚩 E\'lon eskirgan'], ['⬅️ Orqaga']]);
+  await sleep(700);
+  await caption("«Xabarga o'tish» — guruhdagi asl xabar yoki mini ilova", 2400);
+  await pressBtn('↗️ Xabarga o\'tish', tgt);
+  edit(tgt, N + T + '\n\n' + ORIG_MASK + '\n\n👀 1   📞 1', [['📱 Ilovada ochish'], ['💬 Guruhdagi xabar'], ['⬅️ Orqaga']]);
+  await caption("Tugmalar almashadi: «Ilovada ochish» yoki yuk yozgan odamning guruhdagi xabari", 3400); hide();
+  await pressBtn('⬅️ Orqaga', tgt);
+  edit(tgt, N + T + '\n\n' + ORIG_MASK + '\n\n👀 1   📞 1', [['📞 Telefon raqam', '↗️ Xabarga o\'tish'], ['🚩 E\'lon eskirgan'], ['⬅️ Orqaga']]);
+  await caption("Yuk qolmagan bo'lsa «E'lon eskirgan» ni bosing — e'lon yopiladi", 3000); hide();
+  await pressBtn('⬅️ Orqaga', tgt);
+  edit(tgt, N + T, [['Batafsil']]);
+  await sleep(600);
+  await say('⬅️ Orqaga'); // qidiruv bo'limidan chiqish
+  setKb([['📦 Yuk topish'], ['🚚 Moshina topish'], ['🚛 Prisep topish'], ['⬅️ Orqaga']]);
+  bot('Kerakli qidiruv bo\'limini tanlang'); await sleep(400);
+  await caption("Moshina va Prisep qidirish ham xuddi shunday ishlaydi", 2800); hide();
+  await say('⬅️ Orqaga'); setKb(MENU.slice(0, 4)); bot('🏠 Asosiy menyu'); await sleep(500);
+
+  // 4) E'lon qo'shish
+  await caption("4-qadam. E'lon qo'shish — mini ilovasiz, bot ichida", 2400);
+  await say("➕ E'lon qo'shish"); hide();
+  bot("Qaysi turdagi e'lon qo'shmoqchisiz?");
+  setKb([["📦 Yuk e'loni"], ["🚚 Transport e'loni"], ["🚛 Prisep e'loni"], ['⬅️ Orqaga']]);
+  await caption("Yuk, Transport yoki Prisep (mashina borib olib ketadi)", 2800); hide();
+  await say("🚛 Prisep e'loni"); await sleep(300);
+  bot("🚛 **Prisep e'loni.** Prisep turgan joyni yozing (mashina borib olib ketadi):\n`Olot Buxorodan Toshkentga prisep tent 20 tonna`");
+  setKb([['⬅️ Orqaga']]);
+  await caption("Oddiy gap bilan yozing: joy, yo'nalish, tonna, tent", 2800);
+  await type('Olot Buxorodan Toshkentga prisep tent 20 tonna'); hide(); await sleep(500);
+  const dr = bot("📝 **E'lon loyihasi**\n\n🇺🇿 Buxoro → 🇺🇿 Toshkent\n⚖ 20 t\n🚛 Prisep: Tent", [["✅ E'lon qilish", '✖ Bekor qilish']]);
+  await caption("Bot tushundi. Tekshirib, «E'lon qilish» ni bosing", 2800);
+  await pressBtn("✅ E'lon qilish", dr);
+  edit(dr, "✅ **E'lon joylandi!**\n🚛 Buxoro → Toshkent"); hide(); await sleep(1500);
+
+  // 5) E'lonlarim
+  await caption("5-qadam. Mening e'lonlarim", 1800);
+  setKb(MENU.slice(0, 4));
+  await say("📢 Mening e'lonlarim"); hide(); await sleep(300);
+  bot("📢 **Mening e'lonlarim** — faol: 1");
+  const mine = bot('**1.** 🇺🇿 Buxoro → 🇺🇿 Toshkent\n🚛 Prisep: Tent · 20 t\n🕒 hozir', [['🔒 Yopish', "🗑 O'chirish"]]);
+  await caption("E'lonni yopish yoki o'chirish mumkin", 2800);
+  await pressBtn('🔒 Yopish', mine); edit(mine, '**1.** 🇺🇿 Buxoro → 🇺🇿 Toshkent\n🚛 Prisep: Tent · 20 t\n\n🔒 E\'lon yopildi.'); hide(); await sleep(1200);
+
+  // 6) Sozlamalar, Yordam, Admin
+  await caption("6-qadam. Sozlamalar: til, telefon, rol, obuna", 2000);
+  await say('⚙️ Sozlamalar'); hide(); await sleep(300);
+  bot('⚙️ **Sozlamalar**\n\n📞 Telefon raqamingiz: **+998 90 123 45 67**', [["🌐 Tilni o'zgartirish"], ['📞 Telefon raqamim'], ['👤 Rolim'], ['💳 Obuna holati'], ['✈️ Adminga yozish']]);
+  await caption("Hozircha hamma narsa bepul 🎁", 2600); hide();
+  await caption("Savol yoki muammo bo'lsa «❓ Yordam» ni bosing", 2200);
+  await say('❓ Yordam'); hide(); await sleep(300);
+  bot('❓ **Yordam**\n\n🆘 Savol yoki muammo bo\'lsa bog\'laning:\n✈️ @YukFarGo_Admin\n📞 +998953332380', [['📖 Yordam markazi'], ['✈️ Adminga yozish']]);
+  await caption("Admin: @YukFarGo_Admin · +998 95 333 23 80", 3600); hide();
+
+  await caption("Admin panel faqat parol bilan ochiladi", 2200);
+  setKb(MENU);
+  await say('🛠 Admin panel'); hide(); await sleep(300);
+  bot('🔐 Admin parolini yozing:');
+  await type('••••••••••••'); await sleep(300);
+  bot("✅ **Admin panelga kirdingiz.** Chiqish: /adminchiqish", [['🛠 Admin panelni ochish']]);
+  await caption("To'g'ri parol — admin panel darhol ochiladi", 3000); hide();
+
+  // yakun
+  await sleep(500);
+  $('#title').innerHTML = '<div class="logo">🚛</div><h1>Tayyor!</h1><p>Yuk va transport — bir bosishda</p><p><b>@YukFarGo_bot</b></p><small>Savollar uchun: @YukFarGo_Admin · +998953332380</small>';
+  $('#title').classList.remove('off'); await sleep(4200);
+  ready = true;
+}
+main();
+</script>
+</body>
+</html>
