@@ -112,7 +112,7 @@ export function Hero({ slides, onScrollDown }) {
 export function ModeSwitch({ mode, setMode, compact }) {
   const idx = MODES.findIndex((m) => m.id === mode);
   return (
-    <div className={'modes' + (compact ? ' compact' : '')} role="tablist">
+    <div className={'modes' + (compact ? ' compact' : '')} role="tablist" style={{ '--n': MODES.length }}>
       <div className="thumb" style={{ transform: `translateX(${idx * 100}%)` }} />
       {MODES.map((m) => (
         <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'on' : ''} onClick={() => { haptic(); setMode(m.id); }}>

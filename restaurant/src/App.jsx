@@ -17,7 +17,6 @@ function orderText(o, id) {
   const L = [`Buyurtma #${id} — ${NAME}`, m.name, '', ...o.items.map((i) => `• ${i.name} × ${i.qty} = ${money(i.price * i.qty)}`), '', `Jami: ${money(o.total)}`, `Ism: ${o.name}`, `Tel: ${o.phone}`];
   if (o.address) L.push(`Manzil: ${o.address}`);
   if (o.location) L.push(`Lokatsiya: https://maps.google.com/?q=${o.location.lat},${o.location.lng}`);
-  if (o.guests) L.push(`Mehmonlar: ${o.guests}`);
   L.push(`Vaqt: ${o.when === 'asap' ? 'imkon qadar tez' : /^\d+$/.test(o.when) ? o.when + ' daqiqada' : o.when}`, `To‘lov: ${o.pay === 'cash' ? 'naqd' : 'karta'}`);
   if (o.comment) L.push(`Izoh: ${o.comment}`);
   return L.join('\n');
@@ -32,7 +31,6 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user, settings })
   const [locBusy, setLocBusy] = useState(false);
   const [when, setWhen] = useState('asap');
   const [clock, setClock] = useState('');
-  const [guests, setGuests] = useState(2);
   const [pay, setPay] = useState('cash');
   const [comment, setComment] = useState('');
   const [err, setErr] = useState('');
@@ -61,7 +59,7 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user, settings })
     try { localStorage.setItem('lenzor-profile', JSON.stringify({ name, phone, address })); } catch {}
     const order = {
       mode, name: name.trim(), phone: phone.trim(), address: address.trim(), location: loc,
-      when: clock || when, guests: mode === 'dinein' ? guests : undefined, pay, comment: comment.trim(),
+      when: clock || when, pay, comment: comment.trim(),
       items: lines.map((l) => ({ id: l.it.id, name: l.it.name, qty: l.q, price: l.it.price })), sub, fee, total,
     };
     try {
@@ -95,18 +93,9 @@ function Checkout({ lines, sub, mode, setMode, onBack, onDone, user, settings })
           <Icon n={loc ? 'check' : 'pin'} size={18} sw={1.8} />{loc ? 'Lokatsiya olindi' : locBusy ? 'Aniqlanmoqda…' : 'Lokatsiyamni yuborish'}
         </button>
       </>)}
-      {mode === 'dinein' && (
-        <div className="field"><span>Necha kishi</span>
-          <div className="stepper">
-            <button onClick={() => setGuests((g) => Math.max(1, g - 1))}><Icon n="minus" size={18} sw={2} /></button>
-            <b>{guests}</b>
-            <button onClick={() => setGuests((g) => Math.min(30, g + 1))}><Icon n="plus" size={18} sw={2} /></button>
-          </div>
-        </div>
-      )}
-      <div className="field"><span>{mode === 'dinein' ? 'Qachon kelasiz' : mode === 'pickup' ? 'Qachon olib ketasiz' : 'Qachonga yetkazilsin'}</span>
+      <div className="field"><span>{mode === 'pickup' ? 'Qachon olib ketasiz' : 'Qachonga yetkazilsin'}</span>
         <div className="chips">
-          {WHEN.filter((w) => mode !== 'dinein' || w.id !== 'asap').map((w) => (
+          {WHEN.map((w) => (
             <button key={w.id} className={!clock && when === w.id ? 'on' : ''} onClick={() => { setWhen(w.id); setClock(''); }}>{w.label}</button>
           ))}
           <input type="time" className={clock ? 'on' : ''} value={clock} onChange={(e) => setClock(e.target.value)} aria-label="Aniq vaqt" />

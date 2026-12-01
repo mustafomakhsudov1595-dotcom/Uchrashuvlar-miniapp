@@ -143,7 +143,7 @@ async function handleOrder(request, env) {
   if (!Array.isArray(o.items) || !o.items.length || o.items.length > 50) return json(env, { ok: false, error: 'Savat bo‘sh' }, 400);
   const menu = await kget(env, 'menu');
   const price = (i) => { const m = menu?.items?.find((x) => x.id === i.id && !x.hidden); return m ? m.price : Math.max(0, Number(i.price) || 0); };
-  const mode = MODES[o.mode] ? o.mode : 'delivery';
+  const mode = o.mode === 'pickup' ? 'pickup' : 'delivery';
   const clean = {
     mode, name: clip(o.name, 80), phone: clip(o.phone, 30), address: clip(o.address, 300), comment: clip(o.comment, 300),
     when: clip(o.when, 10), pay: o.pay === 'card' ? 'card' : 'cash',
@@ -254,7 +254,6 @@ function keyboard(env) {
   return { inline_keyboard: [
     [{ text: '🍽️  Menyuni ochish', web_app: u() }],
     [{ text: '🛵 Dastavka', web_app: u('delivery') }, { text: '🥡 Olib ketish', web_app: u('pickup') }],
-    [{ text: '🍽️ Zalda yeyish', web_app: u('dinein') }],
     [{ text: '📍 Manzil', url: env.MAP_URL || env.WEBAPP_URL }, { text: '📞 Aloqa', callback_data: 'contact' }],
   ] };
 }
@@ -268,7 +267,7 @@ async function sendWelcome(env, chat, user) {
     `Qanday qulay bo'lsa, shunday buyurtma bering:\n` +
     `🛵 <b>Dastavka</b> — uyingizgacha yetkazamiz\n` +
     `🥡 <b>Olib ketish</b> — tayyor bo'lganda olib keting\n` +
-    `🍽️ <b>Zalda</b> — oldindan joy band qiling\n\n` +
+    `\n` +
     `👇 Boshlash uchun <b>Menyuni ochish</b> tugmasini bosing`;
   await tgApi(env, 'sendChatAction', { chat_id: chat, action: 'upload_photo' });
   const r = await tgApi(env, 'sendPhoto', { chat_id: chat, photo: `${env.WEBAPP_URL}img/welcome.jpg`, caption, parse_mode: 'HTML', reply_markup: keyboard(env) });
@@ -321,8 +320,8 @@ async function handleSetup(url, env) {
       { command: 'start', description: 'Boshlash va menyuni ochish' }, { command: 'menu', description: 'Menyu va buyurtma' },
       { command: 'contact', description: 'Telefon va aloqa' }, { command: 'location', description: 'Restoran manzili' }] }),
     description: await tgApi(env, 'setMyDescription', { description:
-      `${name} — milliy taomlar menyusi va onlayn buyurtma.\n\n🛵 Dastavka · 🥡 Olib ketish · 🍽️ Zalda yeyish\n\nBoshlash uchun START tugmasini bosing.` }),
-    short: await tgApi(env, 'setMyShortDescription', { short_description: `${name}: menyu, dastavka, olib ketish va joy band qilish 🍽️` }),
+      `${name} — milliy taomlar menyusi va onlayn buyurtma.\n\n🛵 Dastavka · 🥡 Olib ketish\n\nBoshlash uchun START tugmasini bosing.` }),
+    short: await tgApi(env, 'setMyShortDescription', { short_description: `${name}: menyu, dastavka va olib ketish 🍽️` }),
   };
   return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json' } });
 }

@@ -110,7 +110,7 @@ function Orders({ orders, reload, loading, toast }) {
                 <div><b>№ {o.id}</b><small>{ago(o.ts)}</small></div>
                 <span className={'badge b-' + o.status}><i />{STATUS[o.status]}</span>
               </header>
-              <div className="kind"><Icon n={m.icon} size={16} sw={1.5} />{m.name}{o.guests ? ` · ${o.guests} kishi` : ''}<span><Icon n="clock" size={14} />{WHEN(o.when)}</span></div>
+              <div className="kind"><Icon n={m.icon} size={16} sw={1.5} />{m.name}<span><Icon n="clock" size={14} />{WHEN(o.when)}</span></div>
               <div className="cust">
                 <b>{o.name}</b>
                 <a href={`tel:${o.phone}`}><Icon n="phone" size={15} />{o.phone}</a>

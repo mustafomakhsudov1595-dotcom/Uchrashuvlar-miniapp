@@ -80,7 +80,7 @@ export function OrdersPage({ orders, statuses, onReorder, onMenu }) {
 export function InfoPage({ onMenu, settings }) {
   const steps = [
     { t: 'Menyudan tanlang', d: 'Taomlarni savatga qo‘shing.' },
-    { t: 'Usulni tanlang', d: 'Dastavka, olib ketish yoki zalda yeyish.' },
+    { t: 'Usulni tanlang', d: 'Dastavka yoki olib ketish.' },
     { t: 'Tasdiqlang', d: 'Buyurtmangiz tasdiqlanishi bilan Telegram orqali xabar beramiz.' },
   ];
   return (
@@ -108,7 +108,7 @@ export function InfoPage({ onMenu, settings }) {
       </div>
 
       <h3 className="blk rv">Buyurtma turlari</h3>
-      <div className="kinds rv">
+      <div className="kinds two rv">
         {MODES.map((m) => <div key={m.id}><Icon n={m.icon} size={26} sw={1.3} /><b>{m.name}</b></div>)}
       </div>
       <h3 className="blk rv">To‘lov</h3>
