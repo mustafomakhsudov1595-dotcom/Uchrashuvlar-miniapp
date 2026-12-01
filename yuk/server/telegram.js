@@ -636,7 +636,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}${phone === undefined || (phone && String(l.description || '').replace(/\D/g, '').includes(String(phone).replace(/\D/g, '').slice(-9))) ? '' : `\n\n📞 <b>${phone ? esc(phone) : esc(F.noContact)}</b>`}`;
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
-    const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}` }],
+    const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}:${idx}` }],
       [{ text: F.stale, callback_data: `old:${l.id}` }],
       [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
     if (places) { // lokatsiya ko'rinishi: shu xabarning o'zida joylar va xarita havolalari (Google Maps, Yandex Navigator) + Orqaga
@@ -693,7 +693,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       await ack();
       const link = msgLink(l);
       const rows = [...(origin ? [[{ text: F.app, web_app: { url: `${origin}/?go=listing&id=${l.id}` } }]] : []), ...(link ? [[{ text: bx(lang).toGroup, url: link }]] : [])];
-      await say(chatId, rows.length ? bx(lang).gotoAsk : F.noContact, rows.length ? { inline_keyboard: rows } : undefined);
+      const v = detailView(l, Number(a2) || 1, lang); // alohida xabar yo'q: shu xabar tahrirlanadi, tugmalar almashadi; Orqaga oldingi tugmalarni qaytaradi
+      await edit(v.text, [...rows, [{ text: F.up, callback_data: `d:${l.id}:${Number(a2) || 1}` }]]);
       return true;
     }
     if (action === 'loc') { // lokatsiya: shu xabar tahrirlanadi (alohida xabar yuborilmaydi)

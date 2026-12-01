@@ -1037,10 +1037,12 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1\s+📞 0/);
     const btns = det.reply_markup.inline_keyboard.flat();
     assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
-    await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `gt:${gid}`);   // xabarga o'tish: ikki tugma (mini ilova + guruh)
-    const two = msgs().at(-1).reply_markup.inline_keyboard.flat();
+    await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `gt:${gid}:1`);   // xabarga o'tish: ikki tugma (mini ilova + guruh)
+    assert.equal(msgs().length, 0);                                                      // alohida xabar yo'q
+    const two = calls.find((c) => c.method === 'editMessageText').reply_markup.inline_keyboard.flat();
     assert.match(two[0].web_app.url, new RegExp(`go=listing&id=${gid}`));
-    assert.equal(two[1].url, 'https://t.me/c/1234567890/100');                          // asl Telegram xabariga havola                          // asl Telegram xabariga havola
+    assert.equal(two[1].url, 'https://t.me/c/1234567890/100');
+    assert.equal(two[2].callback_data, `d:${gid}:1`);                                     // Orqaga: batafsil tugmalari qaytadi                          // asl Telegram xabariga havola                          // asl Telegram xabariga havola
     calls.length = 0; await new Promise((r) => setTimeout(r, 650)); await press(2, `bk:${gid}:1`);
     assert.match(calls.find((c) => c.method === 'editMessageText').text, /^<b>1\. /);
 
