@@ -331,22 +331,26 @@ const dateStr = (ts) => (ts ? new Date(ts + 5 * 3600000).toISOString().slice(0, 
 const dateTs = (s) => (s ? new Date(s + 'T23:59:59+05:00').getTime() : 0);
 const PCTS = [5, 10, 15, 20, 25, 30, 50];
 
-function PromoEditor({ p, onClose, onSaved }) {
+function PromoEditor({ p, catalog, onClose, onSaved }) {
   const isNew = !p;
-  const [f, setF] = useState(() => ({ code: p?.code || '', pct: p?.pct || 10, scope: p?.cats?.length ? 'cats' : 'all', cats: p?.cats || [], max: p?.max || '', exp: dateStr(p?.exp), once: p ? p.once !== false : true, active: p ? p.active !== false : true }));
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [f, setF] = useState(() => ({ code: p?.code || '', pct: p?.pct || 10, scope: p?.pids?.length || p?.cats?.length ? 'prods' : 'all',
+    pids: p?.pids?.length ? p.pids : p?.cats?.length ? catalog.filter((x) => p.cats.includes(x.cat)).map((x) => x.id) : [],
+    max: p?.max || '', exp: dateStr(p?.exp), once: p ? p.once !== false : true, active: p ? p.active !== false : true }));
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [pq, setPq] = useState('');
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const togCat = (id) => { haptic(); setF((x) => ({ ...x, cats: x.cats.includes(id) ? x.cats.filter((c) => c !== id) : [...x.cats, id] })); };
+  const togP = (id) => { haptic(); setF((x) => ({ ...x, pids: x.pids.includes(id) ? x.pids.filter((c) => c !== id) : [...x.pids, id] })); };
+  const togCat = (ids, allOn) => { haptic(); setF((x) => ({ ...x, pids: allOn ? x.pids.filter((i) => !ids.includes(i)) : [...new Set([...x.pids, ...ids])] })); };
   const code = f.code.trim().toUpperCase().replace(/\s+/g, '');
-  const ok = code.length >= 3 && f.pct >= 1 && f.pct <= 100 && (f.scope === 'all' || f.cats.length) && !busy;
+  const ok = code.length >= 3 && f.pct >= 1 && f.pct <= 100 && (f.scope === 'all' || f.pids.length) && !busy;
   const save = async () => {
     setBusy(true); setErr('');
-    const r = await api('promo', { code, pct: Number(f.pct), cats: f.scope === 'cats' ? f.cats : [], max: Number(f.max) || 0, exp: dateTs(f.exp), once: f.once, active: f.active, new: isNew });
+    const r = await api('promo', { code, pct: Number(f.pct), pids: f.scope === 'prods' ? f.pids : [], cats: [], max: Number(f.max) || 0, exp: dateTs(f.exp), once: f.once, active: f.active, new: isNew });
     if (r.ok) { notify(); onSaved(); } else { setErr(r.error === 'exists' ? 'Bunday promokod allaqachon bor' : r.error === 'code' ? 'Nom 3–20 belgi: harf, raqam, - yoki _' : r.error === 'pct' ? 'Foiz 1 dan 100 gacha' : "Saqlanmadi, qayta urinib ko'ring"); notify('error'); }
     setBusy(false);
   };
   const del = () => { const go = async () => { const r = await api('promodel', { code: p.code }); if (r.ok) { notify('warning'); onSaved(); } }; const t = `«${p.code}» o'chirilsinmi?`; tg?.showConfirm ? tg.showConfirm(t, (ok) => ok && go()) : window.confirm(t) && go(); };
   const share = () => { const u = `https://t.me/share/url?url=${encodeURIComponent('https://t.me/Shodlikmarket_bot')}&text=${encodeURIComponent(`🎟 Promokod: ${p.code}\nShodlik marketda ${p.pct}% chegirma!`)}`; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank'); };
+  const ql = pq.trim().toLowerCase();
   return (
     <Sheet onClose={onClose}>
       <h2 className="etitle">{isNew ? 'Yangi promokod' : 'Promokod'}</h2>
@@ -359,8 +363,13 @@ function PromoEditor({ p, onClose, onSaved }) {
       <div className="panel list form"><label>Foiz (%)<input type="number" inputMode="numeric" min="1" max="100" value={f.pct} onChange={(e) => set('pct', e.target.value)} /></label></div>
       <div className="pctchips">{PCTS.map((x) => <button key={x} className={Number(f.pct) === x ? 'on' : ''} onClick={() => { set('pct', x); haptic(); }}>{x}%</button>)}</div>
       <h3 className="sub">Qaysi mahsulotlarga?</h3>
-      <Seg value={f.scope} onChange={(v) => set('scope', v)} options={[['all', 'Hamma mahsulot'], ['cats', 'Tanlangan kategoriya']]} />
-      {f.scope === 'cats' && <div className="catpick">{CATS.map((c) => <button key={c.id} className={f.cats.includes(c.id) ? 'on' : ''} onClick={() => togCat(c.id)}><span>{c.icon}</span>{c.name}</button>)}</div>}
+      <Seg value={f.scope} onChange={(v) => set('scope', v)} options={[['all', 'Hamma mahsulot'], ['prods', 'Tanlangan mahsulotlar']]} />
+      {f.scope === 'prods' && <div className="prodpick">
+        <div className="pk-top"><div className="search"><span>🔍</span><input placeholder="Mahsulot qidirish…" value={pq} onChange={(e) => setPq(e.target.value)} />{pq && <button onClick={() => setPq('')}>✕</button>}</div><span className="pk-count">{f.pids.length} ta tanlandi</span></div>
+        <div className="pk-list">{CATS.map((c) => { const items = catalog.filter((x) => x.cat === c.id && (!ql || x.name.toLowerCase().includes(ql))); if (!items.length) return null; const ids = items.map((x) => x.id); const allOn = ids.every((id) => f.pids.includes(id)); return (
+          <div key={c.id}><div className="pk-cat"><span>{c.icon} {c.name}</span><button onClick={() => togCat(ids, allOn)}>{allOn ? 'Bekor' : 'Hammasi'}</button></div>
+            {items.map((x) => <button key={x.id} className={'pk-row' + (f.pids.includes(x.id) ? ' on' : '')} onClick={() => togP(x.id)}><span className={'chk' + (f.pids.includes(x.id) ? ' on' : '')}>{f.pids.includes(x.id) ? '✓' : ''}</span><Thumb p={x} /><div className="ameta"><div className="aname">{x.name}</div><div className="asub">{x.size} · <b>{fmt(x.price)}</b></div></div></button>)}</div>); })}</div>
+      </div>}
       <h3 className="sub">Shartlar</h3>
       <div className="panel list form">
         <label>Necha marta ishlatilsin<input type="number" inputMode="numeric" value={f.max} onChange={(e) => set('max', e.target.value)} placeholder="Bo'sh = cheksiz" /></label>
@@ -377,26 +386,27 @@ function PromoEditor({ p, onClose, onSaved }) {
 }
 
 function Promos() {
-  const [list, setList] = useState(null); const [edit, setEdit] = useState(undefined); const [, setV] = useState(0);
-  const load = useCallback(async () => { const [r, c] = await Promise.all([api('promos'), api('cats')]); if (c.ok) setCats(c.cats); if (r.ok) setList(r.promos); setV((v) => v + 1); }, []);
+  const [list, setList] = useState(null); const [edit, setEdit] = useState(undefined); const [, setV] = useState(0); const [catalog, setCatalog] = useState([]); const [view, setView] = useState('codes');
+  const load = useCallback(async () => { const [r, c, k] = await Promise.all([api('promos'), api('cats'), api('catalog')]); if (c.ok) setCats(c.cats); if (k.ok) setCatalog(k.products); if (r.ok) setList(r.promos); setV((v) => v + 1); }, []);
   useEffect(() => { load(); }, [load]);
-  const toggle = async (p, on) => { setList((l) => l.map((x) => (x.code === p.code ? { ...x, active: on } : x))); const r = await api('promo', { code: p.code, pct: p.pct, cats: p.cats, max: p.max, exp: p.exp, once: p.once, active: on }); if (!r.ok) load(); };
+  const toggle = async (p, on) => { setList((l) => l.map((x) => (x.code === p.code ? { ...x, active: on } : x))); const r = await api('promo', { code: p.code, pct: p.pct, pids: p.pids, cats: p.cats, max: p.max, exp: p.exp, once: p.once, active: on }); if (!r.ok) load(); };
   const status = (p) => (!p.active ? ['O‘chirilgan', 'off'] : p.exp && Date.now() > p.exp ? ['Muddati tugagan', 'off'] : p.max && p.used >= p.max ? ['Limit tugadi', 'off'] : ['Faol', 'on']);
   return (
     <div className="page">
-      <div className="large inpage"><h1>Promokod</h1>{list && <span className="cnt">{list.length} ta</span>}</div>
-      {list === null ? [0, 1].map((k) => <div key={k} className="panel order-card skel"><i /><i /></div>)
+      <div className="large inpage"><h1>Chegirmalar</h1>{view === 'codes' && list && <span className="cnt">{list.length} ta</span>}</div>
+      <div className="vseg"><Seg value={view} onChange={setView} options={[['codes', '🎟 Promokodlar'], ['rules', '🏆 Summa bo\'yicha']]} /></div>
+      {view === 'rules' ? <AutoDisc /> : list === null ? [0, 1].map((k) => <div key={k} className="panel order-card skel"><i /><i /></div>)
         : list.length === 0 ? <div className="empty"><div className="bounce">🎟</div><b>Promokod yo'q</b><span>＋ tugmasi bilan yarating: istalgan nom va foiz. Mijoz savatda kodni yozsa, chegirma avtomatik hisoblanadi.</span></div>
           : list.map((p) => { const [st, cls] = status(p); return (
             <div className={'panel promo-card ' + cls} key={p.code} onClick={() => setEdit(p)}>
               <div className="pc-top"><code>{p.code}</code><b className="pct">−{p.pct}%</b></div>
               <div className="pc-meta"><span className={'st2 ' + cls}>{st}</span>
-                <span>{p.cats?.length ? p.cats.map((id) => catOf(id)?.icon).filter(Boolean).join(' ') + ' tanlangan' : 'Hamma mahsulot'}</span></div>
+                <span>{p.pids?.length ? `${p.pids.length} ta tanlangan mahsulot` : p.cats?.length ? p.cats.map((id) => catOf(id)?.icon).filter(Boolean).join(' ') + ' kategoriya' : 'Hamma mahsulot'}</span></div>
               <div className="pc-foot"><span>Ishlatilgan: <b>{p.used}{p.max ? ' / ' + p.max : ''}</b>{p.exp ? ` · ${dateStr(p.exp)} gacha` : ''}{p.once ? ' · 1 kishiga 1 marta' : ''}</span>
                 <span onClick={(e) => e.stopPropagation()}><Switch on={p.active} onChange={(v) => toggle(p, v)} /></span></div>
             </div>); })}
-      <button className="fab" onClick={() => { setEdit(null); haptic(); }}>＋<span>Promokod</span></button>
-      {edit !== undefined && <PromoEditor p={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} />}
+      {view === 'codes' && <button className="fab" onClick={() => { setEdit(null); haptic(); }}>＋<span>Promokod</span></button>}
+      {edit !== undefined && <PromoEditor p={edit} catalog={catalog} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} />}
     </div>
   );
 }
@@ -429,22 +439,26 @@ function Stats() {
 /* ---------- Sozlamalar ---------- */
 function AutoDisc() {
   const [cfg, setCfg] = useState(null); const [busy, setBusy] = useState(false); const [saved, setSaved] = useState(false);
-  useEffect(() => { api('autodisc').then((r) => r.ok && setCfg({ enabled: r.cfg.enabled, tiers: r.cfg.tiers.map((t) => ({ min: String(t.min || ''), pct: String(t.pct) })) })); }, []);
+  const conv = (c) => ({ enabled: c.enabled, tiers: c.tiers.map((t) => ({ min: String(t.min || ''), pct: String(t.pct), mode: t.mode === 'total' ? 'total' : 'order' })) });
+  useEffect(() => { api('autodisc').then((r) => r.ok && setCfg(conv(r.cfg))); }, []);
   if (!cfg) return <div className="panel pad"><p className="muted small">Yuklanmoqda…</p></div>;
   const setT = (i, k, v) => { setSaved(false); setCfg((c) => ({ ...c, tiers: c.tiers.map((t, j) => (j === i ? { ...t, [k]: v } : t)) })); };
-  const save = async () => { setBusy(true); const r = await api('autodisc', { enabled: cfg.enabled, tiers: cfg.tiers.map((t) => ({ min: Number(t.min) || 0, pct: Number(t.pct) })) }); if (r.ok) { notify(); setSaved(true); setCfg({ enabled: r.cfg.enabled, tiers: r.cfg.tiers.map((t) => ({ min: String(t.min || ''), pct: String(t.pct) })) }); } else notify('error'); setBusy(false); };
-  const ex = (() => { const t = cfg.tiers.filter((x) => x.pct && Number(x.pct) > 0).map((x) => ({ min: Number(x.min) || 0, pct: Number(x.pct) })).sort((x, y) => x.min - y.min); return t.length ? t.map((x) => `${x.min ? fmt(x.min) + ' dan' : 'Har bir buyurtma'} → −${x.pct}%`).join(' · ') : ''; })();
+  const save = async () => { setBusy(true); const r = await api('autodisc', { enabled: cfg.enabled, tiers: cfg.tiers.map((t) => ({ min: Number(t.min) || 0, pct: Number(t.pct), mode: t.mode })) }); if (r.ok) { notify(); setSaved(true); setCfg(conv(r.cfg)); } else notify('error'); setBusy(false); };
+  const lines = cfg.tiers.filter((x) => Number(x.pct) > 0).map((x) => (x.mode === 'total' ? `🏆 Jami ${fmt(Number(x.min) || 0)} dan ortiq xarid qilgan mijozga −${x.pct}%` : Number(x.min) ? `🎁 Bir buyurtma ${fmt(Number(x.min))} dan ortiq bo'lsa −${x.pct}%` : `🎁 Har bir buyurtmaga −${x.pct}%`));
   return (
     <div className="panel pad">
-      <div className="adrow"><div><b>Avto-chegirma</b><small>Promokodsiz, xarid summasiga qarab o'zi qo'llanadi</small></div><Switch on={cfg.enabled} onChange={(v) => { setSaved(false); setCfg({ ...cfg, enabled: v }); }} /></div>
+      <div className="adrow"><div><b>Summa bo'yicha chegirma</b><small>Mijoz belgilangan summadan ko'p xarid qilsa, promokodsiz o'zi chegirma oladi</small></div><Switch on={cfg.enabled} onChange={(v) => { setSaved(false); setCfg({ ...cfg, enabled: v }); }} /></div>
       {cfg.enabled && <>
         <div className="tiers">{cfg.tiers.map((t, i) => (
-          <div className="tier" key={i}><label>Xarid kamida<input type="number" inputMode="numeric" value={t.min} onChange={(e) => setT(i, 'min', e.target.value)} placeholder="0" /><em>so'm</em></label>
-            <label className="pc">Chegirma<input type="number" inputMode="numeric" value={t.pct} onChange={(e) => setT(i, 'pct', e.target.value)} placeholder="3" /><em>%</em></label>
-            <button className="tx" onClick={() => { setSaved(false); setCfg({ ...cfg, tiers: cfg.tiers.filter((_, j) => j !== i) }); }} aria-label="O'chirish">✕</button></div>))}</div>
-        {cfg.tiers.length < 6 && <button className="addtier" onClick={() => { setSaved(false); setCfg({ ...cfg, tiers: [...cfg.tiers, { min: '', pct: '' }] }); }}>＋ Bosqich qo'shish</button>}
-        {ex && <p className="muted small left">Mijozga ko'rinadi: {ex}</p>}
-        <p className="muted small left">«Xarid kamida» 0 bo'lsa — har bir buyurtmaga. Bir nechta bosqich bo'lsa, summaga mos eng kattasi qo'llanadi. Promokod bilan qo'shilmaydi — kattasi olinadi.</p>
+          <div className="tiercard" key={i}>
+            <div className="tier"><label>Summa kamida<input type="number" inputMode="numeric" value={t.min} onChange={(e) => setT(i, 'min', e.target.value)} placeholder="0" /><em>so'm</em></label>
+              <label className="pc">Chegirma<input type="number" inputMode="numeric" value={t.pct} onChange={(e) => setT(i, 'pct', e.target.value)} placeholder="3" /><em>%</em></label>
+              <button className="tx" onClick={() => { setSaved(false); setCfg({ ...cfg, tiers: cfg.tiers.filter((_, j) => j !== i) }); }} aria-label="O'chirish">✕</button></div>
+            <div className="modeseg"><button className={t.mode === 'order' ? 'on' : ''} onClick={() => setT(i, 'mode', 'order')}>🛒 Bitta buyurtma summasi</button><button className={t.mode === 'total' ? 'on' : ''} onClick={() => setT(i, 'mode', 'total')}>🏆 Mijozning jami xaridi</button></div>
+          </div>))}</div>
+        {cfg.tiers.length < 6 && <button className="addtier" onClick={() => { setSaved(false); setCfg({ ...cfg, tiers: [...cfg.tiers, { min: '', pct: '', mode: 'order' }] }); }}>＋ Qoida qo'shish</button>}
+        {lines.length > 0 && <div className="rulesum"><b>Mijozga shunday ko'rinadi:</b>{lines.map((l) => <div key={l}>{l}</div>)}</div>}
+        <p className="muted small left"><b>Bitta buyurtma</b> — savatdagi summa shu qiymatdan oshsa. <b>Jami xarid</b> — mijozning hozirgacha (bekor qilinmagan) barcha buyurtmalari va shu buyurtma yig'indisi shu summadan oshsa: doimiy mijozlarga. «Summa» 0 bo'lsa — hammaga. Bir nechta qoida mos kelsa, eng katta foizi olinadi. Promokod bilan qo'shilmaydi — kattasi olinadi.</p>
       </>}
       <button className="cta" disabled={busy} onClick={save}>{busy ? 'Saqlanmoqda…' : saved ? '✓ Saqlandi' : 'Saqlash'}</button>
     </div>
@@ -459,8 +473,6 @@ function Settings() {
   return (
     <div className="page">
       <div className="large inpage"><h1>Sozlamalar</h1></div>
-      <h3 className="sub">Chegirma</h3>
-      <AutoDisc />
       <h3 className="sub">Adminlar</h3>
       <div className="panel list">{admins === null ? <p className="muted small">Yuklanmoqda…</p> : admins.map((x) => (
         <div className="arow" key={x.id}><div className="ameta" style={{ flex: 1 }}><div className="aname">{x.name || 'Admin'}{x.id === meId && <em>siz</em>}</div><div className="asub">{x.username ? '@' + x.username + ' · ' : ''}ID {x.id}</div></div>

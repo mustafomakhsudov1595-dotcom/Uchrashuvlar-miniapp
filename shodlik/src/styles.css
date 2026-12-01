@@ -357,7 +357,7 @@ button:active{transition:transform .12s}
 /* ombor + avto-chegirma */
 .card.out .thumb svg.art,.card.out .thumb img.main,.card.out .thumb img.bgblur{filter:grayscale(1);opacity:.45}
 .soldout{position:absolute;inset:0;display:grid;place-items:center;z-index:2;pointer-events:none}.soldout span{background:rgba(0,0,0,.72);color:#fff;font-weight:800;font-size:14px;letter-spacing:.06em;padding:8px 18px;border-radius:999px;transform:rotate(-8deg);text-transform:uppercase}
-.left{font-size:12px;font-weight:700;color:#ff8a00;margin-top:2px}.left.out{color:var(--muted)}
+.stleft{font-size:12px;font-weight:700;color:#ff8a00;margin-top:2px}.stleft.out{color:var(--muted)}
 .chip.lowc{background:rgba(255,138,0,.16);color:#ff8a00}.chip.outc{background:rgba(255,59,48,.14);color:#ff3b30}
 .qty button.lim{opacity:.35}
 .stockwarn{color:#ff3b30;font-size:12.5px;font-weight:700}

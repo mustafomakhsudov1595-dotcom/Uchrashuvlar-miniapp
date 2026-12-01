@@ -38,16 +38,16 @@ const mergeProduct = (p, o = {}, stock) => {
   return x;
 };
 const DISC = { enabled: true, tiers: [{ min: 0, pct: 3 }] }; // avto-chegirma (server bilan bir xil standart)
+let SPENT = 0; // mijozning shu paytgacha jami xaridi (server beradi)
+const basisOf = (t, subtotal) => (t.mode === 'total' ? SPENT + subtotal : subtotal);
 const calcAuto = (subtotal) => {
   if (!DISC.enabled) return { pct: 0, discount: 0 };
-  const t = (DISC.tiers || []).filter((x) => subtotal >= x.min).sort((x, y) => y.pct - x.pct)[0];
-  return t ? { pct: t.pct, discount: Math.round((subtotal * t.pct) / 100) } : { pct: 0, discount: 0 };
+  const t = (DISC.tiers || []).filter((x) => basisOf(x, subtotal) >= x.min).sort((x, y) => y.pct - x.pct)[0];
+  return t ? { pct: t.pct, discount: Math.round((subtotal * t.pct) / 100), mode: t.mode === 'total' ? 'total' : 'order' } : { pct: 0, discount: 0 };
 };
 const discText = () => {
   if (!DISC.enabled || !DISC.tiers?.length) return '';
-  const t = DISC.tiers; const f = t[0], l = t[t.length - 1];
-  const head = f.min === 0 ? `Har bir buyurtmaga ${f.pct}% chegirma` : `${fmt(f.min)} dan ortiq xaridga ${f.pct}% chegirma`;
-  return t.length > 1 ? `${head} · ${fmt(l.min)} dan ${l.pct}%` : head;
+  return DISC.tiers.slice(0, 3).map((t) => (t.mode === 'total' ? `Jami ${fmt(t.min)} dan ortiq xarid qilsangiz ${t.pct}% doimiy chegirma` : t.min === 0 ? `Har bir buyurtmaga ${t.pct}% chegirma` : `${fmt(t.min)} dan ortiq xaridga ${t.pct}% chegirma`)).join(' · ');
 };
 const applyOverrides = (o = {}, custom = [], cats, stock = {}, disc) => {
   if (disc) { DISC.enabled = !!disc.enabled; DISC.tiers = disc.tiers || []; }
@@ -164,7 +164,7 @@ function Card({ p, q, fav, onFav, onChange, onOpen, i, h }) {
         <div className="price"><b>{fmt(p.price)}</b>{disc > 0 && <s>{fmt(p.oldPrice)}</s>}</div>
         <div className="name">{p.name}</div>
         <div className="size">{p.size}</div>
-        {out ? <div className="left out">Tugadi</div> : low ? <div className="left">🔥 Qoldi: {p.stock} ta</div> : null}
+        {out ? <div className="stleft out">Tugadi</div> : low ? <div className="stleft">🔥 Qoldi: {p.stock} ta</div> : null}
       </div>
     </div>
   );
@@ -381,10 +381,12 @@ function CartPage({ items, total, change, clear, goHome, onOrdered, refresh }) {
     if (!silent) setPBusy(false);
   };
   useEffect(() => { if (applied) checkPromo(applied.code, true); }, [sig]); // eslint-disable-line
+  const [, setSp] = useState(0);
+  useEffect(() => { if (tg?.initData) fetch('/api/spent', { headers: { 'x-init-data': tg.initData } }).then((r) => r.json()).then((j) => { SPENT = j.spent || 0; setSp(SPENT); }).catch(() => {}); }, []);
   const auto = calcAuto(total); const promoD = applied?.discount || 0; const usePromo = applied && promoD > auto.discount;
-  const discount = usePromo ? promoD : auto.discount; const dpct = usePromo ? applied.pct : auto.pct; const dlabel = usePromo ? `Promokod ${applied.code}` : 'Chegirma';
+  const discount = usePromo ? promoD : auto.discount; const dpct = usePromo ? applied.pct : auto.pct; const dlabel = usePromo ? `Promokod ${applied.code}` : auto.mode === 'total' ? 'Doimiy mijoz chegirmasi' : 'Chegirma'; const demo = usePromo ? '🎟' : auto.mode === 'total' ? '🏆' : '🎁';
   const final = Math.max(0, total - discount);
-  const next = (DISC.enabled ? DISC.tiers : []).find((t) => t.min > total && t.pct > dpct);
+  const next = (DISC.enabled ? DISC.tiers : []).filter((t) => t.pct > dpct).map((t) => ({ ...t, need: t.min - basisOf(t, total) })).filter((t) => t.need > 0).sort((x, y) => x.need - y.need)[0];
   const stockBad = items.filter((i) => i.stock !== undefined && i.q > i.stock);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [manual, setManual] = useState(''); const [geo, setGeo] = useState(null); const [geoBusy, setGeoBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -454,7 +456,7 @@ function CartPage({ items, total, change, clear, goHome, onOrdered, refresh }) {
       {f.type === 'delivery' && <button className={'geo' + (geo ? ' ok' : '')} onClick={getGeo} disabled={geoBusy}><Icon n="pin" />{geo ? 'Joylashuv biriktirildi ✓' : geoBusy ? 'Aniqlanmoqda…' : 'Joylashuvimni yuborish'}</button>}
       <h3 className="sub">Promokod</h3>
       {applied ? (
-        <div className="promoapplied"><span className="pi">🎟</span><div><b>{applied.code} · −{applied.pct}%</b><small>{applied.scope ? 'Faqat: ' + applied.scope.map((id) => catOf(id)?.name).filter(Boolean).join(', ') : 'Barcha mahsulotlarga'} · −{fmt(applied.discount)}</small></div><button onClick={() => { setApplied(null); haptic(); }} aria-label="Olib tashlash">✕</button></div>
+        <div className="promoapplied"><span className="pi">🎟</span><div><b>{applied.code} · −{applied.pct}%</b><small>{applied.pids ? 'Faqat: ' + applied.pids.map((id) => CATALOG.find((x) => x.id === id)?.name).filter(Boolean).slice(0, 3).join(', ') + (applied.pids.length > 3 ? ` +${applied.pids.length - 3}` : '') : applied.scope ? 'Faqat: ' + applied.scope.map((id) => catOf(id)?.name).filter(Boolean).join(', ') : 'Barcha mahsulotlarga'} · −{fmt(applied.discount)}</small></div><button onClick={() => { setApplied(null); haptic(); }} aria-label="Olib tashlash">✕</button></div>
       ) : (
         <div className="promobox"><input value={promo} onChange={(e) => { setPromo(e.target.value); setPErr(''); }} onKeyDown={(e) => e.key === 'Enter' && promo.trim() && checkPromo(promo)} placeholder="Promokodni kiriting" autoCapitalize="characters" autoComplete="off" /><button disabled={!promo.trim() || pBusy} onClick={() => checkPromo(promo)}>{pBusy ? '…' : "Qo'llash"}</button></div>
       )}
@@ -462,10 +464,10 @@ function CartPage({ items, total, change, clear, goHome, onOrdered, refresh }) {
       {err && <div className="err">{err}</div>}
       <div className="paybox">
         <div className="sumline"><span>Mahsulotlar</span><span>{fmt(total)}</span></div>
-        {discount > 0 && <div className="sumline disc"><span>{usePromo ? '🎟' : '🎁'} {dlabel} (−{dpct}%)</span><span>−{fmt(discount)}</span></div>}
+        {discount > 0 && <div className="sumline disc"><span>{demo} {dlabel} (−{dpct}%)</span><span>−{fmt(discount)}</span></div>}
         {applied && !usePromo && <div className="sumnote">Avto-chegirma promokoddan katta, shuning uchun u qo'llandi</div>}
         <div className="sumbar"><span>{discount > 0 ? `${dpct}% chegirma bilan to'lov` : "Jami to'lov"}</span><b><Money v={final} /></b></div>
-        {next && <div className="nudge">💡 Yana <b>{fmt(next.min - total)}</b> xarid qiling — <b>{next.pct}%</b> chegirma bo'ladi</div>}
+        {next && <div className="nudge">💡 {next.mode === 'total' ? <>Jami xaridingiz {fmt(next.min)} ga yetishi uchun yana <b>{fmt(next.need)}</b> qoldi — <b>{next.pct}%</b> doimiy chegirma</> : <>Yana <b>{fmt(next.need)}</b> xarid qiling — <b>{next.pct}%</b> chegirma bo'ladi</>}</div>}
       </div>
       <button className="cta" disabled={!ok || busy} onClick={() => { haptic('medium'); setConfirm(true); }}>{busy ? 'Yuborilmoqda…' : `✅ Buyurtma berish · ${fmt(final)}`}</button>
       {stockBad.length > 0 && <div className="err">Ba'zi mahsulotlar omborda yetarli emas — sonini kamaytiring.</div>}
@@ -474,7 +476,7 @@ function CartPage({ items, total, change, clear, goHome, onOrdered, refresh }) {
           <h2 className="ctitle">Buyurtmani tasdiqlang</h2>
           <div className="panel pad2">
             <div className="sumline"><span>Jami</span><span className={discount > 0 ? 'strike' : ''}>{fmt(total)}</span></div>
-            {discount > 0 && <div className="sumline disc"><span>{usePromo ? '🎟' : '🎁'} {dpct}% chegirma</span><span>−{fmt(discount)}</span></div>}
+            {discount > 0 && <div className="sumline disc"><span>{demo} {dpct}% chegirma</span><span>−{fmt(discount)}</span></div>}
             <div className="payfinal"><span>{discount > 0 ? `${dpct}% chegirma bilan to'lov` : "To'lanadigan summa"}</span><b>= {fmt(final)}</b></div>
           </div>
           <div className="cfsum">{f.type === 'pickup' ? '🏪 Olib ketish' : `🚚 Yetkazib berish · ${WHEN[f.when]}`} · {f.pay === 'card' ? '💳 Karta' : '💵 Naqd'}<br />👤 {f.name} · 📞 {f.phone}{f.type === 'delivery' && f.address ? <><br />📍 {f.address}</> : null}</div>
@@ -507,7 +509,7 @@ function Orders({ fresh, reorder, goHome }) {
             <div className="ohead"><b>#{o.id}</b><span className={'st ' + o.status}>{em} {label}</span></div>
             <div className="odate">{new Date(o.ts).toLocaleString('uz-UZ', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · {o.type === 'pickup' ? '🏪 Olib ketish' : '🚚 Yetkazib berish'}</div>
             {o.status !== 'cancelled' && <div className="steps">{[1, 2, 3, 4].map((s) => <i key={s} className={s <= step ? 'on' : ''} />)}</div>}
-            <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}{o.discount > 0 && <li className="dsc"><span>{o.promo ? '🎟 ' + o.promo : '🎁 Chegirma'} (−{o.pct}%)</span><b>−{fmt(o.discount)}</b></li>}</ul>
+            <ul>{o.items.map((i) => <li key={i.id}><span>{i.name} × {i.q}</span><b>{fmt(i.price * i.q)}</b></li>)}{o.discount > 0 && <li className="dsc"><span>{o.promo ? '🎟 ' + o.promo : o.kind === 'total' ? '🏆 Doimiy mijoz chegirmasi' : '🎁 Chegirma'} (−{o.pct}%)</span><b>−{fmt(o.discount)}</b></li>}</ul>
             <div className="ofoot"><b>{fmt(o.total)}</b><span className="oact">{o.status === 'new' && <button className="gbtn small danger" onClick={() => cancel(o.id)}>Bekor</button>}<button className="gbtn small" onClick={() => reorder(o)}>🔁 Qayta</button></span></div>
           </div>
         );

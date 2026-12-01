@@ -44,7 +44,7 @@ async function verifyInit(env, raw) {
 const orderText = (o, forAdmin) =>
   `🛒 <b>Buyurtma #${o.id}</b> ${STATUS[o.status].t}\n\n` +
   o.items.map((i, n) => `${n + 1}. ${esc(i.name)} (${esc(i.size)}) × ${i.q} = ${fmt(i.price * i.q)}`).join('\n') +
-  (o.discount ? (o.promo ? `\n\n🎟 Promokod <b>${esc(o.promo)}</b> (−${o.pct}%): −${fmt(o.discount)}` : `\n\n🎁 Chegirma (−${o.pct}%): −${fmt(o.discount)}`) : '') + `\n\n💰 <b>Jami: ${fmt(o.total)}</b>\n` +
+  (o.discount ? (o.promo ? `\n\n🎟 Promokod <b>${esc(o.promo)}</b> (−${o.pct}%): −${fmt(o.discount)}` : `\n\n${o.kind === 'total' ? '🏆 Doimiy mijoz chegirmasi' : '🎁 Chegirma'} (−${o.pct}%): −${fmt(o.discount)}`) : '') + `\n\n💰 <b>Jami: ${fmt(o.total)}</b>\n` +
   `🚚 ${o.type === 'pickup' ? 'Olib ketish' : 'Yetkazib berish'} · 💳 ${o.pay === 'card' ? 'Karta' : 'Naqd'}\n` +
   (forAdmin ? `\n👤 ${esc(o.name)}${o.username ? ' (@' + esc(o.username) + ')' : ''}\n📞 ${esc(o.phone)}\n` : '') +
   (o.type === 'delivery' ? `⏰ ${WHEN[o.when || 'asap']}\n📍 ${esc(o.address)}${o.geo ? `\n🗺 https://maps.google.com/?q=${o.geo.lat},${o.geo.lon}` : ''}\n` : '') + (o.note ? `💬 ${esc(o.note)}\n` : '');
@@ -77,11 +77,19 @@ const getCatalog = async (env) => { const o = await getOvr(env); const st = awai
 // Avto-chegirma: xarid summasiga qarab bosqichlar (promokodsiz)
 const DEF_AUTO = { enabled: true, tiers: [{ min: 0, pct: 3 }] };
 const getAuto = async (env) => JSON.parse((await env.KV.get('autodisc')) || 'null') || DEF_AUTO;
-function calcAuto(cfg, subtotal) {
+// Summa bo'yicha chegirma. mode 'order': shu buyurtma summasi; mode 'total': mijozning jami xaridi (oldingilari + shu buyurtma)
+function calcAuto(cfg, subtotal, spent = 0) {
   if (!cfg?.enabled) return { pct: 0, discount: 0 };
-  const t = (cfg.tiers || []).filter((x) => subtotal >= x.min).sort((x, y) => y.pct - x.pct)[0];
-  return t ? { pct: t.pct, discount: Math.round((subtotal * t.pct) / 100) } : { pct: 0, discount: 0 };
+  const t = (cfg.tiers || []).filter((x) => (x.mode === 'total' ? spent + subtotal : subtotal) >= x.min).sort((x, y) => y.pct - x.pct)[0];
+  return t ? { pct: t.pct, discount: Math.round((subtotal * t.pct) / 100), mode: t.mode === 'total' ? 'total' : 'order' } : { pct: 0, discount: 0 };
 }
+async function getSpent(env, uid) { // mijozning bekor qilinmagan buyurtmalari jami
+  const v = await env.KV.get('spent:' + uid); if (v !== null) return Number(v) || 0;
+  const ids = JSON.parse((await env.KV.get('u:' + uid)) || '[]'); let s = 0;
+  for (const id of ids) { const o = JSON.parse((await env.KV.get('o:' + id)) || 'null'); if (o && o.status !== 'cancelled') s += o.total; }
+  await env.KV.put('spent:' + uid, String(s)); return s;
+}
+async function spentAdd(env, uid, delta) { const s = await getSpent(env, uid); await env.KV.put('spent:' + uid, String(Math.max(0, s + delta))); }
 async function stockAdd(env, items, sign) { // sign +1 qaytarish, -1 ayirish; faqat sanalayotgan mahsulotlar uchun
   const st = await getStock(env); const low = []; let ch = false;
   for (const i of items) if (st[i.id] !== undefined) { st[i.id] = Math.max(0, st[i.id] + sign * i.q); ch = true; if (sign < 0 && st[i.id] <= 3) low.push([i.name, st[i.id]]); }
@@ -103,8 +111,9 @@ const tashkent = (ts) => new Date(ts + 5 * 3600 * 1000).toISOString().slice(0, 1
 const getPromos = async (env) => JSON.parse((await env.KV.get('promos')) || '{}');
 const normCode = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
 const CODE_RE = /^[\p{L}\p{N}_-]{3,20}$/u;
-function promoDiscount(promo, items) { // items: {price,q,cat}
-  const base = items.filter((i) => !promo.cats?.length || promo.cats.includes(i.cat)).reduce((s, i) => s + i.price * i.q, 0);
+function promoDiscount(promo, items) { // items: {id,price,q,cat}; chegirma faqat tanlangan mahsulotlarga (pids), eski kodlarda kategoriyalarga (cats)
+  const eligible = (i) => (promo.pids?.length ? promo.pids.includes(i.id) : promo.cats?.length ? promo.cats.includes(i.cat) : true);
+  const base = items.filter(eligible).reduce((s, i) => s + i.price * i.q, 0);
   return { base, discount: Math.round((base * promo.pct) / 100) };
 }
 async function checkPromo(env, codeRaw, uid, items) {
@@ -116,7 +125,7 @@ async function checkPromo(env, codeRaw, uid, items) {
   if (pr.once && (pr.usedBy || []).includes(uid)) return { ok: false, reason: 'used' };
   const { base, discount } = promoDiscount(pr, items);
   if (!discount) return { ok: false, reason: 'noitems' };
-  return { ok: true, code, pct: pr.pct, discount, base, scope: pr.cats?.length ? pr.cats : null };
+  return { ok: true, code, pct: pr.pct, discount, base, scope: pr.cats?.length ? pr.cats : null, pids: pr.pids?.length ? pr.pids : null };
 }
 async function promoUse(env, o, delta) { // delta +1 ishlatildi, -1 qaytarildi (buyurtma bekor bo'lsa)
   if (!o.promo) return; const promos = await getPromos(env); const pr = promos[o.promo]; if (!pr) return;
@@ -128,7 +137,7 @@ async function promoUse(env, o, delta) { // delta +1 ishlatildi, -1 qaytarildi (
 async function setStatus(env, id, st) {
   const o = JSON.parse((await env.KV.get('o:' + id)) || 'null'); if (!o || !STATUS[st]) return null;
   const prev = o.status; o.status = st; await env.KV.put('o:' + id, JSON.stringify(o));
-  if (st === 'cancelled' && prev !== 'cancelled') { await promoUse(env, o, -1); await stockAdd(env, o.items, +1); } else if (prev === 'cancelled' && st !== 'cancelled') { await promoUse(env, o, 1); await stockAdd(env, o.items, -1); }
+  if (st === 'cancelled' && prev !== 'cancelled') { await promoUse(env, o, -1); await stockAdd(env, o.items, +1); await spentAdd(env, o.uid, -o.total); } else if (prev === 'cancelled' && st !== 'cancelled') { await promoUse(env, o, 1); await spentAdd(env, o.uid, o.total); await stockAdd(env, o.items, -1); }
   for (const [c, m] of o.adminMsgs || []) await tg(env, 'editMessageText', { chat_id: c, message_id: m, parse_mode: 'HTML', text: orderText(o, true), reply_markup: adminKb(o) });
   await tg(env, 'sendMessage', { chat_id: o.uid, parse_mode: 'HTML', text: `📦 <b>Buyurtma #${o.id}</b>\n${STATUS[st].t}\n\n${STATUS[st].u}` });
   return o;
@@ -166,15 +175,15 @@ async function createOrder(env, user, b) {
   if (!items.length || !name || phone.replace(/\D/g, '').length < 9 || (type === 'delivery' && !address && !geo)) return null;
   const stNow = await getStock(env); const short = items.filter((i) => stNow[i.id] !== undefined && i.q > stNow[i.id]).map((i) => ({ id: i.id, name: i.name, left: stNow[i.id] }));
   if (short.length) return { error: 'stock', short };
-  const subtotal = items.reduce((s, i) => s + i.price * i.q, 0); const auto = calcAuto(await getAuto(env), subtotal);
+  const subtotal = items.reduce((s, i) => s + i.price * i.q, 0); const spentSoFar = await getSpent(env, user.id); const auto = calcAuto(await getAuto(env), subtotal, spentSoFar);
   let pm = null; if (b.promo) { pm = await checkPromo(env, b.promo, user.id, items); if (!pm.ok) return { error: 'promo', reason: pm.reason }; if (pm.discount <= auto.discount) pm = null; } // ikkalasi qo'shilmaydi: kattasi qo'llanadi
-  const disc = pm ? { promo: pm.code, pct: pm.pct, discount: pm.discount } : auto.discount ? { pct: auto.pct, discount: auto.discount, auto: true } : {};
+  const disc = pm ? { promo: pm.code, pct: pm.pct, discount: pm.discount } : auto.discount ? { pct: auto.pct, discount: auto.discount, auto: true, kind: auto.mode } : {};
   const n = Number((await env.KV.get('counter')) || 1000) + 1; await env.KV.put('counter', String(n));
   const o = { id: String(n), uid: user.id, username: user.username || '', name, phone, address, type,
     pay: b.pay === 'card' ? 'card' : 'cash', geo, when: ['asap', 'evening', 'tomorrow'].includes(b.when) ? b.when : 'asap', note: String(b.note || '').slice(0, 300), items,
     subtotal, total: subtotal - (disc.discount || 0), ...disc, status: 'new', ts: Date.now(), adminMsgs: [] };
   if (pm) await promoUse(env, o, 1);
-  const low = await stockAdd(env, items, -1);
+  const low = await stockAdd(env, items, -1); await spentAdd(env, user.id, o.total);
   const key = 'u:' + user.id; const list = JSON.parse((await env.KV.get(key)) || '[]'); list.unshift(o.id);
   await env.KV.put(key, JSON.stringify(list.slice(0, 30)));
   for (const a of await getAdmins(env)) {
@@ -188,7 +197,7 @@ async function createOrder(env, user, b) {
   return o;
 }
 
-const publicOrder = ({ id, items, total, status, ts, type, pay, address, promo, pct, discount, auto }) => ({ id, items: items.map(({ cat, ...r }) => r), total, status, ts, type, pay, address, promo, pct, discount, auto });
+const publicOrder = ({ id, items, total, status, ts, type, pay, address, promo, pct, discount, auto, kind }) => ({ id, items: items.map(({ cat, ...r }) => r), total, status, ts, type, pay, address, promo, pct, discount, auto, kind });
 
 async function api(env, req, url) {
   if (url.pathname === '/api/catalog') { const r = json({ overrides: await getOvr(env), custom: await getCustom(env), cats: await getCats(env), stock: await getStock(env), disc: await getAuto(env) }); r.headers.set('cache-control', 'public, max-age=20'); return r; }
@@ -199,9 +208,10 @@ async function api(env, req, url) {
   const user = await verifyInit(env, req.headers.get('x-init-data'));
   if (!user) return json({ error: 'auth' }, 401);
   if (url.pathname.startsWith('/api/admin/')) return adminApi(env, req, url, user);
+  if (url.pathname === '/api/spent') return json({ spent: await getSpent(env, user.id) });
   if (url.pathname === '/api/promo' && req.method === 'POST') {
     const b = await req.json(); const cat = await getCatalog(env); const items = [];
-    for (const r of b.items || []) { const p = cat.find((x) => x.id === Number(r.id) && !x.hidden); if (p) items.push({ price: p.price, q: Math.min(99, Math.max(1, Number(r.q) | 0)), cat: p.cat }); }
+    for (const r of b.items || []) { const p = cat.find((x) => x.id === Number(r.id) && !x.hidden); if (p) items.push({ id: p.id, price: p.price, q: Math.min(99, Math.max(1, Number(r.q) | 0)), cat: p.cat }); }
     const c = await checkPromo(env, b.code, user.id, items); return json(c, c.ok ? 200 : 400);
   }
   if (url.pathname === '/api/order' && req.method === 'POST') {
@@ -213,7 +223,7 @@ async function api(env, req, url) {
     const { id } = await req.json(); const o = JSON.parse((await env.KV.get('o:' + id)) || 'null');
     if (!o || o.uid !== user.id) return json({ error: 'not found' }, 404);
     if (o.status !== 'new') return json({ error: 'locked' }, 409);
-    o.status = 'cancelled'; await env.KV.put('o:' + id, JSON.stringify(o)); await promoUse(env, o, -1); await stockAdd(env, o.items, +1);
+    o.status = 'cancelled'; await env.KV.put('o:' + id, JSON.stringify(o)); await promoUse(env, o, -1); await stockAdd(env, o.items, +1); await spentAdd(env, o.uid, -o.total);
     for (const [c, m] of o.adminMsgs || []) await tg(env, 'editMessageText', { chat_id: c, message_id: m, parse_mode: 'HTML', text: '🚫 <b>MIJOZ BEKOR QILDI</b>\n\n' + orderText(o, true) });
     await tg(env, 'sendMessage', { chat_id: user.id, parse_mode: 'HTML', text: `📦 <b>Buyurtma #${o.id}</b>\n${STATUS.cancelled.t}` });
     return json({ ok: true });
@@ -302,8 +312,8 @@ async function adminApi(env, req, url, user) {
     const pct = Math.round(Number(body.pct)); if (!(pct >= 1 && pct <= 100)) return json({ error: 'pct' }, 400);
     const cats = await getCats(env); const promos = await getPromos(env); const old = promos[code];
     if (old && body.new) return json({ error: 'exists' }, 409);
-    const exp = Number(body.exp) > 0 ? Number(body.exp) : 0;
-    promos[code] = { code, pct, cats: (body.cats || []).filter((c) => cats.some((x) => x.id === c)).slice(0, 30), max: Math.max(0, Number(body.max) | 0), exp, once: body.once !== false, active: body.active !== false, used: old?.used || 0, usedBy: old?.usedBy || [], ts: old?.ts || Date.now() };
+    const allIds = new Set((await getCatalog(env)).map((x) => x.id)); const exp = Number(body.exp) > 0 ? Number(body.exp) : 0;
+    promos[code] = { code, pct, pids: [...new Set((body.pids || []).map(Number))].filter((id) => allIds.has(id)).slice(0, 300), cats: (body.cats || []).filter((c) => cats.some((x) => x.id === c)).slice(0, 30), max: Math.max(0, Number(body.max) | 0), exp, once: body.once !== false, active: body.active !== false, used: old?.used || 0, usedBy: old?.usedBy || [], ts: old?.ts || Date.now() };
     await env.KV.put('promos', JSON.stringify(promos)); return json({ ok: true });
   }
   if (path === 'promodel' && req.method === 'POST') { const promos = await getPromos(env); delete promos[normCode(body.code)]; await env.KV.put('promos', JSON.stringify(promos)); return json({ ok: true }); }
@@ -315,7 +325,7 @@ async function adminApi(env, req, url, user) {
   }
   if (path === 'autodisc') {
     if (req.method === 'POST') {
-      const tiers = (Array.isArray(body.tiers) ? body.tiers : []).map((t) => ({ min: Math.max(0, Math.floor(Number(t.min) || 0)), pct: Math.round(Number(t.pct)) })).filter((t) => t.pct >= 1 && t.pct <= 90).slice(0, 6).sort((x, y) => x.min - y.min);
+      const tiers = (Array.isArray(body.tiers) ? body.tiers : []).map((t) => ({ min: Math.max(0, Math.floor(Number(t.min) || 0)), pct: Math.round(Number(t.pct)), mode: t.mode === 'total' ? 'total' : 'order' })).filter((t) => t.pct >= 1 && t.pct <= 90).slice(0, 6).sort((x, y) => x.min - y.min);
       const cfg = { enabled: body.enabled !== false && tiers.length > 0, tiers }; await env.KV.put('autodisc', JSON.stringify(cfg)); return json({ ok: true, cfg });
     }
     return json({ cfg: await getAuto(env) });
