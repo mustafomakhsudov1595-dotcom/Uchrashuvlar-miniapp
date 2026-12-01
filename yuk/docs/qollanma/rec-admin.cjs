@@ -5,7 +5,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 1, recordVideo: { dir, size: { width: 1080, height: 1920 } } });
+  const ctx = await browser.newContext({ viewport: { width: 405, height: 877 }, deviceScaleFactor: 1, recordVideo: { dir, size: { width: 1080, height: 2340 } } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERR', e.message));
   await page.goto('http://localhost:3111/?go=admin');
