@@ -611,11 +611,11 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const F = fl(lang);
     const card = formatCard(l, idx);
     const original = l.source === 'group' ? `\n\n${esc((l.description || '').slice(0, 700))}` : l.description ? `\n\n${esc(l.description.slice(0, 700))}` : '';
-    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}`;
+    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}`;
     const msgUrl = msgLink(l);
-    const rows = [[{ text: F.phone, callback_data: `ph:${l.id}` }, msgUrl ? { text: F.goto, url: msgUrl } : origin ? { text: F.goto, web_app: { url: `${origin}/?go=listing&id=${l.id}` } } : { text: F.goto, callback_data: `ph:${l.id}` }],
-      [{ text: bx(lang).loc, callback_data: `loc:${l.id}` }, { text: F.stale, callback_data: `old:${l.id}` }],
-      [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
+    // Batafsil: faqat ikki yo'l — mini ilovada ochish va guruhdagi asl xabarga o'tish (+ Orqaga)
+    const rows = [[...(origin ? [{ text: F.app, web_app: { url: `${origin}/?go=listing&id=${l.id}` } }] : []), ...(msgUrl ? [{ text: F.goto, url: msgUrl }] : [])].filter(Boolean),
+      [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]].filter((r) => r.length);
     return { text, rows };
   }
 

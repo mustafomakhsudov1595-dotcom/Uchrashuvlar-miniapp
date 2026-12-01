@@ -1031,9 +1031,10 @@ test("tezkor qidiruv oqimi (video): bo'lim -> kartochkalar -> Batafsil -> telefo
     const gid = db.prepare("SELECT id FROM listings WHERE source = 'group' ORDER BY id LIMIT 1").get().id;
     await new Promise((r) => setTimeout(r, 650)); calls.length = 0; await press(2, `d:${gid}:1`);
     const det = calls.find((c) => c.method === 'editMessageText');
-    assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1\s+📞 0/);
+    assert.match(det.text, /buxorodan lutfobodga yuk bor 0 &lt;b&gt;/); assert.match(det.text, /👀 1/);
     const btns = det.reply_markup.inline_keyboard.flat();
-    assert.deepEqual(btns.map((b) => b.text), ['📞 Telefon raqam', '↗️ Xabarga o\'tish', '📍 Lokatsiya', '🚩 E\'lon eskirgan', '⬅️ Orqaga']);
+    assert.deepEqual(btns.map((b) => b.text), ['📱 Ilovada ochish', '↗️ Xabarga o\'tish', '⬅️ Orqaga']);   // faqat ikki yo'l: mini ilova va guruh xabari
+    assert.match(btns[0].web_app.url, new RegExp(`go=listing&id=${gid}`));
     assert.equal(btns[1].url, 'https://t.me/c/1234567890/100');                          // asl Telegram xabariga havola
     calls.length = 0; await new Promise((r) => setTimeout(r, 650)); await press(2, `bk:${gid}:1`);
     assert.match(calls.find((c) => c.method === 'editMessageText').text, /^<b>1\. /);
