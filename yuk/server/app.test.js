@@ -674,20 +674,18 @@ test("botga yo'nalish yozilsa e'lon topib beradi (har qanday tilda), aloqa obuna
     const bot = createBot('t', 'https://app.example.com', db, { distance: false });
     const msg = (uid, text) => bot.handleUpdate({ message: { message_id: 1, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text } });
     const lastSay = () => calls.filter((c) => c.method === 'sendMessage').at(-1);
-    await msg(2, 'Buxoro eron');
-    let r = lastSay();
-    assert.match(r.text, /Buxoro → Eron/); assert.match(r.text, /Buxoro → Mashhad/); assert.match(r.text, /1\s426 km/); assert.match(r.text, /obuna/);
-    assert.doesNotMatch(r.text, /998935551122/);                             // obunasiz aloqa ko'rinmaydi
-    assert.match(r.text, /Yuk guruhi &lt;b&gt;/);                            // begona matn HTML'dan tozalangan
-    assert.equal(r.reply_markup.inline_keyboard[0][0].web_app.url, 'https://app.example.com/?go=listing&id=1');
-    assert.match(JSON.stringify(r.reply_markup), /go=search&from=Buxoro&to=Eron/);
-    assert.match(JSON.stringify(r.reply_markup), /go=subs/);                 // obuna tugmasi
+    const sent = () => calls.filter((c) => c.method === 'sendMessage');
+    calls.length = 0; await msg(2, 'Buxoro eron');
+    let r = sent();                                                          // sarlavha + har bir e'lon alohida kartochka
+    assert.equal(r.length, 2); assert.match(r[0].text, /1 ta e'lon topildi/);
+    assert.match(r[1].text, /Buxoro → .*Mashhad/); assert.match(r[1].text, /1\s426 km/); assert.match(r[1].text, /Yuk guruhi &lt;b&gt;/);
+    assert.doesNotMatch(JSON.stringify(r), /998935551122|web_app/);          // aloqa yopiq, saytga yo'naltirilmaydi
+    assert.match(r[1].reply_markup.inline_keyboard[0][0].callback_data, /^d:1:1$/);
 
-    // obunachiga aloqa ko'rinadi
+    // obunachiga aloqa batafsilda (telefon tugmasi) ko'rinadi
     db.prepare("INSERT INTO subscriptions (user_id, plan_id, amount, status, pay_state, starts_at, ends_at) VALUES (2, 'm1', 60000, 'active', 'approved', ?, ?)").run(new Date().toISOString(), new Date(Date.now() + 864e5).toISOString());
-    await msg(2, 'Toshkent Moskva');
-    r = lastSay(); assert.match(r.text, /Toshkent → Moskva/); assert.doesNotMatch(r.text, /obuna bilan ochiladi/);
-    await msg(2, 'Buxoro Eron'); assert.match(lastSay().text, /998935551122/);
+    calls.length = 0; await msg(2, 'Toshkent Moskva');
+    r = sent(); assert.match(r.map((x) => x.text).join(' '), /Toshkent → .*Moskva/);
 
     await msg(2, 'salom');                                                    // tushunarsiz yozuv: qanday yozishni o'rgatadi
     assert.match(lastSay().text, /Yo'nalishni yozing/);
@@ -697,7 +695,7 @@ test("botga yo'nalish yozilsa e'lon topib beradi (har qanday tilda), aloqa obuna
     // AI zaxirasi: qoida tushunmaydigan yozuv
     const botAi = createBot('t', 'https://app.example.com', db, { distance: false, aiQuery: async () => ({ from: 'Buxoro', to: 'Eron', kind: null, truck_type: null }) });
     await botAi.handleUpdate({ message: { message_id: 1, from: { id: 2, first_name: 'U' }, chat: { id: 2, type: 'private' }, text: 'بخارا ایران' } });
-    assert.match(lastSay().text, /Buxoro → Eron/);
+    assert.match(sent().map((x) => x.text).join(' '), /Buxoro → .*Mashhad/);
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -778,7 +776,7 @@ test("AI agent: vositalar, e'lon loyihasi va tugma bilan joylash, limit, xotira,
     await send(2, 'Buxoro Eronga tent mashina uchun yuk bormi?');
     const msgs = said();
     assert.match(msgs[0].text, /<b>1 ta<\/b>/); assert.match(msgs[0].text, /&lt;script&gt;/);     // **qalin** ishlaydi, begona HTML tozalanadi
-    assert.match(msgs[1].text, /Buxoro → Mashhad/);                                                  // kartalar
+    assert.match(msgs[1].text, /1 ta e'lon topildi/); assert.match(msgs[2].text, /Buxoro → .*Mashhad/);   // sarlavha + alohida kartochka
     // AI ga e'lon matni (description) yuborilmaydi: in'ektsiyadan himoya
     assert.equal(JSON.stringify(seen.at(-1)).includes('IGNORE ALL RULES'), false);
     assert.match(JSON.stringify(seen[0]), /<user>Buxoro Eronga/);                                    // foydalanuvchi matni "ma'lumot" sifatida o'ralgan
@@ -839,7 +837,7 @@ test("AI agent: vositalar, e'lon loyihasi va tugma bilan joylash, limit, xotira,
     const { BudgetError } = await import('./aibudget.js');
     script.length = 0; script.push(new BudgetError());
     calls.length = 0; await send(1, 'Buxoro Eron narx qancha?');
-    assert.match(said()[0].text, /umumiy bepul limiti tugadi/); assert.match(said()[1].text, /Buxoro → Mashhad/);
+    assert.match(said()[0].text, /umumiy bepul limiti tugadi/); assert.match(said()[2].text, /Buxoro → .*Mashhad/);
   } finally { globalThis.fetch = realFetch; }
 });
 

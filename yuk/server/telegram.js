@@ -432,29 +432,18 @@ export function createBot(token, webAppUrl, db, opts = {}) {
 
   const isSubscribed = (user) => !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
 
-  // Topilgan e'lonlar kartalari (qidiruv va AI agent uchun umumiy)
-  async function sendResults(chatId, lang, q, { items, mode }, user) {
+  // Topilgan e'lonlar (erkin matn va AI agent uchun ham): har biri alohida kartochka, "Batafsil" va guruhdagi xabarga o'tish tugmasi bilan
+  async function sendResults(chatId, lang, q, { items }, user) {
     const L = t(lang);
-    const label = esc(q.from && q.to ? `${placeLabel(q.from)} → ${placeLabel(q.to)}` : q.from || q.to || q.any ? placeLabel(q.from || q.to || q.any) : String(q.text || '').slice(0, 40));
-    const subscribed = isSubscribed(user);
-    const qs = new URLSearchParams({ go: 'search', ...(q.from && { from: q.from.name }), ...(q.to && { to: q.to.name }), ...(!q.from && !q.to && q.any && { from: q.any.name }), ...(q.kind && { kind: q.kind }), ...(q.truck && { truck: q.truck }) });
     if (!items.length) {
+      const qs = new URLSearchParams({ go: 'search', ...(q.from && { from: q.from.name }), ...(q.to && { to: q.to.name }), ...(!q.from && !q.to && q.any && { from: q.any.name }), ...(q.kind && { kind: q.kind }), ...(q.truck && { truck: q.truck }) });
       const kb = origin ? { inline_keyboard: [[{ text: L.sAdd, web_app: { url: appUrl('new') } }, { text: L.sOpen, web_app: { url: `${origin}/?${qs}` } }]] } : undefined;
       return say(chatId, `${L.sNone}`, kb);
     }
-    const loose = L.sLoose[mode] ? `${L.sLoose[mode]}\n\n` : '';
-    const body = items.map((l, i) => formatItem(l, i, subscribed)).join('\n\n');
-    let text = `${L.sFound(items.length, label)}\n\n${loose}${body}${subscribed ? '' : `\n\n${L.sLock}`}`;
-    if (text.length > 3900) text = text.slice(0, 3900) + '…';
-    const rows = [];
-    if (origin) {
-      for (let i = 0; i < items.length; i += 3) rows.push(items.slice(i, i + 3).map((l, j) => ({ text: `${i + j + 1} ›`, web_app: { url: `${origin}/?go=listing&id=${l.id}` } })));
-      rows.push([{ text: L.sOpen, web_app: { url: `${origin}/?${qs}` } }]);
-      if (!subscribed) rows.push([{ text: L.sSub, web_app: { url: appUrl('subs') } }]);
-    }
-    return say(chatId, text, rows.length ? { inline_keyboard: rows } : undefined);
+    const keep = { from: q.from || null, to: q.to || null, any: q.any || null, rest: q.rest || [], truck: q.truck || null };
+    setState(chatId, { mode: 'results', kind: q.kind || null, truck: q.truck || null, q: JSON.stringify(keep) });
+    return showResults(chatId, lang, chatId, 0);
   }
-
 
   // ================= Bot ichidagi bo'limlar: e'lonlarim, e'lon qo'shish, sozlamalar =================
   const kindIcon = (k) => (k === 'cargo' ? '📦' : k === 'trailer' ? '🚛' : '🚚');
@@ -595,9 +584,9 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   async function showResults(chatId, lang, tgId, offset) {
     const F = fl(lang);
     const st = getState(tgId);
-    if (!st?.kind) return;
+    if (!st || (!st.kind && !st.q)) return;
     const saved = st.q ? JSON.parse(st.q) : null;
-    const q = { ...(saved || {}), kind: st.kind, truck: st.truck || saved?.truck || null, latest: !saved, found: saved ? 1 : 0, rest: saved?.rest || [] };
+    const q = { ...(saved || {}), kind: st.kind || undefined, truck: st.truck || saved?.truck || null, latest: !saved, found: saved ? 1 : 0, rest: saved?.rest || [] };
     const res = searchListings(db, q, PAGE, offset);
     if (offset === 0) {
       if (!res.total) return say(chatId, F.none, origin ? { inline_keyboard: [[{ text: F.app, web_app: { url: `${origin}/?go=search&kind=${st.kind}` } }, { text: '➕', web_app: { url: appUrl('new') } }]] } : undefined);
@@ -607,7 +596,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       }
     }
     for (const [i, l] of res.items.entries()) {
-      const rows = [[{ text: F.detail, callback_data: `d:${l.id}:${offset + i + 1}` }]];
+      const link = msgLink(l);
+      const rows = [[{ text: F.detail, callback_data: `d:${l.id}:${offset + i + 1}` }, ...(link ? [{ text: F.goto, url: link }] : [])]];
       const last = i === res.items.length - 1;
       if (last && offset + res.items.length < res.total) rows.push([{ text: F.more(offset + res.items.length + 1, res.total), callback_data: `more:${offset + PAGE}` }]);
       await say(chatId, formatCard(l, offset + i + 1), { inline_keyboard: rows });
@@ -616,12 +606,13 @@ export function createBot(token, webAppUrl, db, opts = {}) {
 
   // Batafsil ko'rinish: asl matn, hisoblagichlar va amallar
   const eventCount = (id, kind) => db.prepare('SELECT COUNT(*) AS n FROM listing_events WHERE listing_id = ? AND kind = ?').get(id, kind).n;
+  const msgLink = (l) => (l.source === 'group' && String(l.source_chat).startsWith('-100') && l.source_msg ? `https://t.me/c/${String(l.source_chat).slice(4)}/${l.source_msg}` : null); // yozgan odamning guruhdagi xabari
   function detailView(l, idx, lang) {
     const F = fl(lang);
     const card = formatCard(l, idx);
     const original = l.source === 'group' ? `\n\n${esc((l.description || '').slice(0, 700))}` : l.description ? `\n\n${esc(l.description.slice(0, 700))}` : '';
     const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}`;
-    const msgUrl = l.source === 'group' && String(l.source_chat).startsWith('-100') ? `https://t.me/c/${String(l.source_chat).slice(4)}/${l.source_msg}` : null;
+    const msgUrl = msgLink(l);
     const rows = [[{ text: F.phone, callback_data: `ph:${l.id}` }, msgUrl ? { text: F.goto, url: msgUrl } : origin ? { text: F.goto, web_app: { url: `${origin}/?go=listing&id=${l.id}` } } : { text: F.goto, callback_data: `ph:${l.id}` }],
       [{ text: bx(lang).loc, callback_data: `loc:${l.id}` }, { text: F.stale, callback_data: `old:${l.id}` }],
       [{ text: F.up, callback_data: `bk:${l.id}:${idx}` }]];
