@@ -26,7 +26,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
@@ -428,7 +428,21 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
       link: botUsername ? `https://t.me/${botUsername}?start=${code}` : null,
     });
   });
-  app.get('/api/support', (req, res) => res.json({ url: supportUrl || (botUsername ? `https://t.me/${botUsername}` : null), bot: botUsername || null }));
+  app.get('/api/support', (req, res) => res.json({ url: supportUrl || (botUsername ? `https://t.me/${botUsername}` : null), bot: botUsername || null, phone: supportPhone || null }));
+
+  // ---- admin panelga kirish: bitta umumiy parol (ro'yxatdan o'tish kerak emas), urinishlar cheklangan ----
+  const adminTries = new Map();
+  app.post('/api/admin-login', (req, res) => {
+    const pw = String(req.body?.password || '');
+    const now = Date.now();
+    const tries = (adminTries.get(req.user.id) || []).filter((x) => now - x < 15 * 60000);
+    if (tries.length >= 5) return res.status(429).json({ error: "Ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring." });
+    const ok = adminPassword && pw.length === adminPassword.length && [...pw].every((ch, i) => ch === adminPassword[i]);
+    if (!ok) { tries.push(now); adminTries.set(req.user.id, tries); return res.status(403).json({ error: "Parol noto'g'ri" }); }
+    adminTries.delete(req.user.id);
+    run('UPDATE users SET is_admin = 1 WHERE id = ?', req.user.id);
+    res.json(publicUser(get('SELECT * FROM users WHERE id = ?', req.user.id)));
+  });
 
   // ---- rol almashtirish so'rovi ----
   app.post('/api/me/role-request', (req, res) => {

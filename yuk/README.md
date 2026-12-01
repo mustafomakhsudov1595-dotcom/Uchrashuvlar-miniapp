@@ -50,7 +50,7 @@ Diagnostika: `DIAG_KEY` sirri o'rnatilsa `/diag/state` (header `x-diag-key`) gur
 
 
 ## Admin panel va karta orqali to'lov
-- **Admin panelga kirish:** faqat bitta parol bilan. Botga `/admin PAROL` yuboriladi (parol Worker sirri `ADMIN_PASSWORD`; xabar chatdan o'chiriladi, 5 ta xato urinishdan keyin 15 daqiqa bloklanadi). Chiqish: `/adminchiqish`. Parolni almashtirish: `npx wrangler secret put ADMIN_PASSWORD`.
+- **Admin panelga kirish:** faqat bitta parol bilan. Botga `/admin PAROL` yuboriladi (parol Worker sirri `ADMIN_PASSWORD`; xabar chatdan o'chiriladi, 5 ta xato urinishdan keyin 15 daqiqa bloklanadi). Botda menyudagi **🛠 Admin panel** tugmasi (yoki mini ilovada Menyu → Admin panel) parolni so'raydi; to'g'ri parol yozgan odam administrator bo'ladi, ro'yxatdan o'tish shart emas. Chiqish: `/adminchiqish`. Parolni almashtirish: `npx wrangler secret put ADMIN_PASSWORD`.
 - **Admin panel** (Menyu → Admin panel): statistika (foydalanuvchilar, e'lonlar, daromad, grafiklar), to'lovlar navbati, foydalanuvchilar (qidiruv, obuna sovg'a qilish, bloklash), e'lonlar moderatsiyasi, karta sozlamalari, CSV eksport (fayl adminning Telegramiga yuboriladi).
 - **To'lov:** foydalanuvchi tarifni tanlaydi -> admin kartasiga o'tkazadi -> chek rasmi va/yoki karta oxirgi 4 raqamini yuboradi -> admin xabar oladi, chekni ko'rib **tasdiqlaydi yoki rad etadi** -> tasdiqlansa obuna darhol yoqiladi (rad etilsa sabab bilan foydalanuvchiga xabar boradi).
 - Karta raqami faqat bazada (Admin panel -> Karta) saqlanadi, kodda yoki GitHub'da emas.
@@ -111,3 +111,6 @@ npm test
 - `BOT_TOKEN` faqat serverdagi `.env` da turadi; frontendga, GitHub'ga va chatga tushmasin. Oshkor bo'lsa BotFather'da `/revoke` qiling.
 - Server har so'rovda Telegram `initData` imzosini yoki sessiya tokenini tekshiradi. Parollar scrypt bilan xeshlanadi, kirishda urinishlar cheklanadi.
 - Productionda `DEV_AUTH=0` bo'lsin. Ma'lumotlar `yuk.db` (SQLite) da, muntazam zaxiralang.
+
+## Qo'llab-quvvatlash
+Savol yoki muammo bo'lsa: @YukFarGo_Admin, +998953332380 (`wrangler.toml`: `SUPPORT_URL`, `SUPPORT_PHONE`). Bot yordami va mini ilova "Yordam" oynasida ko'rsatiladi.

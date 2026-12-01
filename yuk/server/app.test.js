@@ -1135,3 +1135,46 @@ test("menyu bot ichida: e'lonlarim, e'lon qo'shish (yuk/prisep), sozlamalar, lok
     assert.equal(calls.filter((c) => c.method === 'sendLocation').length, 2);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("admin panel: bitta parol (mini ilova va bot), ro'yxatdan o'tish shart emas; aloqa ma'lumoti", async () => {
+  // mini ilova
+  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true, adminTgIds: [], adminPassword: 'P4ROL-1', supportUrl: 'https://t.me/YukFarGo_Admin', supportPhone: '+998953332380', distance: false });
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}/api`;
+  const call = async (uid, method, url, body) => {
+    const r = await fetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(uid) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json() };
+  };
+  try {
+    assert.deepEqual((await call(5, 'GET', '/support')).body, { url: 'https://t.me/YukFarGo_Admin', bot: null, phone: '+998953332380' });
+    assert.equal((await call(5, 'GET', '/admin/stats')).status, 403);
+    assert.equal((await call(5, 'POST', '/admin-login', { password: 'xato' })).status, 403);
+    const ok = await call(5, 'POST', '/admin-login', { password: 'P4ROL-1' });   // onboarding o'tmagan odam ham kira oladi
+    assert.equal(ok.status, 200); assert.equal(ok.body.is_admin, true);
+    assert.equal((await call(5, 'GET', '/admin/stats')).status, 200);
+    for (let i = 0; i < 6; i++) await call(6, 'POST', '/admin-login', { password: 'x' + i });
+    assert.equal((await call(6, 'POST', '/admin-login', { password: 'P4ROL-1' })).status, 429);
+  } finally { server.close(); }
+
+  // bot
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, lang) VALUES (8, 'Odam', 'uz')").run();
+    const bot = createBot('t', 'https://app.example.com', db, { distance: false, adminClaim: 'P4ROL-1', supportUrl: 'https://t.me/YukFarGo_Admin', supportPhone: '+998953332380' });
+    const send = (text) => bot.handleUpdate({ message: { message_id: 3, from: { id: 8, first_name: 'U' }, chat: { id: 8, type: 'private' }, text } });
+    const said = () => calls.filter((c) => c.method === 'sendMessage');
+    await send('❓ Yordam');
+    assert.match(said().at(-1).text, /@YukFarGo_Admin/); assert.match(said().at(-1).text, /\+998953332380/);
+    assert.match(JSON.stringify(said().at(-1).reply_markup), /t\.me\/YukFarGo_Admin/);
+    await send('🛠 Admin panel');                                         // tugma hammaga bor: parol so'raydi
+    assert.match(said().at(-1).text, /parol/i);
+    await send('xato-parol');
+    assert.equal(db.prepare('SELECT is_admin FROM users WHERE tg_id = 8').get().is_admin, 0);
+    await send('🛠 Admin panel'); await send('P4ROL-1');                   // to'g'ri parol: admin bo'ladi, panel tugmasi chiqadi
+    assert.equal(db.prepare('SELECT is_admin FROM users WHERE tg_id = 8').get().is_admin, 1);
+    assert.match(JSON.stringify(said().at(-1).reply_markup), /go=admin/);
+  } finally { globalThis.fetch = realFetch; }
+});

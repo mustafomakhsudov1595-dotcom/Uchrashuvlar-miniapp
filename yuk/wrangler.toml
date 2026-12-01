@@ -31,4 +31,5 @@ new_sqlite_classes = ["Core"]
 ADMIN_TG_IDS = ""
 WEBAPP_URL = "https://yuk-logistika.uchrashuvlar-mini-app.workers.dev"
 BOT_USERNAME = "YukFarGo_bot"
-SUPPORT_URL = ""
+SUPPORT_URL = "https://t.me/YukFarGo_Admin"
+SUPPORT_PHONE = "+998953332380"

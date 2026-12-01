@@ -182,6 +182,7 @@ const fl = (lang) => FLOW[lang] || FLOW.uz;
 // Menyudagi "Mening e'lonlarim / E'lon qo'shish / Sozlamalar" — mini ilovasiz, bot ichida
 const BX = {
   uz: {
+    adminAsk: '🔐 Admin parolini yozing:', supportTitle: "🆘 Savol yoki muammo bo'lsa bog'laning", supportBtn: '✈️ Adminga yozish',
     mineTitle: (n) => `📢 <b>Mening e'lonlarim</b> — faol: ${n}`, mineEmpty: "Sizda hali faol e'lon yo'q. <b>➕ E'lon qo'shish</b> tugmasini bosing.",
     close: '🔒 Yopish', del: "🗑 O'chirish", closedOk: "🔒 E'lon yopildi.", deleted: "🗑 E'lon o'chirildi.",
     addSec: { cargo: "📦 Yuk e'loni", transport: "🚚 Transport e'loni", trailer: "🚛 Prisep e'loni" },
@@ -201,6 +202,7 @@ const BX = {
     loc: '📍 Lokatsiya', locFrom: '📍 Yuklash joyi', locTo: '🏁 Tushirish joyi', noLoc: 'Lokatsiyani aniqlab bo‘lmadi.',
   },
   ru: {
+    adminAsk: '🔐 Введите пароль администратора:', supportTitle: '🆘 Есть вопрос или проблема — свяжитесь', supportBtn: '✈️ Написать админу',
     mineTitle: (n) => `📢 <b>Мои объявления</b> — активных: ${n}`, mineEmpty: 'У вас пока нет активных объявлений. Нажмите <b>➕ Добавить объявление</b>.',
     close: '🔒 Закрыть', del: '🗑 Удалить', closedOk: '🔒 Объявление закрыто.', deleted: '🗑 Объявление удалено.',
     addSec: { cargo: '📦 Объявление о грузе', transport: '🚚 Объявление о транспорте', trailer: '🚛 Объявление о прицепе' },
@@ -220,6 +222,7 @@ const BX = {
     loc: '📍 Локация', locFrom: '📍 Место погрузки', locTo: '🏁 Место выгрузки', noLoc: 'Не удалось определить локацию.',
   },
   en: {
+    adminAsk: '🔐 Enter the admin password:', supportTitle: '🆘 Questions or problems? Contact us', supportBtn: '✈️ Message admin',
     mineTitle: (n) => `📢 <b>My listings</b> — active: ${n}`, mineEmpty: 'You have no active listings yet. Tap <b>➕ Add listing</b>.',
     close: '🔒 Close', del: '🗑 Delete', closedOk: '🔒 Listing closed.', deleted: '🗑 Listing deleted.',
     addSec: { cargo: '📦 Cargo listing', transport: '🚚 Truck listing', trailer: '🚛 Trailer listing' },
@@ -249,6 +252,7 @@ const isBackLabel = labelIs((x) => x.back), isTruckLabel = labelIs((x) => x.truc
 const sectionOfLabel = (text) => { for (const x of Object.values(FLOW)) for (const [k, v] of Object.entries(x.sec)) if (v === text) return k; return null; };
 const TRUCK_LIST = ['Tent', 'Ref', 'Izoterm', 'Konteyner', 'Platforma', 'Samosval', 'Sisterna', 'Labo', 'Gazel', 'Kia Bongo', 'Sprinter', 'Kichkina Isuzu'];
 const PAGE = 5;
+const ADMIN_LABEL = '🛠 Admin panel';
 const isAiLabel = (text) => Object.values(AI_TEXT).some((x) => x.label === text);
 // Oddiy yo'nalish so'rovi (tez qidiruv, AI xarajatisiz) yoki savol/amal (AI agent)?
 const AGENT_INTENT = /[?？؟]|(necha|qancha|km|masofa|narx|qanday|nima|kim\b|qaysi|nega|maslahat|bojxona|hujjat|e'lon\s*(qo'sh|ber|joyla)|joylamoq|qo'shmoq|chiqarmoq|publish|post|how|what|price|cost|distance|why|can you|help|customs|сколько|как|что|почему|цена|стоимость|расстояни|разместить|добавить|помог|хочу|таможн|документ|rahmat|salom|assalom|привет|hello|hi\b|thanks)/iu;
@@ -303,7 +307,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
     return {
       keyboard: [[{ text: m.search }], [{ text: m.mine }, { text: m.add }], [{ text: at(lang).label }, { text: m.help }], [{ text: m.settings }],
-        ...(admin && origin ? [[{ text: '🛠 Admin panel', web_app: { url: appUrl('admin') } }]] : [])],
+        [admin && origin ? { text: ADMIN_LABEL, web_app: { url: appUrl('admin') } } : { text: ADMIN_LABEL }]],
       resize_keyboard: true, is_persistent: true,
     };
   };
@@ -371,6 +375,17 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       setLang(m.from, picked[0]);
       return afterLang(m.chat.id, m.from, picked[0]);
     }
+    const stA = getState(m.from.id);
+    if (stA?.mode === 'adminpw' && !m.text.startsWith('/')) { // parol kutilmoqda
+      setState(m.from.id, { mode: null });
+      const known = isMineLabel(m.text) || isAddLabel(m.text) || isSettingsLabel(m.text) || isSearchLabel(m.text) || isHelpLabel(m.text) || isAiLabel(m.text) || isBackLabel(m.text) || m.text === ADMIN_LABEL;
+      if (!known) return claimAdmin({ ...m, text: `/admin ${m.text}` });
+    }
+    if (m.text === ADMIN_LABEL) {
+      if (isAdminTg(m.from.id)) return say(m.chat.id, '🛠 <b>Admin panel</b>', origin ? { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: appUrl('admin') } }]] } : undefined);
+      setState(m.from.id, { mode: 'adminpw', kind: null, q: null });
+      return say(m.chat.id, bx(lang).adminAsk);
+    }
     if (isMineLabel(m.text)) return showMine(m, lang);
     if (isAddLabel(m.text)) return openAdd(m, lang);
     if (isSettingsLabel(m.text)) return showSettings(m, lang);
@@ -393,7 +408,8 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       return opts.agent && needsAgent(m.text) ? agentChat(m, lang) : searchByText(m, lang);
     }
     if (isHelpLabel(m.text) || m.text.startsWith('/help')) {
-      return say(m.chat.id, t(lang).help, origin ? { inline_keyboard: [[{ text: t(lang).helpBtn, web_app: { url: appUrl('faq') } }]] } : undefined);
+      const rows = [...(origin ? [[{ text: t(lang).helpBtn, web_app: { url: appUrl('faq') } }]] : []), ...supportRows(lang)];
+      return say(m.chat.id, `${t(lang).help}${supportText(lang)}`, rows.length ? { inline_keyboard: rows } : undefined);
     }
   }
 
@@ -430,6 +446,10 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     return sendResults(m.chat.id, lang, q, res, getUser(m.from.id));
   }
 
+  // Qo'llab-quvvatlash: savol yoki muammo bo'lsa adminga yozish / qo'ng'iroq
+  const supportUser = (opts.supportUrl || '').split('/').pop();
+  const supportText = (lang) => (supportUser || opts.supportPhone ? `\n\n${bx(lang).supportTitle}:\n${supportUser ? `✈️ @${supportUser}\n` : ''}${opts.supportPhone ? `📞 ${opts.supportPhone}` : ''}` : '');
+  const supportRows = (lang) => (opts.supportUrl ? [[{ text: bx(lang).supportBtn, url: opts.supportUrl }]] : []);
   const isSubscribed = (user) => !!(user && db.prepare("SELECT 1 FROM subscriptions WHERE user_id = ? AND status = 'active' AND ends_at > ?").get(user.id, new Date().toISOString()));
 
   // Topilgan e'lonlar (erkin matn va AI agent uchun ham): har biri alohida kartochka, "Batafsil" va guruhdagi xabarga o'tish tugmasi bilan
@@ -504,7 +524,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     setState(m.from.id, { mode: null, kind: null, q: null });
     ensureUser(m.from);
     const u = getUser(m.from.id);
-    const rows = [[{ text: B.langBtn, callback_data: 'set:lang' }], [{ text: B.phoneBtn, callback_data: 'set:phone' }], [{ text: B.roleBtn, callback_data: 'set:role' }], [{ text: B.subBtn, callback_data: 'set:sub' }]];
+    const rows = [[{ text: B.langBtn, callback_data: 'set:lang' }], [{ text: B.phoneBtn, callback_data: 'set:phone' }], [{ text: B.roleBtn, callback_data: 'set:role' }], [{ text: B.subBtn, callback_data: 'set:sub' }], ...supportRows(lang)];
     return say(m.chat.id, `${B.settingsTitle}\n\n${B.phoneIs(u.phone ? esc(u.phone) : null)}${u.role ? `\n👤 ${B.roles[u.role]}` : ''}`, { inline_keyboard: rows });
   }
   async function settingsCallback(cb, lang, ack) {

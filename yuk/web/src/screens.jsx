@@ -40,6 +40,7 @@ export default function Shell({ user, setUser, onLogout }) {
       subs: <Subs {...P} />, vehicles: <Vehicles {...P} />,
       settings: <SettingsHub {...P} setUser={setUser} />, profile: <Profile {...P} setUser={setUser} />, location: <Location {...P} setUser={setUser} />,
       account: <Account {...P} onLogout={onLogout} />, groups: <Groups {...P} />, pay: <Pay {...P} id={view.id} />, admin: <Admin {...P} />, referral: <Referral {...P} />, faq: <Faq {...P} />, privacy: <Privacy {...P} />, work: <Work {...P} />,
+      adminlogin: <AdminLogin {...P} setUser={setUser} />,
       guide: <Guide {...P} onSearch={(k, truck) => { setKind(k); setStack([]); setTab('search'); sessionStorage.setItem('yuk_filter', JSON.stringify({ from: '', to: '', truck_type: truck })); }} />,
     }[view.name];
   } else if (tab === 'home') body = <Home user={user} go={go} onMenu={() => setDrawer(true)} goSearch={(k) => { setKind(k); setTab('search'); }} />;
@@ -274,7 +275,7 @@ function Menu({ user, go }) {
   const [subs] = useLoad(() => api.get('/subscriptions'), []);
   const active = subs?.active?.[0];
   const days = active && Math.max(0, Math.ceil((new Date(active.ends_at) - Date.now()) / 86400000));
-  const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['👥', 'Guruhlar', 'groups'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings'], ...(user.is_admin ? [['🛠', 'Admin panel', 'admin']] : [])];
+  const items = [['🚚', 'Transport', 'vehicles'], ['💬', 'Xabarlar', 'chats'], ['👥', 'Guruhlar', 'groups'], ['🔖', "Saralangan e'lonlarim", 'favorites'], ['⏷', 'Saqlangan filtr', 'filters'], ['💳', 'Obunalar', 'subs'], ['⚙', 'Sozlamalar', 'settings'], ...(user.is_admin ? [['🛠', 'Admin panel', 'admin']] : [['🛠', 'Admin panel (parol bilan)', 'adminlogin']])];
   return (
     <div className="pad">
       <div className="card row">{subs && (active
@@ -282,6 +283,19 @@ function Menu({ user, go }) {
         : <><b className="grow bad">Faol obuna yo'q</b><button className="btn auto sm" onClick={() => go('subs')}>Obuna bo'lish</button></>)}</div>
       {items.map(([ic, t, v]) => <button key={v} className="card row item" onClick={() => go(v)}><span className="ico sm">{ic}</span><b className="grow">{t}</b><span className="chev">›</span></button>)}
     </div>
+  );
+}
+
+/* ---------- Admin panelga parol bilan kirish ---------- */
+function AdminLogin({ back, go, setUser }) {
+  const [pw, setPw] = useState('');
+  return (
+    <div className="pad"><Back onBack={back} title="Admin panel" />
+      <div className="card">
+        <p className="muted">Admin parolini kiriting. To'g'ri parol yozgan odam administrator bo'ladi.</p>
+        <Field label="Parol"><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" /></Field>
+        <button className="btn" onClick={() => guard(async () => { const u = await api.post('/admin-login', { password: pw }); setUser(u); back(); go('admin'); })}>Kirish</button>
+      </div></div>
   );
 }
 

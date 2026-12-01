@@ -11,7 +11,7 @@ export default function App() {
 
   if (user === undefined) return <div className="center muted">Yuklanmoqda…</div>;
   if (!user) return <Auth onDone={refresh} />;
-  if (!user.onboarded) return <Onboarding user={user} onDone={setUser} onLogout={logout} />;
+  if (!user.onboarded && !user.is_admin) return <Onboarding user={user} onDone={setUser} onLogout={logout} />;
   return <Shell user={user} setUser={setUser} onLogout={logout} />;
 }
 

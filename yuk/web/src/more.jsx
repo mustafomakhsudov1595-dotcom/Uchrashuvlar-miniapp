@@ -43,6 +43,7 @@ export function HelpSheet({ onClose, go }) {
         <div className="row"><h3 className="grow">Yordam kerakmi?</h3><button className="link" onClick={onClose} aria-label="Yopish">✕</button></div>
         <p className="muted">Qo'llab-quvvatlash xizmati bilan bog'laning yoki yordam markazidan foydalaning</p>
         <button className="btn" disabled={!sup?.url} onClick={() => openLink(sup.url)}>✈ Telegram orqali yozish</button>
+        {sup?.phone && <a className="btn ghost" href={`tel:${sup.phone}`}>📞 {sup.phone}</a>}
         <button className="btn ghost" onClick={() => { onClose(); go('faq'); }}>❔ Yordam markazi</button>
       </div>
     </div>
