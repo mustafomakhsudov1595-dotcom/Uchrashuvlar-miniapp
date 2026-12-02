@@ -1313,3 +1313,12 @@ test("ulanmagan guruhdagi yuk xabari ham o'zi ulanib e'longa saqlanadi (turli yu
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source = 'group'").get().n, 3);   // 3 ta yuk saqlandi, salomlashuv emas
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("bir xabarda bir nechta manzil: «Buxoro.Olot Toshkent Eron nomer prisep» har bir yo'nalish alohida e'lon", async () => {
+  const { parseMessage } = await import('./parser.js');
+  const r = parseMessage('Buxoro.Olot Toshkent Eron nomer +998901112233 prisep tent');
+  assert.deepEqual(r.map((x) => `${x.from_city}>${x.to_city}`), ['Buxoro>Toshkent', 'Buxoro>Eron']);
+  assert.ok(r.every((x) => x.contact === '+998901112233' && x.kind === 'trailer' && x.truck_type === 'Tent'));
+  assert.deepEqual(parseMessage('Buxoro Olot Eron yuk bor tel 901112233').map((x) => `${x.from_city}>${x.to_city}`), ['Buxoro>Eron']);   // Olot — Buxoro viloyati: alohida manzil emas
+  assert.deepEqual(parseMessage('Toshkent Moskva tent 20 tonna 901112233').map((x) => `${x.from_city}>${x.to_city}`), ['Toshkent>Moskva']);
+});

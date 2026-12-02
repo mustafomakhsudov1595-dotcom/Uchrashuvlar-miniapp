@@ -1,7 +1,7 @@
 // Guruhdagi erkin matnli yuk/transport xabarini e'longa aylantiradi (ko'p tilli, qoida asosida).
 // Qoidalar tushunmagan xabar uchun bot sun'iy intellektga (ai.js) murojaat qiladi.
 // Maqsad: oddiy suhbatni e'lon deb adashmaslik, shuning uchun yo'nalish topilmasa null qaytaradi.
-import { findCity, findCountry, fuzzyCity, translit } from './geo.js';
+import { findCity, findCountry, fuzzyCity, translit, REGIONS, key as geoKey } from './geo.js';
 
 const L = "[\\p{L}'’ʻ`]"; // istalgan yozuvdagi harf
 const STOP = new Set(['tent', 'ref', 'fura', 'tonna', 'tonn', 'ton', 'tn', 'yuk', 'груз', 'тент', 'рефка', 'тонна', 'тонн', 'нужен', 'kerak', 'bor', 'narx', 'цена', 'srochno',
@@ -68,18 +68,25 @@ function placeOf(word, exact = false) {
   const city = findCity(w, { exact }); if (city) return city.name;
   const country = findCountry(w, { exact }); return country || null;
 }
+// Ikki joy bitta viloyatdami ("Buxoro" va "Olot")
+const sameRegion = (a, b) => REGIONS.some((r) => { const ks = [geoKey(r.name.replace(/ viloyati$/, '')), ...r.cities.map(geoKey)]; return ks.includes(geoKey(a)) && ks.includes(geoKey(b)); });
 function adjacentPlaces(lines) {
   for (const line of lines) {
     if (line.length > 110) continue;
     const found = [];
-    const words = line.split(/[\s,;:()«»"]+/u).filter(Boolean);
+    const words = line.split(/[\s,;:()«»"./|•]+/u).filter(Boolean); // "Buxoro.Olot" ham ikki joy
     for (let i = 0; i < words.length; i++) {
       const two = i + 1 < words.length ? (placeOf(`${words[i]} ${words[i + 1]}`, true) || twoWordWithSuffix(words[i], words[i + 1])) : null;
       const one = two ? null : placeOf(words[i]);
       const hit = two || one;
       if (hit && !found.includes(hit)) { found.push(hit); if (two) i++; }
     }
-    if (found.length >= 2) return [found[0], found[1]];
+    if (found.length >= 2) {
+      // "Buxoro.Olot Toshkent Eron": birinchisi — qayerdan (Olot shu viloyatdagi joy), qolganlari — bir nechta manzil: har biri alohida e'lon
+      const dests = found.slice(1).filter((x) => !sameRegion(found[0], x));
+      if (found.length >= 3 && dests.length >= 1) { const r = [found[0], dests[0]]; r.fan = dests.slice(1, 4); return r; }
+      return [found[0], found[1]];
+    }
   }
   return null;
 }
@@ -235,6 +242,7 @@ export function parseListing(raw, { explicit = false } = {}) {
   if (!explicit && !(f.weight || f.truck_type || f.phone || f.user || CARGO_WORD.test(text))) return null;
   const [a, b] = route.map(cityInfo);
   return {
+    fan: (route.fan || []).map((x) => cityInfo(x)), // qo'shimcha manzillar (bir xabarda bir nechta yo'nalish)
     kind: f.kind,
     from_city: a.city, from_country: a.country, to_city: b.city, to_country: b.country,
     weight: f.weight, truck_type: f.truck_type, price: f.price, currency: f.currency, title: f.title, contact: f.contact,
@@ -292,7 +300,11 @@ export function parseMessage(raw, { explicit = false } = {}) {
   const out = [];
   blocks.forEach((b, i) => {
     const r = parseListing(b, { explicit: explicit || (multi && (shared || /(\d|yuk|груз|cargo|tent|тент|ref|реф)/iu.test(b))) });
-    if (r) out.push({ ...r, contact: r.contact ?? shared ?? null, text: b.slice(0, 500), part: i });
+    if (r) {
+      const { fan = [], ...base } = r;
+      out.push({ ...base, contact: base.contact ?? shared ?? null, text: b.slice(0, 500), part: i });
+      for (const d of fan) out.push({ ...base, to_city: d.city, to_country: d.country, distance_km: null, contact: base.contact ?? shared ?? null, text: b.slice(0, 500), part: i });
+    }
   });
   // bloklarga bo'lish hech narsa bermasa butun xabarni bitta e'lon deb sinaymiz
   if (!out.length && multi) { const r = parseListing(text, { explicit }); if (r) out.push({ ...r, text: text.slice(0, 500), part: 0 }); }
