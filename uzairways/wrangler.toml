@@ -2,22 +2,38 @@ name = "uzairways"
 main = "src/index.js"
 compatibility_date = "2025-01-15"
 
-# Statik fayllar (css/js/seed rasmlari)
-[assets]
-directory = "./public"
-binding = "ASSETS"
+# CSS/JS Worker ichiga joylangan (src/generated/assets.js), boshlang'ich rasmlar KV da (npm run assets:upload).
+# Mahalliy ishlab chiqish uchun wrangler.dev.toml (Workers Assets bilan) ishlatiladi.
+[[kv_namespaces]]
+binding = "STATIC"
+id = "f2b038715538432c840b7b3eb8d6b43f"
 
-# Baza. Ishlab chiqarishda `wrangler d1 create uzairways` natijasidagi database_id ni yozing.
-[[d1_databases]]
-binding = "DB"
-database_name = "uzairways"
-database_id = "00000000-0000-0000-0000-000000000000"
-migrations_dir = "migrations"
+# Ma'lumotlar bazasi: SQLite asosidagi Durable Object (D1 API bilan mos, qo'shimcha ruxsat talab qilmaydi).
+# Jadvallar va boshlang'ich kontent birinchi so'rovda o'zi yaratiladi.
+[[durable_objects.bindings]]
+name = "DBDO"
+class_name = "Database"
 
-# Admin paneldan yuklangan rasmlar
-[[r2_buckets]]
-binding = "UPLOADS"
-bucket_name = "uzairways-uploads"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Database"]
+
+# --- Ixtiyoriy ---
+# Cloudflare D1 ishlatmoqchi bo'lsangiz (DBDO o'rniga), quyidagini oching va database_id ni yozing:
+#   npx wrangler d1 create uzairways
+#   npx wrangler d1 migrations apply uzairways --remote
+#   npx wrangler d1 execute uzairways --remote --file=seed/seed.sql
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "uzairways"
+# database_id = "..."
+# migrations_dir = "migrations"
+#
+# Rasmlar uchun R2 (dashboard'da R2 ni yoqing): npx wrangler r2 bucket create uzairways-uploads
+# R2 bo'lmasa, yuklangan rasmlar bazada saqlanadi (1.4 MB gacha).
+# [[r2_buckets]]
+# binding = "UPLOADS"
+# bucket_name = "uzairways-uploads"
 
 [observability]
 enabled = true

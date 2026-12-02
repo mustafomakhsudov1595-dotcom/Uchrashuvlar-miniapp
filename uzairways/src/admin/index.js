@@ -2,6 +2,7 @@
 import { json, html, parseCookies, clientIp, rateLimit, trimOrNull, slugify, esc } from '../lib/util.js';
 import { hashPassword, verifyPassword, createSession, clearSessionCookie, readSession, SESSION_COOKIE } from '../lib/auth.js';
 import { STATUSES, sendTelegram } from '../lib/leads.js';
+import { ASSET_V } from '../generated/assets.js';
 import { RESOURCES, SINGLES, PAGE_FIELDS, PAGE_KEYS, PAGE_LABELS, columnsOf, LANGS } from './resources.js';
 
 const ADMIN_CSP = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -9,7 +10,7 @@ const baseHeaders = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nof
 
 const page = (mode) =>
   html(
-    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0a1530"><title>Admin — Uzbekistan Airways</title><link rel="stylesheet" href="/assets/admin.css?v=1"></head><body><div id="app" data-mode="${esc(mode)}"></div><script src="/assets/admin.js?v=1"></script></body></html>`,
+    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0a1530"><title>Admin — Uzbekistan Airways</title><link rel="stylesheet" href="/assets/admin.css?v=${ASSET_V}"></head><body><div id="app" data-mode="${esc(mode)}"></div><script src="/assets/admin.js?v=${ASSET_V}"></script></body></html>`,
     200,
     baseHeaders
   );
@@ -150,6 +151,7 @@ async function meta(env) {
     refs: { direction_categories: cats.map((c) => ({ id: c.id, label: c.name_ru || c.name_uz })) },
     statuses: STATUSES,
     langs: LANGS,
+    maxUpload: uploadLimit(env),
   };
 }
 
@@ -289,6 +291,7 @@ async function resource(request, env, seg, method) {
   }
 
   if (method === 'DELETE' && id) {
+    if (t === 'direction_categories') await env.DB.prepare('UPDATE directions SET category_id = NULL WHERE category_id = ?1').bind(id).run();
     await env.DB.prepare(`DELETE FROM ${t} WHERE id = ?1`).bind(id).run();
     return apiOk({ ok: true });
   }
@@ -454,8 +457,9 @@ async function users(request, env, seg, method, me) {
   return apiErr('Not found', 404);
 }
 
-// ---------------- rasm yuklash (R2) ----------------
-const MAX_UPLOAD = 6 * 1024 * 1024;
+// ---------------- rasm yuklash (R2 yoki D1) ----------------
+// R2 ulangan bo'lsa — R2 (6 MB gacha); bo'lmasa — D1 `media` jadvali (base64, ~1.4 MB gacha).
+export const uploadLimit = (env) => (env.UPLOADS ? 6 * 1024 * 1024 : 1400 * 1024);
 
 function sniff(buf) {
   const b = new Uint8Array(buf.slice(0, 16));
@@ -469,8 +473,14 @@ function sniff(buf) {
   return null;
 }
 
+export function toBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 async function upload(request, env) {
-  if (!env.UPLOADS) return apiErr('R2 (UPLOADS) ulanmagan.', 500);
   let form;
   try {
     form = await request.formData();
@@ -479,13 +489,18 @@ async function upload(request, env) {
   }
   const file = form.get('file');
   if (!file || typeof file === 'string') return apiErr('Fayl tanlanmadi.');
-  if (file.size > MAX_UPLOAD) return apiErr('Fayl 6 MB dan oshmasin.', 413);
+  const max = uploadLimit(env);
+  if (file.size > max) return apiErr(`Fayl ${(max / 1048576).toFixed(1)} MB dan oshmasin.`, 413);
   const buf = await file.arrayBuffer();
   const kind = sniff(buf);
   if (!kind) return apiErr('Faqat JPG, PNG, WebP, GIF yoki SVG rasm yuklash mumkin.', 415);
   const d = new Date();
   const key = `uploads/${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${kind.ext}`;
-  await env.UPLOADS.put(key, buf, { httpMetadata: { contentType: kind.type } });
+  if (env.UPLOADS) {
+    await env.UPLOADS.put(key, buf, { httpMetadata: { contentType: kind.type } });
+  } else {
+    await env.DB.prepare('INSERT INTO media (key, type, data, size) VALUES (?1, ?2, ?3, ?4)').bind(key, kind.type, toBase64(buf), buf.byteLength).run();
+  }
   return apiOk({ url: `/media/${key}` }, 201);
 }
 

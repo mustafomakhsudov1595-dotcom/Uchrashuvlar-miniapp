@@ -8,8 +8,8 @@ Hammasi **bitta Cloudflare Worker**da ishlaydi — PHP hosting va MySQL kerak em
 | Ommaviy sayt (RU / UZ / EN) | Worker, server tomonda HTML, SEO (sitemap, hreflang, JSON-LD) |
 | Admin panel (`/admin`) | Worker + brauzer SPA, telefonda ham qulay |
 | JSON API (`/api/v2/...`) | Eski Laravel API v2 bilan mos |
-| Ma'lumotlar bazasi | Cloudflare **D1** (SQLite) |
-| Yuklangan rasmlar | Cloudflare **R2** (`/media/...`) |
+| Ma'lumotlar bazasi | Cloudflare **D1** (yoki SQLite Durable Object) |
+| Yuklangan rasmlar | **R2** (agar yoqilgan bo'lsa) yoki bazada (`/media/...`) |
 | Ariza bildirishnomasi | Telegram bot (admin panelda sozlanadi) |
 
 ## Nimalar bor
@@ -23,26 +23,36 @@ Hammasi **bitta Cloudflare Worker**da ishlaydi — PHP hosting va MySQL kerak em
 ```bash
 cd uzairways
 npm install
-npm run seed:build            # (ixtiyoriy) seed/seed.sql ni qayta yaratadi
-npm run db:local              # jadvallar + eski saytning namunaviy ma'lumotlari
-npm run dev                   # http://localhost:8787  → /setup da birinchi administrator
+npm run dev        # http://localhost:8787  (baza — Durable Object, jadvallar o'zi yaratiladi)
+                   # → /setup da birinchi administrator
 ```
 
-`.dev.vars` faylida `SESSION_SECRET` bo'ladi (git'ga kirmaydi). Testlar: dev server ishlab turganda `BASE=http://127.0.0.1:8787 node test/e2e.mjs`.
+`.dev.vars` faylida `SESSION_SECRET` bo'ladi (git'ga kirmaydi; namunasi: `SESSION_SECRET=istalgan-uzun-qator`).
+Testlar (dev server ishlab turganda): `npm test`  (`BASE=http://127.0.0.1:8787` bilan manzilni o'zgartirish mumkin).
 
 ## Cloudflare'ga joylash
 
+Baza sifatida **D1** tavsiya etiladi (bepul tarifda alohida, katta limit). Jadvallar va boshlang'ich kontent
+**birinchi so'rovda o'zi yaratiladi** — migratsiya buyruqlari shart emas.
+
 ```bash
 cd uzairways
-npx wrangler login                                  # yoki CLOUDFLARE_API_TOKEN muhit o'zgaruvchisi
-npx wrangler d1 create uzairways                    # chiqqan database_id ni wrangler.toml ga yozing
-npx wrangler r2 bucket create uzairways-uploads
-npx wrangler d1 migrations apply uzairways --remote
-npx wrangler d1 execute uzairways --remote --file=seed/seed.sql   # boshlang'ich kontent
+npx wrangler login                                  # yoki CLOUDFLARE_API_TOKEN (Workers + D1 + KV ruxsatlari bilan)
+npx wrangler d1 create uzairways                    # chiqqan database_id ni wrangler.toml dagi [[d1_databases]] ga yozing
+npx wrangler kv namespace create uzairways-static   # chiqqan id ni wrangler.toml dagi STATIC ga yozing
+npm run assets:upload                               # boshlang'ich rasmlarni KV ga yuklaydi
 npx wrangler secret put SESSION_SECRET              # uzun tasodifiy qator (32+ belgi)
 npx wrangler secret put SETUP_TOKEN                 # ixtiyoriy: /setup uchun kod
-npx wrangler deploy
+npm run deploy
 ```
+
+`wrangler.toml` da `[[d1_databases]]` yo'q bo'lsa, baza o'rniga **Durable Object (SQLite)** ishlatiladi.
+Bu qo'shimcha ruxsat talab qilmaydi, lekin Cloudflare **bepul** tarifida Durable Object'lar uchun akkaunt bo'yicha
+umumiy kunlik o'qish limiti bor — boshqa loyihalar bilan baham ko'rilsa, sayt 500 bera boshlashi mumkin.
+Shuning uchun ishlab chiqarishda D1 (yoki pullik tarif) tavsiya etiladi.
+
+**Rasmlar:** CSS/JS Worker ichida; `public/seed/*` KV da (yoki akkauntda Workers Assets ishlasa `[assets]` bilan).
+Admin paneldan yuklangan rasmlar R2 ulangan bo'lsa R2 da, bo'lmasa bazada (1.4 MB gacha) saqlanadi.
 
 Keyin `https://uzairways.<akkaunt>.workers.dev/setup` manzilida **birinchi administratorni darhol yarating**
 (bu sahifa faqat foydalanuvchi bo'lmaganda ochiq; `SETUP_TOKEN` bersangiz, kod ham so'raladi).
@@ -68,15 +78,16 @@ Admin → Sozlamalar → *Telegram bildirishnoma*: BotFather'dan token, chat ID 
 ## Tuzilma
 
 ```
-src/index.js        marshrutlash, sitemap, /media
+src/index.js        marshrutlash, sitemap, /media, /seed
 src/api.js          /api/v2/*
-src/lib/            data (D1), i18n, auth, leads, util
+src/lib/            data, db (D1 / Durable Object), i18n, auth, leads, util
+src/generated/      avtomatik: sql.js (sxema+seed), assets.js (CSS/JS)
 src/site/           layout, pages, icons  (ommaviy sayt)
 src/admin/          resources (maydonlar ta'rifi), index (API)
 public/assets/      site.css/js, admin.css/js
 public/seed/        eski saytdan olingan rasmlar
-migrations/         D1 sxemasi
+migrations/         D1 sxemasi (qo'lda `wrangler d1 migrations` uchun)
 seed/               seed.sql va manba JSON
 scripts/            build-seed.mjs
-test/e2e.mjs        58 ta tekshiruv
+test/e2e.mjs        59 ta tekshiruv
 ```

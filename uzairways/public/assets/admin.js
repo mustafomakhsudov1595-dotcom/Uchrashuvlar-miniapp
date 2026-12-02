@@ -367,18 +367,24 @@
     });
   }
 
-  // Telefondan olingan katta JPEG rasmlarni yuklashdan oldin kichraytirish
+  // Telefondan olingan katta JPEG rasmlarni yuklashdan oldin kichraytirish (maqsad ~1.2 MB gacha)
   async function shrink(file) {
-    if (file.type !== 'image/jpeg' || file.size < 900 * 1024) return file;
+    const target = Math.min(1.2 * 1048576, (META.maxUpload || 1400 * 1024) * 0.9);
+    if (file.type !== 'image/jpeg' || file.size <= target) return file;
     try {
       const bmp = await createImageBitmap(file);
-      const max = 2200;
-      const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
-      return blob && blob.size < file.size ? blob : file;
+      let scale = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
+      let best = file;
+      for (let i = 0; i < 6; i++) {
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', Math.max(0.6, 0.86 - i * 0.05)));
+        if (blob && blob.size < best.size) best = blob;
+        if (best.size <= target) break;
+        scale *= 0.82;
+      }
+      return best;
     } catch { return file; }
   }
 

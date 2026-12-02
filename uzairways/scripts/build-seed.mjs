@@ -1,8 +1,9 @@
 // Eski Laravel saytining ma'lumotlarini (seed/data/*.json) D1 uchun SQL ga aylantiradi.
 // Ishga tushirish:  node scripts/build-seed.mjs   →  seed/seed.sql
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const data = (f) => JSON.parse(readFileSync(join(root, 'seed/data', f), 'utf8'));
@@ -186,6 +187,38 @@ page('abouts', about);
 page('rules', rules);
 
 writeFileSync(join(root, 'seed/seed.sql'), out.join('\n') + '\n');
+
+// Worker ichiga joylanadigan variant (Durable Object SQLite birinchi ishga tushishda shuni ishlatadi)
+const stripComments = (sql) => sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+const schema = readdirSync(join(root, 'migrations'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .flatMap((f) => stripComments(readFileSync(join(root, 'migrations', f), 'utf8')).split(/;\s*\n/))
+  .map((x) => x.trim())
+  .filter(Boolean)
+  .map((x) => x.replace(/^CREATE TABLE (?!IF)/i, 'CREATE TABLE IF NOT EXISTS ').replace(/^CREATE INDEX (?!IF)/i, 'CREATE INDEX IF NOT EXISTS '));
+const seed = out.filter((x) => x.startsWith('INSERT '));
+mkdirSync(join(root, 'src/generated'), { recursive: true });
+
+// CSS/JS ni Worker ichiga joylaymiz (Workers Assets ishlatilmasa ham ishlashi uchun)
+const TYPES = { css: 'text/css; charset=utf-8', js: 'application/javascript; charset=utf-8' };
+const files = {};
+const hash = createHash('sha256');
+for (const f of readdirSync(join(root, 'public/assets')).sort()) {
+  const ext = f.split('.').pop();
+  if (!TYPES[ext]) continue;
+  const body = readFileSync(join(root, 'public/assets', f), 'utf8');
+  files[f] = { type: TYPES[ext], body };
+  hash.update(f + body);
+}
+writeFileSync(
+  join(root, 'src/generated/assets.js'),
+  `// AVTOMATIK YARATILGAN: node scripts/build-seed.mjs — qo'lda tahrirlamang\nexport const ASSET_V = '${hash.digest('hex').slice(0, 10)}';\nexport const FILES = ${JSON.stringify(files)};\n`
+);
+writeFileSync(
+  join(root, 'src/generated/sql.js'),
+  `// AVTOMATIK YARATILGAN: node scripts/build-seed.mjs — qo'lda tahrirlamang\nexport const SCHEMA = ${JSON.stringify(schema, null, 1)};\nexport const SEED = ${JSON.stringify(seed)};\n`
+);
 console.log(`seed/seed.sql tayyor: ${out.length} qator`);
 if (missing.size) console.warn('Tarjimasi yo\'q shahar/aeroportlar (ruscha qoladi):', [...missing].join(', '));
 

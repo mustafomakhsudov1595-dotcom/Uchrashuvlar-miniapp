@@ -1,0 +1,16 @@
+# Mahalliy ishlab chiqish (npm run dev): statik fayllar Workers Assets orqali, baza — Durable Object.
+name = "uzairways-dev"
+main = "src/index.js"
+compatibility_date = "2025-01-15"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "DBDO"
+class_name = "Database"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Database"]

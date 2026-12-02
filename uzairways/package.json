@@ -6,10 +6,10 @@
   "description": "Uzbekistan Airways — aviachipta sayti (Cloudflare Workers + D1 + R2)",
   "scripts": {
     "seed:build": "node scripts/build-seed.mjs",
-    "db:local": "wrangler d1 migrations apply uzairways --local && wrangler d1 execute uzairways --local --file=seed/seed.sql",
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "test": "node --test test/"
+    "dev": "node scripts/build-seed.mjs && wrangler dev -c wrangler.dev.toml",
+    "assets:upload": "node scripts/upload-assets.mjs",
+    "deploy": "node scripts/build-seed.mjs && wrangler deploy",
+    "test": "node test/e2e.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

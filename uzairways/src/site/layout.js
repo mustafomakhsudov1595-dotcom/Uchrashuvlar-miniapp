@@ -2,8 +2,9 @@
 import { esc } from '../lib/util.js';
 import { LANGS, LANG_NAMES, HTML_LANG, OG_LOCALE, DEFAULT_LANG, L, t } from '../lib/i18n.js';
 import { icon } from './icons.js';
+import { ASSET_V } from '../generated/assets.js';
 
-export const ASSET_V = '1';
+export { ASSET_V };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 export const safeUrl = (u) => (/^https?:\/\//i.test(String(u ?? '').trim()) ? String(u).trim() : null);

@@ -6,6 +6,10 @@ import * as pages from './site/pages.js';
 import { getSite } from './lib/data.js';
 import { LANGS, DEFAULT_LANG, L } from './lib/i18n.js';
 import { html, esc } from './lib/util.js';
+import { withDB } from './lib/db.js';
+import { FILES } from './generated/assets.js';
+
+export { Database } from './lib/db.js';
 
 const SEC_HEADERS = {
   'x-content-type-options': 'nosniff',
@@ -21,10 +25,10 @@ function withHeaders(res, extra = {}) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, rawEnv, ctx) {
     const url = new URL(request.url);
     try {
-      return await route(request, env, ctx, url);
+      return await route(request, withDB(rawEnv), ctx, url);
     } catch (err) {
       console.error('Unhandled error:', err?.stack || err);
       return html(
@@ -47,6 +51,11 @@ async function route(request, env, ctx, url) {
     return withHeaders(await handleAdmin(request, env, ctx, url));
   }
 
+  if (pathname.startsWith('/assets/') && FILES[pathname.slice(8)]) {
+    const f = FILES[pathname.slice(8)];
+    return new Response(request.method === 'HEAD' ? null : f.body, { headers: { 'content-type': f.type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
+  }
+  if (pathname.startsWith('/seed/')) return serveSeed(request, env, url);
   if (pathname.startsWith('/media/')) return serveMedia(request, env, url);
   if (pathname === '/robots.txt') {
     return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -107,19 +116,52 @@ async function route(request, env, ctx, url) {
   return withHeaders(res);
 }
 
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
+
+// Boshlang'ich rasmlar: Workers Assets bo'lsa — o'sha, bo'lmasa KV (STATIC)
+async function serveSeed(request, env, url) {
+  if (env.ASSETS) return env.ASSETS.fetch(request);
+  if (!env.STATIC) return new Response('Not found', { status: 404 });
+  const key = decodeURIComponent(url.pathname.slice(1));
+  if (!/^[\w\-./]+$/.test(key) || key.includes('..')) return new Response('Not found', { status: 404 });
+  const { value, metadata } = await env.STATIC.getWithMetadata(key, { type: 'arrayBuffer', cacheTtl: 3600 });
+  if (!value) return new Response('Not found', { status: 404 });
+  const ext = key.split('.').pop().toLowerCase();
+  return new Response(request.method === 'HEAD' ? null : value, {
+    headers: {
+      'content-type': metadata?.ct || MIME[ext] || 'application/octet-stream',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
 async function serveMedia(request, env, url) {
-  if (!env.UPLOADS) return new Response('Not found', { status: 404 });
   const key = decodeURIComponent(url.pathname.slice('/media/'.length));
   if (!/^[\w\-./]+$/.test(key) || key.includes('..')) return new Response('Not found', { status: 404 });
-  const obj = await env.UPLOADS.get(key);
-  if (!obj) return new Response('Not found', { status: 404 });
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set('etag', obj.httpEtag);
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
-  headers.set('x-content-type-options', 'nosniff');
-  if ((headers.get('content-type') || '').includes('svg')) headers.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-  return new Response(request.method === 'HEAD' ? null : obj.body, { headers });
+  const headers = new Headers({ 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+  let body = null;
+  let type = null;
+
+  if (env.UPLOADS) {
+    const obj = await env.UPLOADS.get(key);
+    if (obj) {
+      obj.writeHttpMetadata(headers);
+      headers.set('etag', obj.httpEtag);
+      body = obj.body;
+      type = headers.get('content-type');
+    }
+  }
+  if (!body) {
+    // R2 ulanmagan yoki fayl topilmadi — D1 zaxirasi
+    const row = await env.DB.prepare('SELECT type, data FROM media WHERE key = ?1').bind(key).first();
+    if (!row) return new Response('Not found', { status: 404 });
+    type = row.type;
+    headers.set('content-type', type);
+    body = Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0));
+  }
+  if ((type || '').includes('svg')) headers.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  return new Response(request.method === 'HEAD' ? null : body, { headers });
 }
 
 async function sitemap(env, url) {
