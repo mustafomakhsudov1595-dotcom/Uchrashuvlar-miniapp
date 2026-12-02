@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview --host",
-    "bot": "node bot/bot.js"
+    "preview": "vite preview --host"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

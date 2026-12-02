@@ -1,5 +1,10 @@
 {
   "name": "phone-shop",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-29",
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "xmobile-shop", "database_id": "e66d3b7e-69ce-4505-ba07-386023cd391c" }],
+  "kv_namespaces": [{ "binding": "IMG", "id": "b64c353ab0d24c7d94da8bbe08d4b851" }],
+  "durable_objects": { "bindings": [{ "name": "SCHED", "class_name": "Scheduler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Scheduler"] }]
 }

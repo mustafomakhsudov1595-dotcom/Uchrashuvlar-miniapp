@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT DEFAULT '', sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS products(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER, name TEXT NOT NULL, price REAL NOT NULL, old_price REAL,
+  description TEXT DEFAULT '', specs TEXT DEFAULT '{}', mem TEXT, color TEXT, cond TEXT, tag TEXT,
+  hl TEXT DEFAULT '[]', images TEXT DEFAULT '[]', glow TEXT, hit INTEGER DEFAULT 0, is_new INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER, tg_id INTEGER, tg_user TEXT, name TEXT, phone TEXT, note TEXT,
+  items TEXT, total REAL, pay TEXT, term INTEGER, monthly REAL, status TEXT DEFAULT 'new');
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_tg ON orders(tg_id);
+CREATE TABLE IF NOT EXISTS admins(tg_id INTEGER PRIMARY KEY, name TEXT, added_at INTEGER);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS attempts(k TEXT PRIMARY KEY, n INTEGER, ts INTEGER);
