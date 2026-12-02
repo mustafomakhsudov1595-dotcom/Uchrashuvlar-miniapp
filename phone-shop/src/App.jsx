@@ -248,7 +248,7 @@ export default function App() {
     <div className="app">
       <div className="aurora" />
       <div className="top">
-        <div className="brand"><div className="mark">P</div><div><b>{S.shop_name}</b><small>Premium smartfonlar</small></div></div>
+        <div className="brand"><div className="mark">{(S.shop_name || 'P')[0]}</div><div><b>{S.shop_name}</b><small>Premium smartfonlar</small></div></div>
         <a className="callbtn" href={`tel:${S.phone}`} aria-label="Qo'ng'iroq">📞</a>
       </div>
       {tab === 'home' && <Home cat={cat} S={S} setOpen={setOpen} cart={cart} add={add} />}

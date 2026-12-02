@@ -221,7 +221,14 @@ async function handleUpdate(env, u, origin) {
   }
   if (t.startsWith('/id')) return tg(env, 'sendMessage', { chat_id: chat, text: `Chat ID: ${chat}` });
   if (t.startsWith('/hisobot')) { const a = await env.DB.prepare('SELECT 1 FROM admins WHERE tg_id=?').bind(m.from.id).first(); if (a) return tg(env, 'sendMessage', { chat_id: chat, text: await weeklyReport(env), parse_mode: 'HTML' }); }
-  return tg(env, 'sendMessage', { chat_id: chat, text: `📱 <b>${esc(S.shop_name)}</b>\n\nYangi smartfonlar, muddatli to‘lov 3–24 oy (${esc(S.docs)}).\n📞 ${esc(S.phone_view)}\n\nPastdagi tugma orqali katalogni oching 👇`, parse_mode: 'HTML', reply_markup: shopBtn });
+  const name = m.from.first_name ? `, <b>${esc(m.from.first_name)}</b>` : '';
+  return tg(env, 'sendMessage', {
+    chat_id: chat, parse_mode: 'HTML', reply_markup: shopBtn,
+    text: `✨ Assalomu alaykum${name}!\n\n<b>${esc(S.shop_name)}</b> — zamonaviy texnologiyalar maskaniga xush kelibsiz.\n\n` +
+      `Bizda eng sara yangi smartfonlar: iPhone, Samsung, Honor va boshqa mashhur brendlar. Har bir tanlov — sizning did va ehtiyojingizga munosib.\n\n` +
+      `💳 <b>Muddatli to‘lov</b> — ${Math.min(...S.terms)} oydan ${Math.max(...S.terms)} oygacha, ${esc(S.docs.toLowerCase())} bilan. Orzuingizdagi telefon bugunoq sizniki bo‘lishi mumkin.\n\n` +
+      `Katalogni ko‘rish uchun pastdagi tugmani bosing 👇\n\n📞 ${esc(S.phone_view)}\n🕘 ${esc(S.hours)}`,
+  });
 }
 async function setupBot(env, origin) {
   const secret = (await sha(env.BOT_TOKEN + ':wh')).slice(0, 24);
