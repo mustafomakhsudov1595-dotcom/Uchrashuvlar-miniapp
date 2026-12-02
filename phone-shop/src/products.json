@@ -1,0 +1,93 @@
+{
+ "brands": [
+  {
+   "id": "all",
+   "name": "Hammasi",
+   "icon": "✨"
+  },
+  {
+   "id": "iphone",
+   "name": "iPhone",
+   "icon": "🍎"
+  },
+  {
+   "id": "samsung",
+   "name": "Samsung",
+   "icon": "📱"
+  },
+  {
+   "id": "honor",
+   "name": "Honor",
+   "icon": "📱"
+  },
+  {
+   "id": "other",
+   "name": "Boshqa",
+   "icon": "📱"
+  }
+ ],
+ "products": [
+  {
+   "id": 1,
+   "brand": "iphone",
+   "name": "iPhone 17 Pro",
+   "price": 1530,
+   "color": "Silver",
+   "cond": "Yangi",
+   "tag": "CH/A",
+   "img": "iphone-17-pro.jpg",
+   "hit": true
+  },
+  {
+   "id": 2,
+   "brand": "iphone",
+   "name": "iPhone 17 Pro Max",
+   "price": 1350,
+   "color": "Silver",
+   "cond": "Yangi",
+   "tag": "CH/A",
+   "img": "iphone-17-pro-max.jpg",
+   "hit": true
+  },
+  {
+   "id": 3,
+   "brand": "other",
+   "name": "X9 E Pro",
+   "price": 520,
+   "mem": "8/256 GB",
+   "img": "x9-e-pro.jpg"
+  },
+  {
+   "id": 4,
+   "brand": "honor",
+   "name": "Honor 600 Lite",
+   "price": 400,
+   "img": "honor-600-lite.jpg"
+  },
+  {
+   "id": 5,
+   "brand": "samsung",
+   "name": "Samsung Galaxy A57",
+   "price": 470,
+   "mem": "8/256 GB",
+   "cond": "Yangi",
+   "img": "galaxy-a57.jpg"
+  },
+  {
+   "id": 6,
+   "brand": "samsung",
+   "name": "Samsung Galaxy A27",
+   "price": 350,
+   "mem": "8/256 GB",
+   "img": "galaxy-a27.jpg"
+  },
+  {
+   "id": 7,
+   "brand": "samsung",
+   "name": "Samsung Galaxy A18",
+   "price": 220,
+   "mem": "4/128 GB",
+   "img": "galaxy-a18.jpg"
+  }
+ ]
+}
