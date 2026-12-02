@@ -7,7 +7,7 @@ const call = async (base, key, path, body) => {
   const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'x-diag-key': key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); try { return JSON.parse(t); } catch { throw new Error(`${path}: ${r.status} ${t.slice(0, 120)}`); }
 };
-const OFF = { users: 100000, vehicles: 100000, listings: 1000000, subscriptions: 100000, messages: 1000000, saved_filters: 100000 };
+const OFF = { groups: 100000, users: 100000, vehicles: 100000, listings: 1000000, subscriptions: 100000, messages: 1000000, saved_filters: 100000 };
 const FK = { owner_id: 'users', user_id: 'users', dispatcher_id: 'users', from_id: 'users', to_id: 'users', referred_by: 'users', listing_id: 'listings', sub_id: 'subscriptions' };
 const dump = async (t) => { const out = []; let after = 0, cols = [], fks = []; for (;;) { const r = await call(OLD_URL, OLD_KEY, `/diag/dump?table=${t}&after=${after}&limit=${t === 'receipts' ? 5 : 200}`); if (r.error) throw new Error(`${t}: ${r.error}`); cols = r.cols; fks = r.fks; out.push(...r.rows); if (!r.rows.length) break; after = r.rows.at(-1)._r; } return { rows: out, cols, fks }; };
 const load = async (t, rows) => { let n = 0; for (let i = 0; i < rows.length; i += (t === 'receipts' ? 3 : 100)) n += (await call(NEW_URL, NEW_KEY, '/diag/load', { table: t, rows: rows.slice(i, i + (t === 'receipts' ? 3 : 100)) })).inserted || 0; return n; };

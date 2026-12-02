@@ -74,7 +74,7 @@ export function Admin({ back }) {
   const queue = stats?.subs.queue || 0;
   return (
     <div className="pad"><Back onBack={back} title="Admin panel" />
-      <Tabs value={tab} onChange={setTab} items={[['stats', '📊 Statistika'], ['pay', `💳 To'lovlar${queue ? ` (${queue})` : ''}`], ['users', '👤 Odamlar'], ['lst', "📦 E'lonlar"], ['log', '📋 Jurnal'], ['set', '⚙ Karta']]} />
+      <Tabs wrap value={tab} onChange={setTab} items={[['stats', '📊 Statistika'], ['pay', `💳 To'lovlar${queue ? ` (${queue})` : ''}`], ['users', '👤 Odamlar'], ['lst', "📦 E'lonlar"], ['log', '📋 Jurnal'], ['set', '⚙ Karta']]} />
       {tab === 'stats' && <Stats s={stats} />}
       {tab === 'pay' && <Payments />}
       {tab === 'users' && <Users />}

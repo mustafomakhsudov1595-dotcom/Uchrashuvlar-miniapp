@@ -83,8 +83,8 @@ export const Select = ({ value, onChange, options, placeholder }) => (
     {options.map((o) => (Array.isArray(o) ? <option key={o[0]} value={o[0]}>{o[1]}</option> : <option key={o}>{o}</option>))}
   </select>
 );
-export const Tabs = ({ value, onChange, items }) => (
-  <div className="tabs2">{items.map(([k, label]) => (
+export const Tabs = ({ value, onChange, items, wrap }) => (
+  <div className={`tabs2${wrap ? ' wrap' : ''}`}>{items.map(([k, label]) => (
     <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{label}</button>))}</div>
 );
 export const Empty = ({ title, text, action, onAction }) => (
