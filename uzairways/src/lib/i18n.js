@@ -1,0 +1,173 @@
+// Tillar va interfeys matnlari. Asosiy til — rus (ru); uz va en bo'sh bo'lsa ru ko'rsatiladi.
+
+export const LANGS = ['ru', 'uz', 'en'];
+export const DEFAULT_LANG = 'ru';
+export const LANG_NAMES = { ru: 'Русский', uz: "O'zbekcha", en: 'English' };
+export const HTML_LANG = { ru: 'ru', uz: 'uz', en: 'en' };
+export const OG_LOCALE = { ru: 'ru_RU', uz: 'uz_UZ', en: 'en_US' };
+
+/** Ruscha → tilga mos maydon qiymati: `${field}_${lang}` → `${field}_ru` → `${field}` */
+export function loc(row, field, lang) {
+  if (!row) return '';
+  for (const key of [`${field}_${lang}`, `${field}_ru`, field]) {
+    const v = row[key];
+    if (v !== null && v !== undefined && String(v).trim() !== '') return String(v);
+  }
+  return '';
+}
+
+export const L = (lang, path = '/') => {
+  const p = path.startsWith('/') ? path : '/' + path;
+  if (lang === DEFAULT_LANG) return p;
+  return p === '/' ? `/${lang}` : `/${lang}${p}`;
+};
+
+const D = {
+  // navigatsiya
+  'nav.home': { ru: 'Главная', uz: 'Bosh sahifa', en: 'Home' },
+  'nav.directions': { ru: 'Направления', uz: "Yo'nalishlar", en: 'Destinations' },
+  'nav.offers': { ru: 'Спецпредложения', uz: 'Maxsus takliflar', en: 'Special offers' },
+  'nav.schedule': { ru: 'Расписание', uz: 'Reyslar jadvali', en: 'Schedule' },
+  'nav.news': { ru: 'Новости', uz: 'Yangiliklar', en: 'News' },
+  'nav.about': { ru: 'О нас', uz: 'Biz haqimizda', en: 'About us' },
+  'nav.rules': { ru: 'Правила оформления', uz: 'Rasmiylashtirish qoidalari', en: 'Ticketing rules' },
+  'nav.contacts': { ru: 'Контакты', uz: 'Kontaktlar', en: 'Contacts' },
+  'nav.menu': { ru: 'Меню', uz: 'Menyu', en: 'Menu' },
+  'nav.skip': { ru: 'Перейти к содержимому', uz: "Mazmunga o'tish", en: 'Skip to content' },
+
+  // umumiy tugmalar
+  'cta.call': { ru: 'Позвонить', uz: "Qo'ng'iroq qilish", en: 'Call us' },
+  'cta.request': { ru: 'Оставить заявку', uz: 'Ariza qoldirish', en: 'Request a ticket' },
+  'cta.order': { ru: 'Заказать билет', uz: 'Chipta buyurtma qilish', en: 'Order a ticket' },
+  'cta.details': { ru: 'Подробнее', uz: 'Batafsil', en: 'Learn more' },
+  'cta.read': { ru: 'Читать далее', uz: "Batafsil o'qish", en: 'Read more' },
+  'cta.all_directions': { ru: 'Все направления', uz: "Barcha yo'nalishlar", en: 'All destinations' },
+  'cta.all_offers': { ru: 'Все предложения', uz: 'Barcha takliflar', en: 'All offers' },
+  'cta.all_news': { ru: 'Все новости', uz: 'Barcha yangiliklar', en: 'All news' },
+  'cta.full_schedule': { ru: 'Полное расписание', uz: "To'liq jadval", en: 'Full schedule' },
+  'cta.book_online': { ru: 'Забронировать онлайн', uz: 'Onlayn bron qilish', en: 'Book online' },
+  'cta.back': { ru: 'Назад', uz: 'Orqaga', en: 'Back' },
+  'cta.write_tg': { ru: 'Написать в Telegram', uz: 'Telegramda yozish', en: 'Message on Telegram' },
+  'cta.write_wa': { ru: 'Написать в WhatsApp', uz: 'WhatsApp’da yozish', en: 'Message on WhatsApp' },
+
+  // qidiruv / forma
+  'search.title': { ru: 'Подберём билет за вас', uz: 'Chiptani siz uchun tanlaymiz', en: "We'll find your ticket" },
+  'search.sub': { ru: 'Укажите маршрут — менеджер перезвонит и назовёт лучшую цену', uz: "Yo'nalishni ko'rsating — menejer qo'ng'iroq qilib, eng yaxshi narxni aytadi", en: 'Tell us your route — a manager will call back with the best price' },
+  'search.from': { ru: 'Откуда', uz: 'Qayerdan', en: 'From' },
+  'search.to': { ru: 'Куда', uz: 'Qayerga', en: 'To' },
+  'search.date': { ru: 'Дата вылета', uz: 'Uchish sanasi', en: 'Departure date' },
+  'search.submit': { ru: 'Найти билет', uz: 'Chipta topish', en: 'Find a ticket' },
+  'form.title': { ru: 'Оставить заявку', uz: 'Ariza qoldirish', en: 'Send a request' },
+  'form.sub': { ru: 'Перезвоним в течение 15 минут в рабочее время', uz: "Ish vaqtida 15 daqiqa ichida qo'ng'iroq qilamiz", en: "We'll call you back within 15 minutes during working hours" },
+  'form.name': { ru: 'Ваше имя', uz: 'Ismingiz', en: 'Your name' },
+  'form.phone': { ru: 'Телефон', uz: 'Telefon', en: 'Phone' },
+  'form.message': { ru: 'Комментарий', uz: 'Izoh', en: 'Comment' },
+  'form.send': { ru: 'Отправить', uz: 'Yuborish', en: 'Send' },
+  'form.sending': { ru: 'Отправляем…', uz: 'Yuborilmoqda…', en: 'Sending…' },
+  'form.ok_title': { ru: 'Заявка отправлена!', uz: 'Ariza yuborildi!', en: 'Request sent!' },
+  'form.ok_text': { ru: 'Мы свяжемся с вами в ближайшее время.', uz: "Tez orada siz bilan bog'lanamiz.", en: 'We will contact you shortly.' },
+  'form.error': { ru: 'Не удалось отправить. Проверьте данные и попробуйте ещё раз.', uz: "Yuborib bo'lmadi. Ma'lumotlarni tekshirib, qayta urinib ko'ring.", en: 'Could not send. Please check the data and try again.' },
+  'form.rate': { ru: 'Слишком много попыток. Попробуйте через минуту.', uz: "Juda ko'p urinish. Bir daqiqadan so'ng qayta urinib ko'ring.", en: 'Too many attempts. Please try again in a minute.' },
+  'form.privacy': { ru: 'Нажимая кнопку, вы соглашаетесь на обработку персональных данных.', uz: "Tugmani bosish orqali shaxsiy ma'lumotlarni qayta ishlashga rozilik bildirasiz.", en: 'By clicking the button you agree to the processing of personal data.' },
+  'form.close': { ru: 'Закрыть', uz: 'Yopish', en: 'Close' },
+
+  // bosh sahifa bo'limlari
+  'home.why': { ru: 'Почему выбирают нас', uz: 'Nega bizni tanlashadi', en: 'Why choose us' },
+  'home.directions': { ru: 'Популярные направления', uz: "Mashhur yo'nalishlar", en: 'Popular destinations' },
+  'home.directions_sub': { ru: 'Выгодные авиабилеты по самым востребованным маршрутам', uz: "Eng talabgir yo'nalishlar bo'yicha qulay aviachiptalar", en: 'Great fares on the most popular routes' },
+  'home.offers': { ru: 'Горячие предложения', uz: 'Qaynoq takliflar', en: 'Hot offers' },
+  'home.offers_sub': { ru: 'Чартерные рейсы и акции — количество мест ограничено', uz: 'Charter reyslar va aksiyalar — joylar soni cheklangan', en: 'Charter flights and promotions — seats are limited' },
+  'home.news': { ru: 'Новости и акции', uz: 'Yangiliklar va aksiyalar', en: 'News & promotions' },
+  'home.partners': { ru: 'Авиакомпании-партнёры', uz: 'Hamkor aviakompaniyalar', en: 'Partner airlines' },
+  'home.faq': { ru: 'Частые вопросы', uz: "Ko'p so'raladigan savollar", en: 'Frequently asked questions' },
+  'home.cta_title': { ru: 'Готовы лететь?', uz: 'Uchishga tayyormisiz?', en: 'Ready to fly?' },
+  'home.cta_text': { ru: 'Оставьте заявку — подберём лучший рейс и цену.', uz: "Ariza qoldiring — eng yaxshi reys va narxni tanlaymiz.", en: "Leave a request — we'll find the best flight and price." },
+  'home.all': { ru: 'Все', uz: 'Barchasi', en: 'All' },
+
+  // yo'nalish / taklif
+  'dir.from_price': { ru: 'от', uz: 'dan', en: 'from' },
+  'dir.empty': { ru: 'Направления скоро появятся.', uz: "Yo'nalishlar tez orada paydo bo'ladi.", en: 'Destinations coming soon.' },
+  'offer.date': { ru: 'Вылет', uz: 'Uchish', en: 'Departure' },
+  'offer.empty': { ru: 'Сейчас нет актуальных предложений. Оставьте заявку — подберём варианты.', uz: "Hozircha dolzarb takliflar yo'q. Ariza qoldiring — variantlarni tanlab beramiz.", en: 'No current offers right now. Leave a request and we will find options.' },
+  'offer.left': { ru: 'осталось', uz: 'qoldi', en: 'left' },
+  'offer.days': { ru: 'дн.', uz: 'kun', en: 'days' },
+  'offer.today': { ru: 'сегодня', uz: 'bugun', en: 'today' },
+
+  // jadval
+  'sch.regular': { ru: 'Регулярные рейсы', uz: 'Muntazam reyslar', en: 'Regular flights' },
+  'sch.lowcost': { ru: 'Лоукост', uz: 'Lowcost', en: 'Low-cost' },
+  'sch.search': { ru: 'Поиск по городу или коду…', uz: 'Shahar yoki kod bo‘yicha qidirish…', en: 'Search by city or code…' },
+  'sch.flight': { ru: 'Рейс', uz: 'Reys', en: 'Flight' },
+  'sch.route': { ru: 'Маршрут', uz: "Yo'nalish", en: 'Route' },
+  'sch.dep': { ru: 'Вылет', uz: 'Uchish', en: 'Departure' },
+  'sch.days': { ru: 'Дни', uz: 'Kunlar', en: 'Days' },
+  'sch.duration': { ru: 'В пути', uz: "Yo'lda", en: 'Duration' },
+  'sch.period': { ru: 'Период', uz: 'Davr', en: 'Period' },
+  'sch.daily': { ru: 'Ежедневно', uz: 'Har kuni', en: 'Daily' },
+  'sch.empty': { ru: 'Рейсы не найдены.', uz: 'Reyslar topilmadi.', en: 'No flights found.' },
+  'sch.over': { ru: 'период завершён', uz: 'davr tugagan', en: 'period ended' },
+  'sch.h': { ru: 'ч', uz: 's', en: 'h' },
+  'sch.m': { ru: 'мин', uz: 'daq', en: 'min' },
+  'sch.km': { ru: 'км', uz: 'km', en: 'km' },
+  'sch.note': { ru: 'Расписание может меняться. Актуальные рейсы и цены уточняйте у менеджера.', uz: "Jadval o'zgarishi mumkin. Dolzarb reys va narxlarni menejerdan so'rang.", en: 'The schedule may change. Please confirm current flights and prices with a manager.' },
+  'day.1': { ru: 'Пн', uz: 'Du', en: 'Mon' },
+  'day.2': { ru: 'Вт', uz: 'Se', en: 'Tue' },
+  'day.3': { ru: 'Ср', uz: 'Ch', en: 'Wed' },
+  'day.4': { ru: 'Чт', uz: 'Pa', en: 'Thu' },
+  'day.5': { ru: 'Пт', uz: 'Ju', en: 'Fri' },
+  'day.6': { ru: 'Сб', uz: 'Sh', en: 'Sat' },
+  'day.7': { ru: 'Вс', uz: 'Ya', en: 'Sun' },
+
+  // yangiliklar
+  'news.empty': { ru: 'Новостей пока нет.', uz: "Hozircha yangiliklar yo'q.", en: 'No news yet.' },
+  'news.related': { ru: 'Другие новости', uz: 'Boshqa yangiliklar', en: 'More news' },
+  'news.prev': { ru: 'Назад', uz: 'Oldingi', en: 'Previous' },
+  'news.next': { ru: 'Далее', uz: 'Keyingi', en: 'Next' },
+
+  // sahifalar
+  'about.more': { ru: 'Наши преимущества', uz: 'Bizning afzalliklarimiz', en: 'Our advantages' },
+  'rules.note': { ru: 'Остались вопросы по оформлению? Мы поможем.', uz: "Rasmiylashtirish bo'yicha savollar qoldimi? Yordam beramiz.", en: 'Questions about ticketing? We will help.' },
+  'contacts.phones': { ru: 'Телефоны', uz: 'Telefonlar', en: 'Phones' },
+  'contacts.address': { ru: 'Адрес', uz: 'Manzil', en: 'Address' },
+  'contacts.hours': { ru: 'Режим работы', uz: 'Ish vaqti', en: 'Working hours' },
+  'contacts.write': { ru: 'Напишите нам', uz: 'Bizga yozing', en: 'Write to us' },
+  'contacts.map': { ru: 'Мы на карте', uz: 'Xaritada biz', en: 'Find us on the map' },
+  'contacts.email': { ru: 'Эл. почта', uz: 'Elektron pochta', en: 'Email' },
+
+  // footer / boshqa
+  'footer.nav': { ru: 'Навигация', uz: 'Navigatsiya', en: 'Navigation' },
+  'footer.contacts': { ru: 'Контакты', uz: 'Kontaktlar', en: 'Contacts' },
+  'footer.rights': { ru: 'Все права защищены.', uz: 'Barcha huquqlar himoyalangan.', en: 'All rights reserved.' },
+  'footer.social': { ru: 'Мы в соцсетях', uz: 'Ijtimoiy tarmoqlarda', en: 'Follow us' },
+  '404.title': { ru: 'Страница не найдена', uz: 'Sahifa topilmadi', en: 'Page not found' },
+  '404.text': { ru: 'Возможно, страница была перемещена или удалена.', uz: "Sahifa ko'chirilgan yoki o'chirilgan bo'lishi mumkin.", en: 'The page may have been moved or removed.' },
+  '404.home': { ru: 'На главную', uz: 'Bosh sahifaga', en: 'Back to home' },
+  'lang.label': { ru: 'Язык', uz: 'Til', en: 'Language' },
+  'direct': { ru: 'Прямой рейс', uz: "To'g'ridan-to'g'ri reys", en: 'Direct flight' },
+  'ticket': { ru: 'Авиабилеты', uz: 'Aviachiptalar', en: 'Flights' },
+};
+
+export const t = (key, lang) => D[key]?.[lang] ?? D[key]?.ru ?? key;
+export const hasKey = (key) => key in D;
+export const allKeys = () => Object.keys(D);
+
+/** Davomiylik: 225 → "3 ч 45 мин" */
+export function duration(min, lang) {
+  const n = Number(min);
+  if (!n) return '';
+  const h = Math.floor(n / 60);
+  const m = n % 60;
+  return [h ? `${h} ${t('sch.h', lang)}` : '', m ? `${m} ${t('sch.m', lang)}` : ''].filter(Boolean).join(' ');
+}
+
+export function formatDate(iso, lang) {
+  const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso ?? '');
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  const loc = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB' }[lang] || 'ru-RU';
+  try {
+    return new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
+  } catch {
+    return `${m[3]}.${m[2]}.${m[1]}`;
+  }
+}

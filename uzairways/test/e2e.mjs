@@ -1,0 +1,115 @@
+// Mahalliy `wrangler dev --port 8788` ishlab turganda: node test/e2e.mjs
+const B = process.env.BASE || 'http://127.0.0.1:8788';
+let cookie = '';
+let fails = 0;
+const ok = (c, m) => { console.log((c ? '  ok  ' : ' FAIL ') + m); if (!c) fails++; };
+const req = async (path, { method = 'GET', body, headers = {}, raw } = {}) => {
+  const h = { ...headers };
+  if (cookie) h.cookie = cookie;
+  if (method !== 'GET' && path.startsWith('/admin/api')) h['x-requested-with'] = 'uza';
+  if (body && !raw) h['content-type'] = 'application/json';
+  const r = await fetch(B + path, { method, headers: h, body: raw ? body : body ? JSON.stringify(body) : undefined, redirect: 'manual' });
+  const sc = r.headers.get('set-cookie');
+  if (sc) cookie = sc.split(';')[0];
+  let data = null;
+  const ct = r.headers.get('content-type') || '';
+  if (ct.includes('json')) data = await r.json();
+  return { status: r.status, data, headers: r.headers, text: ct.includes('json') ? '' : await r.text() };
+};
+
+console.log('# Ommaviy API');
+let r = await req('/api/v2/home');
+ok(r.status === 200 && r.data.data.directions.length > 0, 'home: yo‘nalishlar bor');
+ok(r.data.data.offers.length === 2, 'home: 2 ta faol taklif');
+r = await req('/api/v2/home?lang=uz');
+ok(r.data.data.directions[0].from === 'Moskva', 'uz tarjimasi ishlaydi');
+r = await req('/api/v2/schedule?type=lowcost');
+ok(r.data.data.length > 0 && r.data.data.every((f) => f.type === 'lowcost'), 'jadval filtri');
+r = await req('/api/v2/news/yo-q-slug');
+ok(r.status === 404, 'mavjud bo‘lmagan yangilik 404');
+
+console.log('# Arizalar');
+r = await req('/api/v2/leads', { method: 'POST', body: { name: 'Ali', phone: '+998 90 123 45 67', message: 'Test', source: 'contact' } });
+ok(r.status === 201, 'ariza qabul qilindi');
+r = await req('/api/v2/leads', { method: 'POST', body: { name: '', phone: 'abc' } });
+ok(r.status === 422 && r.data.errors.name && r.data.errors.phone, 'noto‘g‘ri ariza rad etildi');
+r = await req('/api/v2/leads', { method: 'POST', body: { name: 'Bot', phone: '+998901234567', website: 'spam.com' } });
+ok(r.status === 201, 'honeypot: jim qabul (saqlanmaydi)');
+let last;
+for (let i = 0; i < 12; i++) last = await req('/api/v2/leads', { method: 'POST', body: { name: 'X', phone: '1234567' + i } });
+ok(last.status === 429, 'tezlik cheklovi (429)');
+
+console.log('# Sahifalar');
+for (const p of ['/', '/uz', '/en/schedule', '/offers', '/news', '/about', '/rules', '/contacts']) {
+  r = await req(p);
+  ok(r.status === 200 && r.text.includes('<title>'), `GET ${p}`);
+}
+r = await req('/ru/news'); ok(r.status === 301, '/ru/ → prefikssiz yo‘naltirish');
+r = await req('/contacts/index.html'); ok(r.status === 301, 'eski manzil yo‘naltiriladi');
+r = await req('/nope'); ok(r.status === 404 && r.text.includes('404'), '404 sahifa');
+r = await req('/news/<script>alert(1)</script>'); ok(!r.text.includes('<script>alert(1)'), 'slug XSS yo‘q');
+
+console.log('# Admin: kirish himoyasi');
+r = await req('/admin'); ok(r.status === 302, 'kirmagan foydalanuvchi /login ga yo‘naltiriladi');
+r = await req('/admin/api/dashboard'); ok(r.status === 401, 'API 401');
+r = await req('/admin/api/login', { method: 'POST', body: { email: 'x@y.z', password: 'bad' } }); ok(r.status === 401 || r.status === 403, 'noto‘g‘ri login rad etildi');
+r = await fetch(B + '/admin/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); ok(r.status === 403, 'CSRF: sarlavhasiz POST rad etildi');
+
+console.log('# Admin: birinchi administrator');
+r = await req('/setup'); ok(r.status === 200, '/setup ochiq (foydalanuvchi yo‘q)');
+r = await req('/admin/api/setup', { method: 'POST', body: { name: 'Admin', email: 'admin@example.com', password: 'short' } }); ok(r.status === 400, 'qisqa parol rad etildi');
+r = await req('/admin/api/setup', { method: 'POST', body: { name: 'Admin', email: 'admin@example.com', password: 'Parol-12345' } }); ok(r.status === 200 && cookie.startsWith('uza_session='), 'administrator yaratildi, sessiya berildi');
+r = await req('/setup'); ok(r.status === 302, '/setup endi yopiq');
+r = await req('/admin/api/setup', { method: 'POST', body: { name: 'Hacker', email: 'h@example.com', password: 'Parol-12345' } }); ok(r.status === 403, 'ikkinchi setup rad etildi');
+
+console.log('# Admin: ma‘lumotlar');
+r = await req('/admin/api/dashboard'); ok(r.status === 200 && r.data.counts.totalLeads >= 1, 'dashboard');
+r = await req('/admin/api/meta'); ok(r.data.resources.offers && r.data.singles.settings, 'meta');
+r = await req('/admin/api/leads'); ok(r.data.rows.length >= 1 && r.data.rows[0].ip !== undefined, 'arizalar ro‘yxati');
+const leadId = r.data.rows[0].id;
+r = await req(`/admin/api/leads/${leadId}`, { method: 'PUT', body: { status: 'done', admin_note: 'qo‘ng‘iroq qilindi' } }); ok(r.status === 200, 'ariza holati o‘zgardi');
+r = await req(`/admin/api/leads/${leadId}`, { method: 'PUT', body: { status: 'hack' } }); ok(r.status === 400, 'noto‘g‘ri status rad etildi');
+r = await req('/admin/api/leads/export'); ok(r.status === 200 && r.text.includes('Ali'), 'CSV eksport');
+
+r = await req('/admin/api/r/news', { method: 'POST', body: { name_ru: 'Тест новость', name_uz: 'Test yangilik', date: '2026-12-01', description_ru: 'Первый абзац.\n\nВторой <b>абзац</b>', image: 'javascript:alert(1)' } });
+ok(r.status === 201, 'yangilik yaratildi');
+const nid = r.data.id;
+r = await req(`/admin/api/r/news/${nid}`); ok(r.data.row.slug === 'test-novost' && r.data.row.image === null, 'slug avtomatik, xavfli rasm havolasi tozalandi');
+r = await req('/news/test-novost'); ok(r.status === 200 && r.text.includes('&lt;b&gt;') && !r.text.includes('<b>абзац'), 'matn HTML-escape qilinadi');
+r = await req('/uz/news/test-novost'); ok(r.text.includes('Test yangilik'), 'uz sarlavha');
+r = await req('/admin/api/r/news', { method: 'POST', body: { date: '2026-12-01' } }); ok(r.status === 422, 'majburiy maydon tekshiruvi');
+r = await req(`/admin/api/r/news/${nid}/toggle`, { method: 'POST' }); ok(r.data.row.is_active === 0, 'yashirish');
+r = await req('/news/test-novost'); ok(r.status === 404, 'yashirilgan yangilik 404');
+r = await req(`/admin/api/r/news/${nid}`, { method: 'DELETE' }); ok(r.status === 200, 'o‘chirildi');
+
+r = await req('/admin/api/r/offers'); const ids = r.data.rows.map((x) => x.id).reverse();
+r = await req('/admin/api/r/offers/reorder', { method: 'POST', body: { ids } }); ok(r.status === 200, 'tartib o‘zgartirildi');
+r = await req('/admin/api/r/offers', { method: 'POST', body: { from_ru: 'Тест', to_ru: 'Тест2', price: '1 руб', date: '2020-01-01' } });
+r = await req('/api/v2/offers'); ok(!r.data.data.some((o) => o.from === 'Тест'), 'muddati o‘tgan taklif saytda ko‘rinmaydi');
+
+r = await req('/admin/api/s/settings'); ok(r.data.row.site_name === 'Uzbekistan Airways', 'sozlamalar');
+r = await req('/admin/api/s/settings', { method: 'PUT', body: { telegram_bot_token: '123:SECRET', telegram_chat_id: '42', primary_color: 'red;}</style>' } }); ok(r.status === 200, 'sozlamalar saqlandi');
+r = await req('/admin/api/s/settings'); ok(r.data.row.telegram_bot_token === '••••••••' && !JSON.stringify(r.data).includes('SECRET'), 'bot token brauzerga qaytmaydi');
+r = await req('/'); ok(!r.text.includes('red;}') && r.text.includes('--primary:#1E5BBA'), 'noto‘g‘ri rang kiritilmadi, eski qiymat qoldi');
+r = await req('/admin/api/s/settings', { method: 'PUT', body: { telegram_bot_token: '••••••••' } });
+r = await req('/api/v2/site'); ok(!JSON.stringify(r.data).includes('SECRET') && !JSON.stringify(r.data).includes('telegram_bot_token'), 'ommaviy API token oshkor qilmaydi');
+
+console.log('# Admin: rasm yuklash');
+const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+let fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png');
+r = await req('/admin/api/upload', { method: 'POST', body: fd, raw: true });
+ok(r.status === 201 && r.data.url.startsWith('/media/uploads/'), 'PNG yuklandi');
+const media = await req(r.data.url); ok(media.status === 200, 'yuklangan rasm /media orqali beriladi');
+fd = new FormData(); fd.append('file', new Blob(['<?php echo 1;'], { type: 'image/png' }), 'x.png');
+r = await req('/admin/api/upload', { method: 'POST', body: fd, raw: true }); ok(r.status === 415, 'rasm bo‘lmagan fayl rad etildi');
+
+console.log('# Admin: foydalanuvchilar / parol');
+r = await req('/admin/api/users'); const me = r.data.me;
+r = await req(`/admin/api/users/${me}`, { method: 'DELETE' }); ok(r.status === 400, 'o‘zini o‘chira olmaydi');
+r = await req('/admin/api/profile', { method: 'PUT', body: { name: 'Admin', email: 'admin@example.com', password: 'Yangi-parol-99', current_password: 'xato' } }); ok(r.status === 400, 'joriy parol noto‘g‘ri bo‘lsa almashmaydi');
+r = await req('/admin/api/profile', { method: 'PUT', body: { name: 'Admin', email: 'admin@example.com', password: 'Yangi-parol-99', current_password: 'Parol-12345' } }); ok(r.status === 200, 'parol almashtirildi');
+r = await req('/admin/api/logout', { method: 'POST' }); cookie = '';
+r = await req('/admin/api/login', { method: 'POST', body: { email: 'admin@example.com', password: 'Yangi-parol-99' } }); ok(r.status === 200, 'yangi parol bilan kirish');
+
+console.log(fails ? `\n${fails} ta XATO` : '\nHAMMASI MUVAFFAQIYATLI');
+process.exit(fails ? 1 : 0);

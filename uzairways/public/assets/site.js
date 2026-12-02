@@ -1,0 +1,217 @@
+/* Uzbekistan Airways — ommaviy sayt skripti (kutubxonasiz) */
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  let cfg = { t: {}, api: '/api/v2/leads' };
+  try { cfg = JSON.parse($('#cfg').textContent); } catch {}
+
+  /* ---------- header ---------- */
+  const hdr = $('#hdr');
+  const onScroll = () => hdr && hdr.classList.toggle('solid', window.scrollY > 24);
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  const burger = $('#burger');
+  if (burger) {
+    burger.addEventListener('click', () => {
+      const open = hdr.classList.toggle('open');
+      burger.setAttribute('aria-expanded', String(open));
+      document.body.style.overflow = open ? 'hidden' : '';
+    });
+    $$('#nav a').forEach((a) => a.addEventListener('click', () => { hdr.classList.remove('open'); document.body.style.overflow = ''; }));
+  }
+
+  /* ---------- suzuvchi aloqa tugmasi (telefon) ---------- */
+  const fab = $('.fab'), fabMain = $('#fabMain');
+  if (fab && fabMain) {
+    fabMain.addEventListener('click', () => { const o = fab.classList.toggle('open'); fabMain.setAttribute('aria-expanded', String(o)); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.fab')) { fab.classList.remove('open'); fabMain.setAttribute('aria-expanded', 'false'); } });
+  }
+
+  /* ---------- hero slider ---------- */
+  const slides = $$('.slide');
+  if (slides.length > 1) {
+    const dots = $$('.dots button');
+    let i = 0, timer;
+    const go = (n) => {
+      i = (n + slides.length) % slides.length;
+      slides.forEach((s, k) => s.classList.toggle('on', k === i));
+      dots.forEach((d, k) => d.classList.toggle('on', k === i));
+    };
+    const play = () => { clearInterval(timer); timer = setInterval(() => go(i + 1), 6500); };
+    dots.forEach((d, k) => d.addEventListener('click', () => { go(k); play(); }));
+    play();
+  }
+
+  /* ---------- paydo bo'lish animatsiyasi + hisoblagichlar ---------- */
+  const reveal = $$('.reveal');
+  const counters = $$('[data-count]');
+  const countUp = (el) => {
+    const end = Number(el.dataset.count) || 0;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t0 = performance.now(), dur = 1600;
+    const fmt = new Intl.NumberFormat(document.documentElement.lang || 'ru');
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / dur);
+      el.textContent = fmt.format(Math.round(end * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    reveal.forEach((el) => io.observe(el));
+    const co = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { countUp(e.target); co.unobserve(e.target); }
+    }, { threshold: 0.5 });
+    counters.forEach((el) => co.observe(el));
+  } else {
+    reveal.forEach((el) => el.classList.add('in'));
+  }
+
+  /* ---------- yo'nalishlar filtri ---------- */
+  $$('.pills').forEach((bar) => {
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-filter-cat]');
+      if (!b) return;
+      $$('button', bar).forEach((x) => x.classList.toggle('on', x === b));
+      const cat = b.dataset.filterCat;
+      $$('.dir').forEach((c) => c.classList.toggle('hide', !!cat && c.dataset.cat !== cat));
+    });
+  });
+
+  /* ---------- reyslar jadvali: tablar va qidiruv ---------- */
+  const list = $('#schList');
+  if (list) {
+    const rows = $$('.flt', list);
+    const q = $('#schQ');
+    const empty = $('#schEmpty');
+    let type = list.dataset.active;
+    const apply = () => {
+      const term = (q?.value || '').trim().toLowerCase();
+      let shown = 0;
+      rows.forEach((r) => {
+        const ok = r.dataset.type === type && (!term || r.dataset.q.includes(term));
+        r.hidden = !ok;
+        if (ok) shown++;
+      });
+      if (empty) empty.hidden = shown > 0;
+    };
+    $$('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
+      type = b.dataset.tab;
+      $$('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+      apply();
+    }));
+    q?.addEventListener('input', apply);
+    apply();
+  }
+
+  /* ---------- ariza yuborish ---------- */
+  const modal = $('#leadModal');
+  const modalForm = $('#leadForm');
+
+  function setErr(form, msg) {
+    const el = $('.form-err', form);
+    if (!el) return;
+    el.textContent = msg || '';
+    el.hidden = !msg;
+  }
+
+  async function submitLead(form) {
+    const fd = new FormData(form);
+    const body = Object.fromEntries(fd.entries());
+    body.page = body.page || location.pathname + location.search;
+    const name = (body.name || '').trim();
+    const phone = (body.phone || '').trim();
+    $$('.fld', form).forEach((f) => f.classList.remove('bad'));
+    let bad = false;
+    if (!name) { $('[name=name]', form)?.closest('.fld')?.classList.add('bad'); bad = true; }
+    if (!/^[0-9+()\-\s]{7,40}$/.test(phone)) { $('[name=phone]', form)?.closest('.fld')?.classList.add('bad'); bad = true; }
+    if (bad) { setErr(form, cfg.t.error); return false; }
+    setErr(form, '');
+    const btn = $('button[type=submit]', form);
+    const label = btn?.innerHTML;
+    if (btn) { btn.disabled = true; btn.textContent = cfg.t.sending; }
+    try {
+      const res = await fetch(cfg.api, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+      if (res.status === 429) { setErr(form, cfg.t.rate); return false; }
+      if (!res.ok) { setErr(form, cfg.t.error); return false; }
+      if (window.ym && cfg.ym) { try { window.ym(cfg.ym, 'reachGoal', 'lead'); } catch {} }
+      return true;
+    } catch {
+      setErr(form, cfg.t.error);
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = label; }
+    }
+  }
+
+  // modal
+  function openLead({ source = 'other', subject = '', message = '' } = {}) {
+    if (!modal || !modalForm) return;
+    $('#leadOk').hidden = true;
+    $('.modal__form', modalForm).hidden = false;
+    modalForm.elements.source.value = source;
+    modalForm.elements.subject.value = subject;
+    modalForm.elements.page.value = location.pathname + location.search;
+    if (message) modalForm.elements.message.value = message;
+    const s = $('#leadSubject');
+    s.textContent = subject;
+    s.hidden = !subject;
+    setErr(modalForm, '');
+    if (typeof modal.showModal === 'function') modal.showModal(); else modal.setAttribute('open', '');
+    setTimeout(() => modalForm.elements.name.focus(), 60);
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lead]');
+    if (b) { e.preventDefault(); openLead({ source: b.dataset.source, subject: b.dataset.subject }); return; }
+    if (e.target.closest('[data-close]')) modal?.close();
+    else if (e.target === modal) modal.close();
+  });
+  modalForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (await submitLead(modalForm)) {
+      $('.modal__form', modalForm).hidden = true;
+      $('#leadOk').hidden = false;
+      modalForm.reset();
+    }
+  });
+
+  // sahifa ichidagi formalar
+  $$('[data-leadform]').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (await submitLead(form)) {
+        form.reset();
+        $('.iform__ok', form).hidden = false;
+        setTimeout(() => { const ok = $('.iform__ok', form); if (ok) ok.hidden = true; }, 9000);
+      }
+    });
+  });
+
+  /* ---------- bosh sahifadagi qidiruv ---------- */
+  const sf = $('#searchForm');
+  if (sf) {
+    $('#swapBtn')?.addEventListener('click', () => {
+      const a = sf.elements.from, b = sf.elements.to;
+      [a.value, b.value] = [b.value, a.value];
+    });
+    sf.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const from = sf.elements.from.value.trim();
+      const to = sf.elements.to.value.trim();
+      const date = sf.elements.date.value;
+      $$('.sf', sf).forEach((f) => f.classList.remove('bad'));
+      if (!from || !to) {
+        if (!from) sf.elements.from.closest('.sf').classList.add('bad');
+        if (!to) sf.elements.to.closest('.sf').classList.add('bad');
+        (!from ? sf.elements.from : sf.elements.to).focus();
+        return;
+      }
+      const subject = `${from} → ${to}` + (date ? ` (${date.split('-').reverse().join('.')})` : '');
+      openLead({ source: 'callback', subject });
+    });
+  }
+})();

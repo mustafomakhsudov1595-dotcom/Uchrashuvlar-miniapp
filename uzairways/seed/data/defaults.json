@@ -1,0 +1,277 @@
+{
+  "_comment": "Default content for `php artisan site:import-defaults` (only-if-empty). Russian is the default language; uz = Uzbek (Latin), en = English.",
+  "cities": {
+    "Москва": {
+      "uz": "Moskva",
+      "en": "Moscow"
+    },
+    "Ташкент": {
+      "uz": "Toshkent",
+      "en": "Tashkent"
+    },
+    "Самарканд": {
+      "uz": "Samarqand",
+      "en": "Samarkand"
+    },
+    "Бухара": {
+      "uz": "Buxoro",
+      "en": "Bukhara"
+    },
+    "Фергана": {
+      "uz": "Farg'ona",
+      "en": "Fergana"
+    },
+    "Наманган": {
+      "uz": "Namangan",
+      "en": "Namangan"
+    },
+    "Ургенч": {
+      "uz": "Urganch",
+      "en": "Urgench"
+    },
+    "Термез": {
+      "uz": "Termiz",
+      "en": "Termez"
+    },
+    "Навои": {
+      "uz": "Navoiy",
+      "en": "Navoi"
+    },
+    "Карши": {
+      "uz": "Qarshi",
+      "en": "Karshi"
+    },
+    "Нукус": {
+      "uz": "Nukus",
+      "en": "Nukus"
+    },
+    "Санкт-Петербург": {
+      "uz": "Sankt-Peterburg",
+      "en": "Saint Petersburg"
+    },
+    "Андижан": {
+      "uz": "Andijon",
+      "en": "Andijan"
+    }
+  },
+  "airports": {
+    "Домодедово": {
+      "uz": "Domodedovo",
+      "en": "Domodedovo"
+    },
+    "Внуково": {
+      "uz": "Vnukovo",
+      "en": "Vnukovo"
+    }
+  },
+  "settings": {
+    "site_name": "Uzbekistan Airways",
+    "slogan_ru": "Быстро, качественно, надёжно!",
+    "slogan_uz": "Tez, sifatli, ishonchli!",
+    "slogan_en": "Fast, high-quality and reliable!",
+    "telegram": "https://t.me/UZBEKISTAN_AIRWAYS_COM",
+    "whatsapp": "https://wa.me/message/ZLTFJCLPJMQIF1",
+    "booking_url": "https://avia.parvoz-airways.ru",
+    "yandex_metrika_id": "91864291",
+    "primary_color": "#6A2E4D",
+    "intro_title_ru": "Uzbekistan Airways — мы заботимся о вас!",
+    "intro_title_uz": "Uzbekistan Airways — biz siz haqingizda qayg'uramiz!",
+    "intro_title_en": "Uzbekistan Airways — we care about you!",
+    "intro_text_ru": "Быстро, качественно, надёжно!",
+    "intro_text_uz": "Tez, sifatli, ishonchli!",
+    "intro_text_en": "Fast, high-quality and reliable!",
+    "map_embed": "https://yandex.ru/map-widget/v1/?mode=search&ol=biz&oid=158945330452&z=17",
+    "meta_title_ru": "Авиабилеты Москва — Узбекистан | Uzbekistan Airways",
+    "meta_title_uz": "Moskva — O'zbekiston aviachiptalari | Uzbekistan Airways",
+    "meta_title_en": "Moscow — Uzbekistan flights | Uzbekistan Airways",
+    "meta_description_ru": "Авиабилеты из Москвы и Санкт-Петербурга в Ташкент, Самарканд, Бухару, Фергану и другие города Узбекистана. Расписание рейсов, спецпредложения, помощь менеджера.",
+    "meta_description_uz": "Moskva va Sankt-Peterburgdan Toshkent, Samarqand, Buxoro, Farg'ona va O'zbekistonning boshqa shaharlariga aviachiptalar. Reyslar jadvali, maxsus takliflar, menejer yordami.",
+    "meta_description_en": "Flights from Moscow and Saint Petersburg to Tashkent, Samarkand, Bukhara, Fergana and other cities of Uzbekistan. Flight schedule, special offers and help from our managers."
+  },
+  "pages": {
+    "schedule": {
+      "image": "raspisanie_banner.jpg",
+      "title_ru": "Расписание рейсов",
+      "title_uz": "Reyslar jadvali",
+      "title_en": "Flight schedule"
+    },
+    "directions": {
+      "image": "sammmm.jpg",
+      "title_ru": "Направления",
+      "title_uz": "Yo'nalishlar",
+      "title_en": "Destinations"
+    },
+    "charters": {
+      "image": "sejl.jpg",
+      "title_ru": "Специальные предложения",
+      "title_uz": "Maxsus takliflar",
+      "title_en": "Special offers"
+    },
+    "news": {
+      "image": "novosti.jpg",
+      "title_ru": "Новости",
+      "title_uz": "Yangiliklar",
+      "title_en": "News"
+    },
+    "rules": {
+      "image": "breadcrumb-bg02.jpg",
+      "title_ru": "Правила оформления",
+      "title_uz": "Rasmiylashtirish qoidalari",
+      "title_en": "Ticketing rules"
+    },
+    "abouts": {
+      "image": "destination_bg1.jpg",
+      "title_ru": "О нас",
+      "title_uz": "Biz haqimizda",
+      "title_en": "About us"
+    },
+    "contacts": {
+      "image": "kontakty.jpg",
+      "title_ru": "Контакты",
+      "title_uz": "Kontaktlar",
+      "title_en": "Contacts"
+    }
+  },
+  "sliders": [
+    {
+      "image": "00000123.jpg",
+      "title_ru": "Uzbekistan Airways",
+      "title_uz": "Uzbekistan Airways",
+      "title_en": "Uzbekistan Airways",
+      "subtitle_ru": "Быстро, качественно, надёжно! Мы заботимся о вас!",
+      "subtitle_uz": "Tez, sifatli, ishonchli! Biz siz haqingizda qayg'uramiz!",
+      "subtitle_en": "Fast, high-quality and reliable. We care about you!",
+      "button_text_ru": "Подробнее",
+      "button_text_uz": "Batafsil",
+      "button_text_en": "Learn more",
+      "button_link": "contacts/index.html"
+    }
+  ],
+  "features": [
+    {
+      "icon": "help-circle",
+      "title_ru": "У вас есть вопросы?",
+      "title_uz": "Savollaringiz bormi?",
+      "title_en": "Have a question?",
+      "text_ru": "Свяжитесь с нами — ответим на любой вопрос.",
+      "text_uz": "Biz bilan bog'laning — har qanday savolingizga javob beramiz.",
+      "text_en": "Get in touch — we'll answer any question you have."
+    },
+    {
+      "icon": "plane",
+      "title_ru": "Не нашли билет?",
+      "title_uz": "Chipta topa olmadingizmi?",
+      "title_en": "Can't find a ticket?",
+      "text_ru": "Мы поможем подобрать удобный рейс.",
+      "text_uz": "Sizga qulay reysni tanlashda yordam beramiz.",
+      "text_en": "We'll help you find a convenient flight."
+    },
+    {
+      "icon": "calculator",
+      "title_ru": "Рассчитать стоимость?",
+      "title_uz": "Narxini hisoblaymizmi?",
+      "title_en": "Need a price quote?",
+      "text_ru": "Обратитесь к нам — рассчитаем быстро.",
+      "text_uz": "Bizga murojaat qiling — tezda hisoblab beramiz.",
+      "text_en": "Contact us and we'll calculate it quickly."
+    }
+  ],
+  "stats": [
+    {
+      "value": 5830,
+      "suffix": "+",
+      "icon": "users",
+      "label_ru": "Довольных клиентов",
+      "label_uz": "Mamnun mijozlar",
+      "label_en": "Happy customers"
+    },
+    {
+      "value": 100,
+      "suffix": "+",
+      "icon": "globe",
+      "label_ru": "Авиарейсов",
+      "label_uz": "Aviareyslar",
+      "label_en": "Flights"
+    }
+  ],
+  "faqs": [
+    {
+      "question_ru": "Как купить авиабилет?",
+      "question_uz": "Aviachiptani qanday sotib olsam bo'ladi?",
+      "question_en": "How do I buy a plane ticket?",
+      "answer_ru": "Выберите направление и дату в форме поиска на главной странице — система покажет доступные рейсы и цены. Если удобнее, оставьте заявку или позвоните нам: менеджер подберёт билет за вас.",
+      "answer_uz": "Bosh sahifadagi qidiruv shaklida yo'nalish va sanani tanlang — tizim mavjud reyslar va narxlarni ko'rsatadi. Agar sizga qulayroq bo'lsa, ariza qoldiring yoki bizga qo'ng'iroq qiling: menejer siz uchun chipta tanlab beradi.",
+      "answer_en": "Choose a destination and date in the search form on the home page, and the system will show available flights and prices. If you prefer, leave a request or call us — a manager will find a ticket for you."
+    },
+    {
+      "question_ru": "Есть ли дополнительные комиссии?",
+      "question_uz": "Qo'shimcha komissiyalar bormi?",
+      "question_en": "Are there any extra fees?",
+      "answer_ru": "Нет. Мы показываем только конечную стоимость билета — без скрытых комиссий и сборов.",
+      "answer_uz": "Yo'q. Biz faqat chiptaning yakuniy narxini ko'rsatamiz — yashirin komissiya va yig'imlarsiz.",
+      "answer_en": "No. We show only the final ticket price, with no hidden commissions or charges."
+    },
+    {
+      "question_ru": "Как правильно указать паспортные данные?",
+      "question_uz": "Pasport ma'lumotlarini qanday to'g'ri kiritish kerak?",
+      "question_en": "How do I enter my passport details correctly?",
+      "answer_ru": "Вводите имя и фамилию точно так, как в заграничном паспорте. Подробнее — в разделе «Правила оформления».",
+      "answer_uz": "Ism va familiyangizni xorijga chiqish pasportida qanday yozilgan bo'lsa, aynan shunday kiriting. Batafsil — «Rasmiylashtirish qoidalari» bo'limida.",
+      "answer_en": "Enter your first and last name exactly as they appear in your international passport. See the “Ticketing rules” section for details."
+    },
+    {
+      "question_ru": "Как с вами связаться?",
+      "question_uz": "Siz bilan qanday bog'lansam bo'ladi?",
+      "question_en": "How can I contact you?",
+      "answer_ru": "Позвоните нам или напишите в Telegram или WhatsApp. Адрес и режим работы — в разделе «Контакты».",
+      "answer_uz": "Bizga qo'ng'iroq qiling yoki Telegram yoxud WhatsApp orqali yozing. Manzil va ish vaqti — «Kontaktlar» bo'limida.",
+      "answer_en": "Call us or message us on Telegram or WhatsApp. Our address and opening hours are in the “Contacts” section."
+    }
+  ],
+  "partners": [
+    {
+      "name": "Uzbekistan Airways",
+      "file": "uzbekistan_airways-logo_wine.webp"
+    },
+    {
+      "name": "Azimuth",
+      "file": "5dde5effc8dd8098735202.png"
+    },
+    {
+      "name": "Aeroflot",
+      "file": "5dde5f1358aa9879710104.svg"
+    },
+    {
+      "name": "S7 Airlines",
+      "file": "s7.png"
+    },
+    {
+      "name": "Red Wings",
+      "file": "rw.png"
+    },
+    {
+      "name": "Qanot Sharq",
+      "file": "qanot.png"
+    },
+    {
+      "name": "Armenia Aircompany",
+      "file": "5dde5f11e5912960287082.svg"
+    },
+    {
+      "name": "Rossiya",
+      "file": "rossia.jpg"
+    },
+    {
+      "name": "IrAero",
+      "file": "ir.png"
+    }
+  ],
+  "demo_settings": {
+    "foot_title_uz": "Uzoqni yaqin qilish uchun xizmat ko'rsatamiz",
+    "foot_title_en": "We provide services that bring faraway places closer",
+    "location_uz": "115114 Moskva, Paveletskaya metro bekati, 2-chiqish, Paveletskaya maydoni, 7-uy",
+    "location_en": "7 Paveletskaya Square, Moscow 115114 (Paveletskaya metro, exit 2)",
+    "working_uz": "Ish vaqti: 9:00 dan 23:00 gacha",
+    "working_en": "Opening hours: 9:00 to 23:00"
+  }
+}

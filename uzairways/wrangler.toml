@@ -1,0 +1,23 @@
+name = "uzairways"
+main = "src/index.js"
+compatibility_date = "2025-01-15"
+
+# Statik fayllar (css/js/seed rasmlari)
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Baza. Ishlab chiqarishda `wrangler d1 create uzairways` natijasidagi database_id ni yozing.
+[[d1_databases]]
+binding = "DB"
+database_name = "uzairways"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Admin paneldan yuklangan rasmlar
+[[r2_buckets]]
+binding = "UPLOADS"
+bucket_name = "uzairways-uploads"
+
+[observability]
+enabled = true

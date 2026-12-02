@@ -1,0 +1,17 @@
+{
+  "name": "uzairways",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Uzbekistan Airways — aviachipta sayti (Cloudflare Workers + D1 + R2)",
+  "scripts": {
+    "seed:build": "node scripts/build-seed.mjs",
+    "db:local": "wrangler d1 migrations apply uzairways --local && wrangler d1 execute uzairways --local --file=seed/seed.sql",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
