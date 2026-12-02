@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, notice } from './api.js';
 import { Pay, Admin } from './admin.jsx';
 import { Groups, Drawer, HelpSheet, Faq, Privacy, SettingsHub, Location, Profile, Account, Referral, Guide, Work } from './more.jsx';
-import { Icon, Skeleton, Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad } from './ui.jsx';
+import { Icon, Skeleton, Back, Brand, COUNTRIES, Lists, TRAILERS, trailerText, DOW, Empty, Field, PAYMENT, Select, Tabs, TRUCKS, SIDES, ago, money, useLoad, clock } from './ui.jsx';
 
 const guard = async (fn) => { try { return await fn(); } catch (e) { notice(e.message); } };
 
@@ -119,7 +119,7 @@ function Home({ user, go, goSearch, onMenu }) {
 function Card({ l, onOpen, onFav }) {
   return (
     <div className="card listing" onClick={() => onOpen(l.id)}>
-      <div className="row"><span className="muted">🕒 {ago(l.created_at)}</span><span className="grow" />
+      <div className="row"><span className="muted">🕒 {ago(l.posted_at || l.created_at)} · {clock(l.posted_at || l.created_at)}</span><span className="grow" />
         {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}
         {onFav && <button className="round sm" onClick={(e) => { e.stopPropagation(); onFav(l); }} aria-label="Saqlash">{l.favorite ? '🔖' : '🏷'}</button>}
         {l.status === 'closed' && <span className="chip">Yopilgan</span>}</div>
@@ -209,7 +209,9 @@ function Detail({ id, user, go, back }) {
         {l.distance_km != null && <p>📏 Masofa: <b>{km(l)}</b></p>}
         <p><b>{money(l.price, l.currency)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
         {l.description && <p>{l.description}</p>}
-        <p className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'Guruh'} · ${l.author || ''}` : (l.owner_org || l.owner_name)} · {ago(l.created_at)}</p>
+        <p className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'Guruh'} · ${l.author || ''}` : (l.owner_org || l.owner_name)}</p>
+        {l.source === 'group' && l.posted_at && <p className="muted">📅 Guruhga yozilgan: <b>{clock(l.posted_at)}</b> · {ago(l.posted_at)}</p>}
+        <p className="muted">{l.source === 'group' ? '📥 Botga tushgan' : "📅 E'lon qilingan"}: <b>{clock(l.created_at)}</b> · {ago(l.created_at)}</p>
       </div>
       {!own && (l.contact_locked
         ? <div className="card"><b>Aloqa ma'lumotlari yopiq</b><p className="muted">Telefon raqam yoki @username ni ko'rish uchun obuna bo'ling.</p>

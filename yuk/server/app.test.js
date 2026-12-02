@@ -213,6 +213,12 @@ test("bot oqimi: til → telefon → menyu; boshqa raqam rad etiladi; veb akkaun
     calls.length = 0;
     await send({ contact: { phone_number: '998901112233', user_id: 55 } }); // o'zinikini yuboradi
     assert.equal(db.prepare('SELECT phone FROM users WHERE tg_id = 55').get().phone, '+998901112233');
+    assert.match(last('sendMessage').text, /rolingizni tanlang/);               // telefondan keyin rol so'raladi
+    await send({ text: '🔍 Tezkor qidiruv' });                                  // rol tanlanmaguncha bot ishlamaydi
+    assert.match(last('sendMessage').text, /rolingizni tanlang/);
+    calls.length = 0;
+    await send({ text: '🚚 Haydovchi' });                                       // rol tanlandi: ro'yxatdan to'liq o'tdi
+    assert.equal(db.prepare('SELECT role, onboarded FROM users WHERE tg_id = 55').get().onboarded, 1);
     const menu = calls.find((c) => c.method === 'sendMessage');
     assert.match(menu.text, /Muvaffaqiyatli/);
     const rows = menu.reply_markup.keyboard;
@@ -358,6 +364,7 @@ test("bot har qanday tilda yozilgan yukni qabul qiladi (qoida + sun'iy intellekt
   try {
     const db = openDb(':memory:');
     db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (1, 'Egasi', 'dispatcher', 1)").run();
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (2, 'Boshqa', 'carrier', 1)").run();
     db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-9, ?, 1)').run('G');
     let aiCalls = 0;
     const ai = async (text) => { aiCalls++; return text.includes('NOQONUNIY') ? _validate({ is_listing: true, kind: 'cargo', from_city: 'Ташкент', to_city: 'Dubai', weight_tons: 12, truck_type: 'Ref', phone: '+998 90 111 22 33' }) : null; };
@@ -403,6 +410,7 @@ test("# belgisi rejimi: faqat #yuk/#transport olinadi, tushunilmasa namuna yubor
   try {
     const db = openDb(':memory:');
     db.prepare("INSERT INTO users (tg_id, name, role, onboarded) VALUES (1, 'Egasi', 'dispatcher', 1)").run();
+    db.prepare("INSERT OR IGNORE INTO users (tg_id, name, role, onboarded) VALUES (2, 'Boshqa', 'carrier', 1)").run();
     db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-9, ?, 1)').run('G');
     const bot = createBot('t', '', db, { distance: false });
     const app = createApp({ db, botToken: 't', devAuth: true, notify: bot.notify, distance: false });
@@ -1099,7 +1107,7 @@ test("menyu bot ichida: e'lonlarim, e'lon qo'shish (yuk/prisep), sozlamalar, lok
   globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
   try {
     const db = openDb(':memory:');
-    db.prepare("INSERT INTO users (tg_id, name, phone, lang) VALUES (7, 'Mijoz', '+998909998877', 'uz')").run();
+    db.prepare("INSERT INTO users (tg_id, name, phone, lang, role, onboarded) VALUES (7, 'Mijoz', '+998909998877', 'uz', 'dispatcher', 1)").run();
     const bot = createBot('t', 'https://app.example.com', db, { distance: false });
     const send = (text) => bot.handleUpdate({ message: { message_id: 1, from: { id: 7, first_name: 'U' }, chat: { id: 7, type: 'private' }, text } });
     const press = (data) => bot.handleUpdate({ callback_query: { id: 'c' + Math.random(), from: { id: 7 }, data, message: { message_id: 50, chat: { id: 7 } } } });
@@ -1181,7 +1189,7 @@ test("admin panel: bitta parol (mini ilova va bot), ro'yxatdan o'tish shart emas
   globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
   try {
     const db = openDb(':memory:');
-    db.prepare("INSERT INTO users (tg_id, name, lang) VALUES (8, 'Odam', 'uz')").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded) VALUES (8, 'Odam', 'uz', 'dispatcher', 1)").run();
     const bot = createBot('t', 'https://app.example.com', db, { distance: false, adminClaim: 'P4ROL-1', supportUrl: 'https://t.me/YukFarGo_Admin', supportPhone: '+998953332380' });
     const send = (text) => bot.handleUpdate({ message: { message_id: 3, from: { id: 8, first_name: 'U' }, chat: { id: 8, type: 'private' }, text } });
     const said = () => calls.filter((c) => c.method === 'sendMessage');
@@ -1211,8 +1219,8 @@ test("bepul rejim (FREE_ACCESS): obunasiz ham telefon raqam ochiladi", async () 
   globalThis.fetch = async (url, init) => { calls.push({ method: String(url).split('/').pop(), ...JSON.parse(init.body) }); return { json: async () => ({ ok: true, result: {} }) }; };
   try {
     const db = openDb(':memory:');
-    db.prepare("INSERT INTO users (tg_id, name, lang) VALUES (1, 'Egasi', 'uz')").run();
-    db.prepare("INSERT INTO users (tg_id, name, lang) VALUES (2, 'Boshqa', 'uz')").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded) VALUES (1, 'Egasi', 'uz', 'dispatcher', 1)").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded) VALUES (2, 'Boshqa', 'uz', 'carrier', 1)").run();
     const lid = db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, contact, source) VALUES ('cargo', 1, 'Buxoro', 'O''zbekiston', 'Moskva', 'Rossiya', '+998938200831', 'group')").run().lastInsertRowid;
     for (const free of [false, true]) {
       const bot = createBot('t', 'https://app.example.com', db, { distance: false, freeAccess: free });
@@ -1244,4 +1252,45 @@ test("qidiruv: davlat/viloyat/tuman aniq — boshqa davlat yuklari aralashmaydi 
   assert.deepEqual(to('Kogon tumani'), ['Kogon>Toshkent']);
   assert.deepEqual(to('uzb ispaniya'), ['Samarqand>Madrid']);
   assert.deepEqual(to('Angliya'), []);                                               // bu davlatga yuk yo'q: boshqasi chiqmaydi
+});
+
+test("ro'yxatdan to'liq o'tmasdan ishlatib bo'lmaydi (mini ilova API va bot)", async () => {
+  const { call, close } = await setup();
+  const r = await call(31, 'GET', '/listings?kind=cargo');                       // yangi odam: rol tanlamagan
+  assert.equal(r.status, 403); assert.equal(r.body.code, 'onboarding');
+  assert.equal((await call(31, 'POST', '/listings', { kind: 'cargo', from_city: 'a', to_city: 'b' })).status, 403);
+  assert.equal((await call(31, 'GET', '/me')).status, 200);                      // profil ochiq
+  assert.equal((await call(31, 'POST', '/me/complete')).status, 400);            // rolsiz tugallab bo'lmaydi
+  await onboard(call, 31, 'carrier');
+  assert.equal((await call(31, 'GET', '/listings?kind=cargo')).status, 200);     // rol tanlangach ishlaydi
+  close();
+});
+
+test("e'lon vaqti: guruhga yozilgan aniq vaqt va botga tushgan vaqt, nechi minut/soat oldin", async () => {
+  const { agoText, clockText, whenLines } = await import('./search.js');
+  const now = Date.parse('2026-12-02T10:00:00Z');                                  // Toshkent: 15:00
+  assert.equal(agoText('2026-12-02T09:25:00Z', now), '35 daqiqa oldin');
+  assert.equal(agoText('2026-12-02T07:45:00Z', now), '2 soat 15 daqiqa oldin');
+  assert.equal(agoText('2026-12-02T08:00:00Z', now), '2 soat oldin');
+  assert.equal(agoText('2026-11-29T06:00:00Z', now), '3 kun 4 soat oldin');
+  assert.equal(clockText('2026-12-02T02:12:00Z', now), '07:12');                   // bugun: faqat soat (UTC+5)
+  assert.equal(clockText('2026-12-01T02:12:00Z', now), '01.12 07:12');             // oldingi kun: sana bilan
+  const w = whenLines({ source: 'group', posted_at: '2026-12-02T09:25:00Z', created_at: '2026-12-02T09:26:10Z' }, now);
+  assert.match(w, /Guruhga yozilgan: <b>14:25<\/b> · 35 daqiqa oldin/); assert.match(w, /Botga tushgan: <b>14:26<\/b> · 33 daqiqa oldin/);
+
+  // guruh xabarining sanasi saqlanadi
+  const { createBot } = await import('./telegram.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ json: async () => ({ ok: true, result: {} }) });
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, role, onboarded, lang) VALUES (1, 'Egasi', 'dispatcher', 1, 'uz')").run();
+    db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (-5, ?, 1)').run('G');
+    const bot = createBot('t', '', db, { distance: false });
+    const date = Math.floor(Date.now() / 1000) - 3600;
+    await bot.handleUpdate({ message: { message_id: 9, date, from: { id: 1, first_name: 'U' }, chat: { id: -5, type: 'supergroup', title: 'G' }, text: '#yuk Buxoro Eron 22 tonna tent +998901112233' } });
+    const l = db.prepare("SELECT posted_at, created_at FROM listings WHERE source = 'group'").get();
+    assert.equal(new Date(l.posted_at).getTime(), date * 1000);                      // guruhga yozilgan vaqt
+    assert.ok(new Date(l.created_at + 'Z').getTime() - date * 1000 > 3000000);       // bot keyinroq qabul qilgan
+  } finally { globalThis.fetch = realFetch; }
 });

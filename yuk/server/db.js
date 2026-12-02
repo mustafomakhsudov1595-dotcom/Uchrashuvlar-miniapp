@@ -111,6 +111,7 @@ export const SCHEMA = `
 // Mavjud bazalarga yangi ustunlarni qo'shadi (takroran ishga tushirish xavfsiz).
 const MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN surname TEXT',
+  'ALTER TABLE listings ADD COLUMN posted_at TEXT', // guruhga yozilgan aniq vaqt (Telegram xabar sanasi)
   'ALTER TABLE users ADD COLUMN referral_code TEXT',
   'ALTER TABLE users ADD COLUMN referred_by INTEGER',
   'ALTER TABLE users ADD COLUMN location TEXT',

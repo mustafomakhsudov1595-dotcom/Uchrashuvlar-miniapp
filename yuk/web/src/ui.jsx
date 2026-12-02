@@ -45,12 +45,24 @@ export const ROLES = {
 export const DOW = ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
 export const money = (v, cur) => (v == null ? 'Kelishiladi' : cur === 'USD' ? `$${Number(v).toLocaleString('ru')}` : cur === 'RUB' ? `${Number(v).toLocaleString('ru')} ₽` : `${Number(v).toLocaleString('ru')} so'm`);
 
+const toMs = (iso) => new Date(String(iso).replace(' ', 'T') + (/[Zz]|[+-]\d\d:?\d\d$/.test(String(iso)) ? '' : 'Z')).getTime();
+// "35 daqiqa oldin", "2 soat 15 daqiqa oldin", "3 kun 4 soat oldin"
 export function ago(iso) {
-  const s = (Date.now() - new Date(iso.replace(' ', 'T') + (iso.includes('Z') || iso.includes('T') ? '' : 'Z')).getTime()) / 1000;
-  if (s < 120) return 'hozir';
-  if (s < 3600) return `${Math.floor(s / 60)} daqiqa oldin`;
-  if (s < 86400) return `${Math.floor(s / 3600)} soat oldin`;
-  return `${Math.floor(s / 86400)} kun oldin`;
+  const s = Math.max(0, (Date.now() - toMs(iso)) / 1000);
+  if (s < 60) return 'hozir';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} daqiqa oldin`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} soat${m % 60 ? ` ${m % 60} daqiqa` : ''} oldin`;
+  const d = Math.floor(h / 24);
+  return `${d} kun${h % 24 ? ` ${h % 24} soat` : ''} oldin`;
+}
+// Aniq vaqt (O'zbekiston vaqti, UTC+5): bugun — "07:12", aks holda "01.12 07:12"
+export function clock(iso) {
+  const t = new Date(toMs(iso) + 5 * 3600000), n = new Date(Date.now() + 5 * 3600000);
+  const p = (x) => String(x).padStart(2, '0');
+  const hm = `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
+  return t.getUTCDate() === n.getUTCDate() && t.getUTCMonth() === n.getUTCMonth() ? hm : `${p(t.getUTCDate())}.${p(t.getUTCMonth() + 1)} ${hm}`;
 }
 
 export function useLoad(fn, deps) {

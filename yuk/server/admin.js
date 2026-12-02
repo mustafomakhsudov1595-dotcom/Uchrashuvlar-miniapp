@@ -44,7 +44,7 @@ export function registerAdmin(app, h) {
         with_phone: n('SELECT COUNT(*) AS n FROM users WHERE phone IS NOT NULL'), telegram: n('SELECT COUNT(*) AS n FROM users WHERE tg_id IS NOT NULL'),
         blocked: n('SELECT COUNT(*) AS n FROM users WHERE blocked = 1'),
         new7: n('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', d7), new30: n('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', d30),
-        by_role: all("SELECT COALESCE(role, 'tanlanmagan') AS role, COUNT(*) AS n FROM users GROUP BY role"),
+        by_role: all("SELECT COALESCE(role, 'Ro''yxatdan o''tmagan') AS role, COUNT(*) AS n FROM users GROUP BY role"),
         daily: range.map((d) => ({ day: d, n: n('SELECT COUNT(*) AS n FROM users WHERE date(created_at) = ?', d) })),
       },
       listings: {

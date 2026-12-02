@@ -175,7 +175,7 @@ function Users() {
         <div key={u.id} className="card">
           <button className="plain" onClick={() => setOpen(open === u.id ? null : u.id)}>
             <div className="row"><b className="grow">{who(u)} <span className="muted">#{u.id}</span></b>{!!u.is_admin && <span className="chip on">admin</span>}{!!u.blocked && <span className="chip">bloklangan</span>}</div>
-            <div className="muted">{[ROLES[u.role]?.[0] || 'rol tanlanmagan', u.phone, u.email].filter(Boolean).join(' · ')}</div>
+            <div className="muted">{[ROLES[u.role]?.[0] || "ro'yxatdan o'tmagan", u.phone, u.email].filter(Boolean).join(' · ')}</div>
             <div className="muted">{u.listings} ta e'lon · {u.sub_until && new Date(u.sub_until) > new Date() ? `obuna ${new Date(u.sub_until).toLocaleDateString('ru')} gacha` : 'obunasiz'} · {ago(u.created_at)}{!u.tg && ' · Telegramsiz'}</div>
           </button>
           {open === u.id && <div className="actions">

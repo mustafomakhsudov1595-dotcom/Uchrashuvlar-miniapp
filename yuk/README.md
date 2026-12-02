@@ -114,3 +114,7 @@ npm test
 
 ## Qo'llab-quvvatlash
 Savol yoki muammo bo'lsa: @YukFarGo_Admin, +998953332380 (`wrangler.toml`: `SUPPORT_URL`, `SUPPORT_PHONE`). Bot yordami va mini ilova "Yordam" oynasida ko'rsatiladi.
+
+## Ro'yxatdan o'tish va e'lon vaqti
+- Til → telefon → **rol** tanlanmaguncha bot ham, mini ilova API'si ham ishlamaydi (admin bundan mustasno).
+- Har bir e'londa guruhga yozilgan aniq vaqt (`posted_at`, Telegram xabar sanasi) va botga tushgan vaqt ko'rsatiladi: "14:25 · 35 daqiqa oldin" (O'zbekiston vaqti).

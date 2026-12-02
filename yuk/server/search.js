@@ -128,12 +128,30 @@ export function searchListings(db, q, limit = 6, offset = 0) {
 
 // ---- javobni tayyorlash (Telegram HTML) ----
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const toMs = (iso) => new Date(String(iso).replace(' ', 'T') + (/[Zz]|[+-]\d\d:?\d\d$/.test(String(iso)) ? '' : 'Z')).getTime();
+// "35 daqiqa oldin", "2 soat 15 daqiqa oldin", "3 kun 4 soat oldin" — aniq: nechi minut/soat bo'lgan
 export function agoText(iso, now = Date.now()) {
-  const s = (now - new Date(String(iso).replace(' ', 'T') + (String(iso).includes('Z') ? '' : 'Z')).getTime()) / 1000;
-  if (s < 120) return 'hozir';
-  if (s < 3600) return `${Math.floor(s / 60)} daqiqa oldin`;
-  if (s < 86400) return `${Math.floor(s / 3600)} soat oldin`;
-  return `${Math.floor(s / 86400)} kun oldin`;
+  const s = Math.max(0, (now - toMs(iso)) / 1000);
+  if (s < 60) return 'hozir';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} daqiqa oldin`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} soat${m % 60 ? ` ${m % 60} daqiqa` : ''} oldin`;
+  const d = Math.floor(h / 24);
+  return `${d} kun${h % 24 ? ` ${h % 24} soat` : ''} oldin`;
+}
+// Aniq vaqt (O'zbekiston vaqti, UTC+5): bugun bo'lsa "07:12", aks holda "01.12 07:12"
+export function clockText(iso, now = Date.now()) {
+  const t = new Date(toMs(iso) + 5 * 3600000), n = new Date(now + 5 * 3600000);
+  const p = (x) => String(x).padStart(2, '0');
+  const hm = `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}`;
+  return t.getUTCDate() === n.getUTCDate() && t.getUTCMonth() === n.getUTCMonth() ? hm : `${p(t.getUTCDate())}.${p(t.getUTCMonth() + 1)} ${hm}`;
+}
+// Batafsil uchun: yuk qachon chiqqan va bot qachon qabul qilgan
+export function whenLines(l, now = Date.now()) {
+  const line = (icon, label, iso) => `${icon} ${label}: <b>${clockText(iso, now)}</b> · ${agoText(iso, now)}`;
+  if (l.source === 'group') return [l.posted_at && line('📅', 'Guruhga yozilgan', l.posted_at), line('📥', 'Botga tushgan', l.created_at)].filter(Boolean).join('\n');
+  return line('📅', "E'lon qilingan", l.created_at);
 }
 export const placeLabel = (p) => (p ? p.name : '…');
 
@@ -141,7 +159,7 @@ export function formatItem(l, i, showContact) {
   const noRoute = l.from_city === '—' && l.to_city === '—';
   const countries = l.from_country !== '—' && l.to_country !== '—' && l.from_country !== l.to_country ? ` <i>(${esc(l.from_country)} → ${esc(l.to_country)})</i>` : '';
   const head = noRoute ? `📝 <b>${esc((l.description || '').replace(/\s+/g, ' ').slice(0, 90))}</b>` : `<b>${esc(l.from_city)} → ${esc(l.to_city)}</b>${countries}`;
-  const meta = [l.weight && `${l.weight} t`, l.truck_type, l.distance_km && `📏 ${Number(l.distance_km).toLocaleString('ru')} km`, `🕒 ${agoText(l.created_at)}`].filter(Boolean).join(' · ');
+  const meta = [l.weight && `${l.weight} t`, l.truck_type, l.distance_km && `📏 ${Number(l.distance_km).toLocaleString('ru')} km`, `🕒 ${agoText(l.posted_at || l.created_at)}`].filter(Boolean).join(' · ');
   const contact = showContact ? (l.contact || l.owner_phone) : null;
   const src = l.source === 'group' && l.source_title ? `\n    👥 ${esc(l.source_title)}` : '';
   return `${i + 1}. ${l.kind === 'cargo' ? '📦' : l.is_trailer ? '🚛' : '🚚'} ${head}\n    ${esc(meta)}${contact ? `\n    📞 ${esc(contact)}` : ''}${src}`;
@@ -169,7 +187,7 @@ export function formatCard(l, i) {
     l.title && `📦 ${esc(l.title)}`,
     l.distance_km ? `📏 ${Number(l.distance_km).toLocaleString('ru')} km${hours}` : null,
     fmtPrice(l) && `💵 ${fmtPrice(l)}`,
-    `🕒 ${agoText(l.created_at)}`,
+    `🕒 ${agoText(l.posted_at || l.created_at)} · ${clockText(l.posted_at || l.created_at)}`,
   ].filter(Boolean);
   return lines.join('\n');
 }

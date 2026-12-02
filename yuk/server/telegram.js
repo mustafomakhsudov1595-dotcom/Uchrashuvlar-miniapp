@@ -25,7 +25,7 @@ import { parseQuery, placeFromText, searchListings, formatItem, esc, placeLabel 
 import { takeQuota, clearMemory, toHtml } from './agent.js';
 import { groupPostText } from './format.js';
 import { dbKind, kindOf } from './kinds.js';
-import { formatCard, fmtPrice, fmtWeight, maskContacts } from './search.js';
+import { formatCard, fmtPrice, fmtWeight, maskContacts, whenLines } from './search.js';
 
 const LANGS = [
   ['uz', "🇺🇿 O'zbekcha"], ['uz_cyr', '🇺🇿 Ўзбекча'],
@@ -183,6 +183,7 @@ const fl = (lang) => FLOW[lang] || FLOW.uz;
 const BX = {
   uz: {
     gotoAsk: "↗️ Qayerga o'tamiz?", toGroup: '💬 Guruhdagi xabar',
+    roleStart: "👤 <b>Ro'yxatdan o'tishni yakunlang:</b> rolingizni tanlang. Shundan keyin botdan foydalana olasiz.", needReg: "Avval ro'yxatdan o'ting: /start",
     adminAsk: '🔐 Admin parolini yozing:', supportTitle: "🆘 Savol yoki muammo bo'lsa bog'laning", supportBtn: '✈️ Adminga yozish',
     mineTitle: (n) => `📢 <b>Mening e'lonlarim</b> — faol: ${n}`, mineEmpty: "Sizda hali faol e'lon yo'q. <b>➕ E'lon qo'shish</b> tugmasini bosing.",
     close: '🔒 Yopish', del: "🗑 O'chirish", closedOk: "🔒 E'lon yopildi.", deleted: "🗑 E'lon o'chirildi.",
@@ -204,6 +205,7 @@ const BX = {
   },
   ru: {
     gotoAsk: "↗️ Куда перейти?", toGroup: '💬 Сообщение в группе',
+    roleStart: '👤 <b>Завершите регистрацию:</b> выберите свою роль. После этого можно пользоваться ботом.', needReg: 'Сначала зарегистрируйтесь: /start',
     adminAsk: '🔐 Введите пароль администратора:', supportTitle: '🆘 Есть вопрос или проблема — свяжитесь', supportBtn: '✈️ Написать админу',
     mineTitle: (n) => `📢 <b>Мои объявления</b> — активных: ${n}`, mineEmpty: 'У вас пока нет активных объявлений. Нажмите <b>➕ Добавить объявление</b>.',
     close: '🔒 Закрыть', del: '🗑 Удалить', closedOk: '🔒 Объявление закрыто.', deleted: '🗑 Объявление удалено.',
@@ -225,6 +227,7 @@ const BX = {
   },
   en: {
     gotoAsk: "↗️ Where to go?", toGroup: '💬 Group message',
+    roleStart: '👤 <b>Finish registration:</b> choose your role. Then you can use the bot.', needReg: 'Please register first: /start',
     adminAsk: '🔐 Enter the admin password:', supportTitle: '🆘 Questions or problems? Contact us', supportBtn: '✈️ Message admin',
     mineTitle: (n) => `📢 <b>My listings</b> — active: ${n}`, mineEmpty: 'You have no active listings yet. Tap <b>➕ Add listing</b>.',
     close: '🔒 Close', del: '🗑 Delete', closedOk: '🔒 Listing closed.', deleted: '🗑 Listing deleted.',
@@ -326,10 +329,19 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   // Til tanlangandan keyin: telefon yo'q bo'lsa so'raymiz, bo'lsa menyuga o'tamiz
-  async function afterLang(chatId, from, lang) {
-    const u = getUser(from.id);
-    return u?.phone ? sendHome(chatId, lang, false) : askContact(chatId, lang);
+  // Ro'yxatdan o'tish qadamlari: til -> telefon -> rol. Hammasi tugamaguncha bot ishlamaydi.
+  const setupStep = (u) => (!u || !u.lang ? 'lang' : !u.onboarded && !u.phone ? 'phone' : !u.role ? 'role' : null); // onboarded (veb orqali ham) bo'lsa telefon shart emas
+  const roleOfLabel = (text) => { for (const x of Object.values(BX)) for (const [k, v] of Object.entries(x.roles)) if (v === text) return k; return null; };
+  const askRole = (chatId, lang) => { const R = bx(lang).roles; return say(chatId, bx(lang).roleStart, { keyboard: [[{ text: R.shipper }], [{ text: R.carrier }], [{ text: R.dispatcher }]], resize_keyboard: true, one_time_keyboard: true }); };
+  async function nextStep(chatId, from, lang, firstTime = false) {
+    const u = getUser(from.id), step = setupStep(u);
+    if (step === 'lang') return askLang(chatId, lang);
+    if (step === 'phone') return askContact(chatId, lang);
+    if (step === 'role') return askRole(chatId, lang);
+    if (!u.onboarded) { db.prepare('UPDATE users SET onboarded = 1 WHERE id = ?').run(u.id); if (u.referred_by) opts.onOnboarded?.(u.referred_by); firstTime = true; }
+    return sendHome(chatId, lang, firstTime);
   }
+  async function afterLang(chatId, from, lang) { return nextStep(chatId, from, lang); }
 
   async function handleContact(m) {
     const lang = getUser(m.from.id)?.lang || 'uz';
@@ -347,7 +359,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     } else {
       db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, me.id);
     }
-    return sendHome(m.chat.id, lang, true);
+    return nextStep(m.chat.id, m.from, lang, true);
   }
 
   async function handle(update) {
@@ -388,6 +400,16 @@ export function createBot(token, webAppUrl, db, opts = {}) {
       if (isAdminTg(m.from.id)) return say(m.chat.id, '🛠 <b>Admin panel</b>', origin ? { inline_keyboard: [[{ text: '🛠 Admin panel', web_app: { url: appUrl('admin') } }]] } : undefined);
       setState(m.from.id, { mode: 'adminpw', kind: null, q: null });
       return say(m.chat.id, bx(lang).adminAsk);
+    }
+    // Ro'yxatdan to'liq o'tmaguncha (til, telefon, rol) hech narsa ishlamaydi
+    if (!isAdminTg(m.from.id)) {
+      ensureUser(m.from);
+      const gu = getUser(m.from.id), step = setupStep(gu);
+      if (step || !gu.onboarded) {
+        const rk = step === 'role' ? roleOfLabel(m.text) : null;
+        if (rk) { db.prepare('UPDATE users SET role = ? WHERE id = ?').run(rk, gu.id); return nextStep(m.chat.id, m.from, lang, true); }
+        return nextStep(m.chat.id, m.from, gu.lang || lang);
+      }
     }
     if (isMineLabel(m.text)) return showMine(m, lang);
     if (isAddLabel(m.text)) return openAdd(m, lang);
@@ -633,7 +655,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const F = fl(lang);
     const card = formatCard(l, idx);
     const original = l.description ? `\n\n${esc((phone === undefined ? maskContacts(l.description) : l.description).slice(0, 700))}` : ''; // raqam bosilgandagina asl matn ochiladi
-    const text = `${card}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}${phone === undefined || (phone && String(l.description || '').replace(/\D/g, '').includes(String(phone).replace(/\D/g, '').slice(-9))) ? '' : `\n\n📞 <b>${phone ? esc(phone) : esc(F.noContact)}</b>`}`;
+    const text = `${card}\n${whenLines(l)}${original}\n\n👀 ${eventCount(l.id, 'view')}   📞 ${eventCount(l.id, 'phone')}${phone === undefined || (phone && String(l.description || '').replace(/\D/g, '').includes(String(phone).replace(/\D/g, '').slice(-9))) ? '' : `\n\n📞 <b>${phone ? esc(phone) : esc(F.noContact)}</b>`}`;
     const msgUrl = msgLink(l);
     // Batafsil: telefon, xabarga o'tish (ikki tugma ochadi: mini ilova / guruh), lokatsiya, eskirgan, orqaga
     const rows = [[...(phone === undefined ? [{ text: F.phone, callback_data: `ph:${l.id}:${idx}` }] : []), { text: F.goto, callback_data: `gt:${l.id}:${idx}` }],
@@ -772,6 +794,10 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   async function handleCallback(cb) {
+    if (cb.message && !isAdminTg(cb.from.id)) { // ro'yxatdan o'tmaganlar tugmalardan ham foydalana olmaydi
+      const gu = getUser(cb.from.id);
+      if (setupStep(gu) || !gu.onboarded) return api('answerCallbackQuery', { callback_query_id: cb.id, text: bx(gu?.lang || 'uz').needReg, show_alert: true });
+    }
     if (await flowCallback(cb)) return;
     const [action, id] = String(cb.data || '').split(':');
     if (!['pub', 'drf'].includes(action) || !cb.message) return api('answerCallbackQuery', { callback_query_id: cb.id });
@@ -913,9 +939,9 @@ export function createBot(token, webAppUrl, db, opts = {}) {
         .get(dk.kind, it.from_city, it.to_city, it.weight, it.truck_type, contact, it.from_city === '—' && it.to_city === '—' ? 1 : 0, (it.text || body).slice(0, 1000));
       if (same) { dup++; continue; }
       const r = db.prepare(`INSERT OR IGNORE INTO listings (kind, is_trailer, owner_id, from_city, from_country, to_city, to_country, weight, truck_type, price, currency, title, description,
-          source, source_chat, source_msg, source_part, source_title, author, contact) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?,?)`)
+          source, source_chat, source_msg, source_part, source_title, author, contact, posted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'group',?,?,?,?,?,?,?)`)
         .run(dk.kind, dk.is_trailer, poster?.id || g.owner_id, it.from_city, it.from_country, it.to_city, it.to_country, it.weight, it.truck_type, it.price, it.currency || 'UZS', it.title || null, (it.text || body).slice(0, 1000),
-          m.chat.id, m.message_id, i, m.chat.title || null, author || null, contact);
+          m.chat.id, m.message_id, i, m.chat.title || null, author || null, contact, m.date ? new Date(m.date * 1000).toISOString() : null);
       if (r.changes) { saved++; ids.push(r.lastInsertRowid); }
     }
     // shu xabar avval qayta ishlanganmi (Telegram qayta yuborishi)? Unda jurnal va reaksiya takrorlanmaydi

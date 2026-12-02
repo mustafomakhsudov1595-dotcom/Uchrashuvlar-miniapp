@@ -122,6 +122,8 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (!user) return res.status(401).json({ error: 'Kirish talab qilinadi' });
     if (user.blocked) return res.status(403).json({ error: 'Akkaunt bloklangan. Yordam uchun administratorga yozing' });
     req.user = user;
+    // Ro'yxatdan to'liq o'tmaguncha (rol tanlanmaguncha) ishlatib bo'lmaydi: faqat profil va chiqish ochiq
+    if (!user.onboarded && !isAdmin(user) && !/^(\/api)?\/(me(\/|$)|logout|support|admin-login|auth\/)/.test(req.path)) return res.status(403).json({ error: "Avval ro'yxatdan o'ting: rolni tanlang", code: 'onboarding' });
     next();
   });
 
@@ -433,6 +435,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     const u = get('SELECT tg_id FROM users WHERE id = ?', referrerId);
     if (u?.tg_id) notify(u.tg_id, "Tabriklaymiz! 3 ta do'stingiz ro'yxatdan o'tdi: sizga 3 kunlik obuna sovg'a qilindi.");
   }
+  app.rewardReferrer = rewardReferrer; // bot ro'yxatdan o'tkazganda ham chaqiriladi
   app.get('/api/referral', (req, res) => {
     const code = refCode(req.user.id);
     const invited = get('SELECT COUNT(*) AS n FROM users WHERE referred_by = ?', req.user.id).n;
