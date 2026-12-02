@@ -1,6 +1,6 @@
 // Ommaviy sayt sahifalari (server tomonda HTML sifatida chiziladi)
 import { esc, paragraphs, excerpt } from '../lib/util.js';
-import { L, t, duration, formatDate } from '../lib/i18n.js';
+import { L, t, duration, formatDate, formatDateShort } from '../lib/i18n.js';
 import * as data from '../lib/data.js';
 import { icon } from './icons.js';
 import { pageHero, mapSrc, safeUrl } from './layout.js';
@@ -92,6 +92,43 @@ function newsCard(n, lang, i = 0) {
       <span class="more">${esc(t('cta.read', lang))} ${icon('arrow-right', 16)}</span>
     </div>
   </a>`;
+}
+
+/** Bron markazi: onlayn qidiruv (Nemo) + ariza orqali tanlash + "qaynoq sanalar" + ishonch qatori */
+function bookingCenter({ lang, site, bk, offers }) {
+  const phone = site.phones[0];
+  const form = `<form class="search" id="searchForm" novalidate${bk ? ' hidden' : ''}>
+      <div class="search__title"><b>${icon('plane', 18, 'rot')} ${esc(t('search.title', lang))}</b><span>${esc(t('search.sub', lang))}</span></div>
+      <label class="sf">${icon('map-pin', 18)}<span>${esc(t('search.from', lang))}</span><input name="from" autocomplete="off" required></label>
+      <button class="swap" type="button" aria-label="swap" id="swapBtn">${icon('route', 18)}</button>
+      <label class="sf">${icon('plane', 18, 'rot')}<span>${esc(t('search.to', lang))}</span><input name="to" autocomplete="off" required></label>
+      <label class="sf">${icon('calendar', 18)}<span>${esc(t('search.date', lang))}</span><input name="date" type="date"></label>
+      <button class="btn btn--gold btn--lg search__go" type="submit">${icon('search', 18)} ${esc(t('search.submit', lang))}</button>
+    </form>`;
+  if (!bk) return `<div class="booking booking--solo">${form}</div>`;
+  const chips = offers
+    .map((o) => ({ o, url: searchUrl(site.booking_url, o.from_code, o.to_code, o.date) }))
+    .filter((x) => x.url)
+    .slice(0, 5)
+    .map(({ o, url }) => `<a class="hot__c" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span class="hot__r" dir="ltr"><b>${esc(o.from_code)}</b>${icon('plane', 13, 'rot')}<b>${esc(o.to_code)}</b></span><span class="hot__d">${esc(formatDateShort(o.date, lang))}</span>${o.price ? `<span class="hot__p" dir="auto">${esc(o.price)}</span>` : ''}</a>`)
+    .join('');
+  return `<div class="booking" id="booking">
+    <div class="booking__tabs" role="tablist">
+      <button type="button" role="tab" class="on" data-btab="online">${icon('search', 17)} ${esc(t('book.tab_online', lang))}</button>
+      <button type="button" role="tab" data-btab="request">${icon('headset', 17)} ${esc(t('book.tab_request', lang))}</button>
+    </div>
+    <div class="booking__panel" data-bpanel="online">
+      <div class="swidget" id="nemo-root" data-base="${esc(bk)}" data-locale="${lang === 'en' || lang === 'ar' ? 'en' : 'ru'}" aria-busy="true">
+        <div class="swidget__skel" data-skel><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="booking__panel" data-bpanel="request" hidden>${form}</div>
+    ${chips ? `<div class="hot"><p class="hot__t">${icon('zap', 15)} ${esc(t('book.hot', lang))}</p><div class="hot__row">${chips}</div></div>` : ''}
+    <div class="booking__foot">
+      <ul class="booking__trust"><li>${icon('shield', 16)} ${esc(t('book.t1', lang))}</li><li>${icon('mail', 16)} ${esc(t('book.t2', lang))}</li><li>${icon('headset', 16)} ${esc(t('book.t3', lang))}</li></ul>
+      ${phone ? `<a class="booking__call" href="${telHref(phone)}">${icon('phone', 16)}<span>${esc(t('book.help', lang))}</span><b dir="ltr">${esc(phone)}</b></a>` : ''}
+    </div>
+  </div>`;
 }
 
 function trustStrip(lang) {
@@ -189,18 +226,7 @@ export async function home({ env, lang, site, base }) {
     <a class="scrollcue" href="#search" aria-label="${esc(t('home.scroll', lang))}"><span>${esc(t('home.scroll', lang))}</span><i></i></a>
   </section>
   <div class="searchband" id="search"><div class="wrap">
-    ${bk ? `<div class="swidget" id="nemo-root" data-base="${esc(bk)}" data-locale="${lang === 'en' || lang === 'ar' ? 'en' : 'ru'}" aria-busy="true">
-      <div class="swidget__head"><b>${icon('plane', 20, 'rot')} ${esc(t('search.online', lang))}</b><span>${esc(t('search.online_sub', lang))}</span></div>
-      <div class="swidget__skel" data-skel><i></i><i></i><i></i><i></i></div>
-    </div>` : ''}
-    <form class="search" id="searchForm" novalidate${bk ? ' hidden' : ''}>
-      <div class="search__title"><b>${icon('plane', 18, 'rot')} ${esc(t('search.title', lang))}</b><span>${esc(t('search.sub', lang))}</span></div>
-      <label class="sf">${icon('map-pin', 18)}<span>${esc(t('search.from', lang))}</span><input name="from" autocomplete="off" required></label>
-      <button class="swap" type="button" aria-label="swap" id="swapBtn">${icon('route', 18)}</button>
-      <label class="sf">${icon('plane', 18, 'rot')}<span>${esc(t('search.to', lang))}</span><input name="to" autocomplete="off" required></label>
-      <label class="sf">${icon('calendar', 18)}<span>${esc(t('search.date', lang))}</span><input name="date" type="date"></label>
-      <button class="btn btn--gold btn--lg search__go" type="submit">${icon('search', 18)} ${esc(t('search.submit', lang))}</button>
-    </form>
+    ${bookingCenter({ lang, site, bk, offers })}
   </div></div>`;
 
   // shaharlar tasmasi (marquee)

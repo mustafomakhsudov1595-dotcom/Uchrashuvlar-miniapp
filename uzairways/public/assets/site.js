@@ -284,11 +284,19 @@
     });
   });
 
+  // bron markazi: tablar (onlayn qidiruv / ariza)
+  const showTab = (name) => {
+    $$('[data-btab]').forEach((b) => b.classList.toggle('on', b.dataset.btab === name));
+    $$('[data-bpanel]').forEach((pn) => { pn.hidden = pn.dataset.bpanel !== name; });
+    const f = $('#searchForm'); if (f) f.hidden = false;
+  };
+  $$('[data-btab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.btab)));
+
   const nemo = $('#nemo-root');
   if (nemo) {
     const NEMO = 'https://cdn.nemo.travel/search-form/v2.5.22/';
     let settled = false;
-    const fallback = () => { if (settled) return; settled = true; nemo.hidden = true; const f = $('#searchForm'); if (f) f.hidden = false; };
+    const fallback = () => { if (settled) return; settled = true; showTab('request'); const tb = $('[data-btab=online]'); if (tb) tb.hidden = true; };
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = NEMO + 'flights.search.widget.min.css';

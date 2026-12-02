@@ -152,6 +152,13 @@ const D = {
   // onlayn bron, ishonch, qadamlar, yo'nalish sahifasi
   'search.online': { ru: 'Поиск авиабилетов онлайн', uz: 'Aviachiptalarni onlayn qidirish', en: 'Search flights online' },
   'search.online_sub': { ru: 'Сравните цены и купите билет за несколько минут', uz: 'Narxlarni solishtiring va chiptani bir necha daqiqada xarid qiling', en: 'Compare prices and buy a ticket in minutes' },
+  'book.tab_online': { ru: 'Онлайн-поиск билетов', uz: 'Onlayn chipta qidirish', en: 'Search flights online' },
+  'book.tab_request': { ru: 'Подобрать по заявке', uz: 'Ariza orqali tanlash', en: 'Request a quote' },
+  'book.hot': { ru: 'Горячие даты — купить в один клик', uz: 'Qaynoq sanalar — bir bosishda xarid', en: 'Hot dates — buy in one click' },
+  'book.t1': { ru: 'Без скрытых комиссий', uz: 'Yashirin komissiyalarsiz', en: 'No hidden fees' },
+  'book.t2': { ru: 'Электронный билет на e-mail', uz: 'Elektron chipta e-mailga', en: 'E-ticket by e-mail' },
+  'book.t3': { ru: 'Менеджер на связи', uz: 'Menejer aloqada', en: 'Manager on call' },
+  'book.help': { ru: 'Нужна помощь с билетом?', uz: 'Chipta bo‘yicha yordam kerakmi?', en: 'Need help with a ticket?' },
   'cta.buy': { ru: 'Купить билет', uz: 'Chipta xarid qilish', en: 'Buy a ticket' },
   'sc.find': { ru: 'Найти билеты', uz: 'Chipta qidirish', en: 'Find tickets' },
   'sc.lead': { ru: 'Оставить заявку', uz: 'Ariza qoldirish', en: 'Send a request' },
@@ -202,6 +209,18 @@ export function duration(min, lang) {
   const h = Math.floor(n / 60);
   const m = n % 60;
   return [h ? `${h} ${t('sch.h', lang)}` : '', m ? `${m} ${t('sch.m', lang)}` : ''].filter(Boolean).join(' ');
+}
+
+export function formatDateShort(iso, lang) {
+  const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso ?? '');
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  const loc = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB', ar: 'ar-u-nu-latn' }[lang] || 'ru-RU';
+  try {
+    return new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d).replace('.', '');
+  } catch {
+    return `${m[3]}.${m[2]}`;
+  }
 }
 
 export function formatDate(iso, lang) {

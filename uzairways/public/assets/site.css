@@ -843,3 +843,67 @@ p { margin: 0 0 1em; }
 @media (max-width: 760px) {
   .swidget__mount .widget__startButton { width: 100%; }
 }
+
+/* =====================================================================
+   BRON MARKAZI: tablar, vidjet uslubi, "qaynoq sanalar", ishonch qatori
+   ===================================================================== */
+.booking { position: relative; background: linear-gradient(180deg, #fffdf8, #fbf6ea); color: var(--ink); border-radius: 34px; padding: 22px 26px 20px; box-shadow: 0 44px 100px rgba(0, 0, 0, .5), 0 0 0 1px rgba(233, 196, 106, .4); }
+.booking::before { content: ''; position: absolute; inset-inline: 44px; top: 0; height: 3px; border-radius: 0 0 6px 6px; background: linear-gradient(90deg, var(--gold-300), var(--gold-500), var(--gold-300)); }
+.booking .swidget { background: none; box-shadow: none; padding: 0; border-radius: 0; }
+.booking .swidget::before { display: none; }
+.booking .search { background: none; box-shadow: none; padding: 4px 0 0; border-radius: 0; }
+.booking .search::before { display: none; }
+.booking__tabs { display: inline-flex; gap: 4px; padding: 5px; margin-bottom: 20px; background: var(--sand); border-radius: 999px; }
+.booking__tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 800; font-size: 14.5px; transition: .3s var(--ease); }
+.booking__tabs button:hover { color: var(--ink); }
+.booking__tabs button.on { background: var(--ink-900); color: var(--gold-300); box-shadow: 0 8px 20px rgba(10, 17, 36, .3); }
+.booking__tabs button.on .ic { color: var(--gold-400); }
+.booking__panel[hidden] { display: none !important; }
+
+/* Nemo vidjeti elementlari */
+.booking .widget-segments__segment, .booking .widget-airports, .booking .widget-dates { gap: 10px; }
+.booking .Select-control { border-radius: 16px !important; border: 1.5px solid var(--line) !important; height: 58px !important; background: #fff !important; box-shadow: none !important; transition: border-color .25s, box-shadow .25s; }
+.booking .Select.is-focused .Select-control, .booking .Select.is-open .Select-control { border-color: var(--gold-500) !important; box-shadow: 0 0 0 4px rgba(233, 196, 106, .25) !important; }
+.booking .Select-placeholder, .booking .Select-input, .booking .Select--single > .Select-control .Select-value { height: 56px !important; line-height: 56px !important; padding-inline: 18px !important; font-size: 16px; font-weight: 600; }
+.booking .Select-input > input { height: 56px !important; }
+.booking .widget-ui-input, .booking input.form-control { border-radius: 16px !important; border: 1.5px solid var(--line) !important; height: 58px !important; padding-inline: 18px !important; font-size: 16px !important; font-weight: 600 !important; background: #fff !important; box-shadow: none !important; }
+.booking input.form-control:focus { border-color: var(--gold-500) !important; box-shadow: 0 0 0 4px rgba(233, 196, 106, .25) !important; }
+.booking .widget-ui-input_disabled { background: var(--sand) !important; border-color: transparent !important; }
+.booking .widget-passengers__trigger.widget-ui-input__wrapper { border-radius: 16px !important; border: 1.5px solid var(--line) !important; height: 58px !important; background: #fff !important; }
+.booking .widget-passengers__trigger .form-control { border: 0 !important; height: auto !important; box-shadow: none !important; }
+.booking .widget-airports__swap { border: 1.5px solid var(--gold-400) !important; background: #fff !important; box-shadow: 0 6px 16px rgba(212, 162, 76, .3); }
+.booking .widget-dates__caption { font-weight: 600; }
+.booking .widget__startButton { min-height: 58px; }
+
+/* qaynoq sanalar */
+.hot { margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--line); }
+.hot__t { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 12.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-600); }
+[dir='rtl'] .hot__t { letter-spacing: 0; font-size: 14px; }
+.hot__row { display: flex; gap: 10px; flex-wrap: wrap; }
+.hot__c { display: inline-flex; align-items: center; gap: 12px; padding: 9px 16px 9px 12px; border-radius: 999px; background: #fff; border: 1.5px solid var(--line); transition: transform .3s var(--ease), border-color .3s, box-shadow .3s, background .3s; }
+.hot__c:hover { transform: translateY(-3px); border-color: var(--gold-400); box-shadow: 0 12px 26px rgba(212, 162, 76, .28); background: linear-gradient(180deg, #fff, #fff7e0); }
+.hot__r { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--ink-900); color: var(--gold-300); font-size: 12.5px; }
+.hot__r b { letter-spacing: .08em; }
+.hot__d { font-weight: 700; font-size: 14px; color: var(--ink); }
+.hot__p { font: 700 17px var(--serif); color: var(--gold-600); font-variant-numeric: lining-nums; }
+
+/* ishonch qatori */
+.booking__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.booking__trust { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.booking__trust li { display: inline-flex; align-items: center; gap: 8px; }
+.booking__trust .ic { color: var(--ok); }
+.booking__call { display: inline-flex; align-items: center; gap: 10px; padding: 9px 18px; border-radius: 999px; background: var(--sand); font-size: 13.5px; font-weight: 600; transition: .3s; }
+.booking__call:hover { background: var(--gold-300); }
+.booking__call .ic { color: var(--gold-600); }
+.booking__call b { font-weight: 800; color: var(--ink-900); }
+
+@media (max-width: 760px) {
+  .booking { padding: 18px 14px 16px; border-radius: 28px; }
+  .booking__tabs { display: flex; width: 100%; margin-bottom: 14px; }
+  .booking__tabs button { flex: 1; justify-content: center; padding: 11px 8px; font-size: 13px; gap: 6px; }
+  .hot__row { flex-wrap: nowrap; overflow-x: auto; margin-inline: -14px; padding: 4px 14px 10px; scrollbar-width: none; scroll-snap-type: x proximity; }
+  .hot__row::-webkit-scrollbar { display: none; }
+  .hot__c { flex: none; scroll-snap-align: start; }
+  .booking__foot { flex-direction: column; align-items: flex-start; }
+  .booking__call { width: 100%; justify-content: center; flex-wrap: wrap; }
+}
