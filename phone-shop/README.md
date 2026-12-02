@@ -31,3 +31,11 @@ Telefon do'koni manzili: `https://<login>.github.io/<repo>/phone/`
 - Bot tokeni **faqat** `.env` da (gitga yuklanmaydi). Frontend kodga hech qachon yozmang.
 - Buyurtma narxi botda `products.json` dan qayta aniqlanadi — mijoz yuborgan narxga ishonilmaydi.
 - Token chatda/ommaviy joyda ochilib qolgan bo'lsa: @BotFather → `/revoke` bilan yangilang.
+
+## Cloudflare'ga joylash
+
+```bash
+export CLOUDFLARE_API_TOKEN=...   # token faqat muhitda, faylga yozmang
+export CLOUDFLARE_ACCOUNT_ID=...
+npm run build && npx wrangler deploy
+```
