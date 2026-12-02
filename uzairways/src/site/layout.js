@@ -1,6 +1,6 @@
 // Ommaviy sayt uchun umumiy HTML shablon: <head>, header, footer, so'rov oynasi
 import { esc } from '../lib/util.js';
-import { LANGS, LANG_NAMES, HTML_LANG, OG_LOCALE, DEFAULT_LANG, L, t } from '../lib/i18n.js';
+import { LANGS, HTML_LANG, OG_LOCALE, DEFAULT_LANG, L, t, isRtl } from '../lib/i18n.js';
 import { icon } from './icons.js';
 import { ASSET_V } from '../generated/assets.js';
 
@@ -45,7 +45,7 @@ function socialLinks(site) {
 
 function langSwitch(lang, path) {
   return `<div class="lang" role="group" aria-label="${esc(t('lang.label', lang))}">${LANGS.map(
-    (l) => `<a href="${esc(L(l, path))}" class="${l === lang ? 'on' : ''}" hreflang="${l}" lang="${l}" data-setlang="${l}" ${l === lang ? 'aria-current="true"' : ''}>${l.toUpperCase()}</a>`
+    (l) => `<a href="${esc(L(l, path))}" class="${l === lang ? 'on' : ''}" hreflang="${l}" lang="${l}" ${l === lang ? 'aria-current="true"' : ''}>${l.toUpperCase()}</a>`
   ).join('')}</div>`;
 }
 
@@ -57,24 +57,29 @@ export function layout({ lang, site, path, activeKey, title, description, image,
   const ogImage = image ? (image.startsWith('http') ? image : base + image) : site.logo ? base + site.logo : '';
   const primary = HEX.test(site.primary_color ?? '') ? site.primary_color : '#1E5BBA';
   const phone = site.phones[0];
+  const rtl = isRtl(lang);
+  const home = path === '/';
 
   const cfg = {
     lang,
     api: '/api/v2/leads',
+    ym: /^\d{4,12}$/.test(site.yandex_metrika_id ?? '') ? Number(site.yandex_metrika_id) : null,
     t: {
       sending: t('form.sending', lang), send: t('form.send', lang), okTitle: t('form.ok_title', lang), okText: t('form.ok_text', lang),
       error: t('form.error', lang), rate: t('form.rate', lang), from: t('search.from', lang), to: t('search.to', lang),
     },
   };
 
+  const fonts = `https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700${rtl ? '&family=Cairo:wght@400;600;700;800' : ''}&display=swap`;
+
   return `<!doctype html>
-<html lang="${HTML_LANG[lang]}">
+<html lang="${HTML_LANG[lang]}" dir="${rtl ? 'rtl' : 'ltr'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#0A1530">
+<meta name="theme-color" content="#0A1124">
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
 ${canonical ? LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(base + L(l, path))}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${esc(base + L(DEFAULT_LANG, path))}">` : ''}
@@ -89,14 +94,15 @@ ${ogImage ? `<meta property="og:image" content="${esc(ogImage)}">` : ''}
 ${site.favicon ? `<link rel="icon" href="${esc(site.favicon)}">` : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="${fonts}">
 <link rel="stylesheet" href="/assets/site.css?v=${ASSET_V}">
 <style>:root{--primary:${primary}}</style>
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
-<body class="${path === '/' ? 'home' : 'inner'}">
+<body class="${home ? 'home' : 'inner'}">
 <script>document.documentElement.classList.add('js')</script>
 <a class="skip" href="#main">${esc(t('nav.skip', lang))}</a>
+<div class="progress" id="progress" aria-hidden="true"></div>
 <header class="hdr" id="hdr">
   <div class="wrap hdr__in">
     <a class="brand" href="${L(lang, '/')}" aria-label="${esc(siteName)}">
@@ -111,8 +117,8 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
     </nav>
     <div class="hdr__r">
       ${langSwitch(lang, path)}
-      ${phone ? `<a class="hdr__tel" href="${telHref(phone)}">${icon('phone', 18)}<span>${esc(phone)}</span></a>` : ''}
-      <button class="btn btn--primary hdr__cta" type="button" data-lead data-source="other">${esc(t('cta.request', lang))}</button>
+      ${phone ? `<a class="hdr__tel" href="${telHref(phone)}">${icon('phone', 18)}<span dir="ltr">${esc(phone)}</span></a>` : ''}
+      <button class="btn btn--gold btn--sm hdr__cta" type="button" data-lead data-source="other">${esc(t('cta.request', lang))}</button>
       <button class="burger" id="burger" type="button" aria-label="${esc(t('nav.menu', lang))}" aria-expanded="false" aria-controls="nav">${icon('menu', 26)}</button>
     </div>
   </div>
@@ -121,6 +127,7 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 ${body}
 </main>
 <footer class="ftr">
+  <div class="ftr__mark" aria-hidden="true">${esc(siteName)}</div>
   <div class="wrap ftr__grid">
     <div class="ftr__about">
       <a class="ftr__logo" href="${L(lang, '/')}">${site.logo_footer ? `<img src="${esc(site.logo_footer)}" alt="${esc(siteName)}" height="38">` : esc(siteName)}</a>
@@ -134,7 +141,7 @@ ${body}
     <div>
       <h3>${esc(t('footer.contacts', lang))}</h3>
       <ul class="ftr__contacts">
-        ${site.phones.map((p) => `<li>${icon('phone', 16)}<a href="${telHref(p)}">${esc(p)}</a></li>`).join('')}
+        ${site.phones.map((p) => `<li>${icon('phone', 16)}<a href="${telHref(p)}" dir="ltr">${esc(p)}</a></li>`).join('')}
         ${site.email ? `<li>${icon('mail', 16)}<a href="mailto:${esc(site.email)}">${esc(site.email)}</a></li>` : ''}
         ${site.address ? `<li>${icon('map-pin', 16)}<span>${esc(site.address)}</span></li>` : ''}
         ${site.working_hours ? `<li>${icon('clock', 16)}<span>${esc(site.working_hours)}</span></li>` : ''}
@@ -155,23 +162,24 @@ ${body}
   <form class="modal__box" id="leadForm" method="dialog" novalidate>
     <button class="modal__x" type="button" data-close aria-label="${esc(t('form.close', lang))}">${icon('x', 22)}</button>
     <div class="modal__form">
+      <span class="eyebrow eyebrow--dark">${icon('plane', 16, 'rot')} ${esc(t('ticket', lang))}</span>
       <h2 id="leadTitle">${esc(t('form.title', lang))}</h2>
       <p class="muted">${esc(t('form.sub', lang))}</p>
       <p class="modal__subject" id="leadSubject" hidden></p>
       <label class="fld"><span>${esc(t('form.name', lang))}</span><input name="name" autocomplete="name" maxlength="100" required></label>
-      <label class="fld"><span>${esc(t('form.phone', lang))}</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+998 90 123 45 67" maxlength="40" required></label>
+      <label class="fld"><span>${esc(t('form.phone', lang))}</span><input name="phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="+998 90 123 45 67" maxlength="40" required></label>
       <label class="fld"><span>${esc(t('form.message', lang))}</span><textarea name="message" rows="3" maxlength="2000"></textarea></label>
       <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <input type="hidden" name="source" value="other"><input type="hidden" name="subject" value=""><input type="hidden" name="page" value="">
       <p class="form-err" id="leadErr" role="alert" hidden></p>
-      <button class="btn btn--primary btn--block btn--lg" type="submit" id="leadSubmit">${esc(t('form.send', lang))}</button>
+      <button class="btn btn--gold btn--block btn--lg" type="submit" id="leadSubmit">${esc(t('form.send', lang))}</button>
       <p class="fine">${esc(t('form.privacy', lang))}</p>
     </div>
     <div class="modal__ok" id="leadOk" hidden>
       <div class="ok__ic">${icon('check', 34)}</div>
       <h2>${esc(t('form.ok_title', lang))}</h2>
       <p class="muted">${esc(t('form.ok_text', lang))}</p>
-      <button class="btn btn--primary" type="button" data-close>${esc(t('form.close', lang))}</button>
+      <button class="btn btn--dark" type="button" data-close>${esc(t('form.close', lang))}</button>
     </div>
   </form>
 </dialog>
@@ -186,9 +194,10 @@ ${site.yandex_metrika_id && /^\d{4,12}$/.test(site.yandex_metrika_id) ? `<script
 /** Ichki sahifalar uchun banner (rasm + sarlavha + non-ushoq yo'li) */
 export function pageHero({ lang, image, title, subtitle, crumbs = [] }) {
   return `<section class="phero"${image ? ` style="--img:url('${esc(image)}')"` : ''}>
-  <div class="wrap">
+  <div class="phero__pattern" aria-hidden="true"></div>
+  <div class="wrap phero__in">
     <nav class="crumbs" aria-label="breadcrumb"><a href="${L(lang, '/')}">${esc(t('nav.home', lang))}</a>${crumbs
-      .map((c) => `<span>/</span>${c.href ? `<a href="${esc(c.href)}">${esc(c.label)}</a>` : `<span aria-current="page">${esc(c.label)}</span>`}`)
+      .map((c) => `<i>/</i>${c.href ? `<a href="${esc(c.href)}">${esc(c.label)}</a>` : `<span aria-current="page">${esc(c.label)}</span>`}`)
       .join('')}</nav>
     <h1>${esc(title)}</h1>
     ${subtitle ? `<p>${esc(subtitle)}</p>` : ''}

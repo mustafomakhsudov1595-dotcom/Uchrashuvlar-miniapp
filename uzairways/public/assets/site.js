@@ -8,7 +8,14 @@
 
   /* ---------- header ---------- */
   const hdr = $('#hdr');
-  const onScroll = () => hdr && hdr.classList.toggle('solid', window.scrollY > 24);
+  const bar = $('#progress');
+  const onScroll = () => {
+    if (hdr) hdr.classList.toggle('solid', window.scrollY > 24);
+    if (bar) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      bar.style.setProperty('--p', max > 0 ? Math.min(1, window.scrollY / max).toFixed(4) : 0);
+    }
+  };
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
   const burger = $('#burger');
@@ -41,6 +48,33 @@
     const play = () => { clearInterval(timer); timer = setInterval(() => go(i + 1), 6500); };
     dots.forEach((d, k) => d.addEventListener('click', () => { go(k); play(); }));
     play();
+  }
+
+  /* ---------- hero: sichqoncha nuri va parallaks; kartalar uchun 3D qiya ---------- */
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hero = $('.hero');
+  if (hero && fine) {
+    hero.addEventListener('pointermove', (e) => {
+      const r = hero.getBoundingClientRect();
+      hero.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+      hero.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+    });
+    const media = $('.hero__stage');
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      if (media && y < window.innerHeight * 1.2) media.style.transform = 'translateY(' + (y * 0.18).toFixed(1) + 'px)';
+    }, { passive: true });
+  }
+  if (fine) {
+    $$('.tilt').forEach((el) => {
+      el.addEventListener('pointermove', (e) => {
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        el.style.transform = 'perspective(1000px) rotateX(' + (-y * 5).toFixed(2) + 'deg) rotateY(' + (x * 6).toFixed(2) + 'deg)';
+      });
+      el.addEventListener('pointerleave', () => { el.style.transform = ''; });
+    });
   }
 
   /* ---------- paydo bo'lish animatsiyasi + hisoblagichlar ---------- */
@@ -79,6 +113,8 @@
       $$('button', bar).forEach((x) => x.classList.toggle('on', x === b));
       const cat = b.dataset.filterCat;
       $$('.dir').forEach((c) => c.classList.toggle('hide', !!cat && c.dataset.cat !== cat));
+      const grid = $('#dirGrid');
+      if (grid) grid.classList.toggle('filtered', !!cat);
     });
   });
 
@@ -103,6 +139,12 @@
       type = b.dataset.tab;
       $$('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
       apply();
+      // tablo effekti: qatorlar qayta "aylanib" chiqadi
+      rows.filter((r) => !r.hidden).forEach((r, i) => {
+        r.style.animation = 'none';
+        void r.offsetWidth;
+        r.style.animation = 'flip .6s var(--ease) ' + Math.min(i, 12) * 40 + 'ms backwards';
+      });
     }));
     q?.addEventListener('input', apply);
     apply();

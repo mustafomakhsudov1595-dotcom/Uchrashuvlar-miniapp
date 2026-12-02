@@ -16,6 +16,7 @@ const news = data('news.json').data;
 const about = data('about.json').data;
 const rules = data('regRules.json').data;
 const setting = data('setting.json').data;
+const arabic = data('arabic.json');
 
 const out = [];
 const q = (v) => {
@@ -197,6 +198,55 @@ const schema = readdirSync(join(root, 'migrations'))
   .map((x) => x.trim())
   .filter(Boolean)
   .map((x) => x.replace(/^CREATE TABLE (?!IF)/i, 'CREATE TABLE IF NOT EXISTS ').replace(/^CREATE INDEX (?!IF)/i, 'CREATE INDEX IF NOT EXISTS '));
+
+// ---- Arab tili: yangi ustunlar (ALTER) va tarjimalar (UPDATE, ruscha matn bo'yicha moslanadi)
+const AR_COLUMNS = {
+  settings: ['slogan', 'location', 'working', 'foot_title', 'meta_title', 'meta_description', 'intro_title', 'intro_text'],
+  page_images: ['title', 'subtitle', 'meta_description'],
+  sliders: ['title', 'subtitle', 'button_text'],
+  features: ['title', 'text'],
+  stats: ['label'],
+  faqs: ['question', 'answer'],
+  direction_categories: ['name'],
+  directions: ['from_name', 'to_name'],
+  offers: ['from', 'to'],
+  flights: ['from_city', 'from_airport', 'to_city', 'to_airport'],
+  news: ['name', 'description'],
+  abouts: ['title', 'title2', 'content', 'content2'],
+  rules: ['title', 'title2', 'content', 'content2'],
+};
+const arStmts = [];
+for (const [table, cols] of Object.entries(AR_COLUMNS)) for (const c of cols) arStmts.push(`ALTER TABLE ${table} ADD COLUMN ${c}_ar TEXT`);
+const upd = (table, set, whereCol, whereVal) => {
+  const entries = Object.entries(set).filter(([, v]) => v);
+  if (!entries.length) return;
+  arStmts.push(`UPDATE ${table} SET ${entries.map(([c, v]) => `${c}_ar = ${q(v)}`).join(', ')} WHERE ${whereCol} = ${q(whereVal)}`);
+};
+const A = arabic;
+upd('settings', A.settings, 'id', 1);
+for (const [name, title] of Object.entries(A.pages)) upd('page_images', { title }, 'name', name);
+for (const [k, v] of Object.entries(A.sliders)) upd('sliders', v, 'title_ru', k);
+for (const [k, v] of Object.entries(A.features)) upd('features', v, 'title_ru', k);
+for (const [k, label] of Object.entries(A.stats)) upd('stats', { label }, 'label_ru', k);
+for (const [k, v] of Object.entries(A.faqs)) upd('faqs', { question: v.q, answer: v.a }, 'question_ru', k);
+for (const [ru, ar] of Object.entries(A.cities)) {
+  upd('direction_categories', { name: ar }, 'name_ru', ru);
+  upd('directions', { from_name: ar }, 'from_name_ru', ru);
+  upd('directions', { to_name: ar }, 'to_name_ru', ru);
+  upd('offers', { from: ar }, 'from_ru', ru);
+  upd('offers', { to: ar }, 'to_ru', ru);
+  upd('flights', { from_city: ar }, 'from_city_ru', ru);
+  upd('flights', { to_city: ar }, 'to_city_ru', ru);
+}
+for (const [ru, ar] of Object.entries(A.airports)) {
+  upd('flights', { from_airport: ar }, 'from_airport_ru', ru);
+  upd('flights', { to_airport: ar }, 'to_airport_ru', ru);
+}
+for (const [ru, ar] of Object.entries(A.news)) upd('news', { name: ar }, 'name_ru', ru);
+const patches = [{ id: 'ar', check: "SELECT 1 AS x FROM pragma_table_info('settings') WHERE name = 'slogan_ar'", stmts: arStmts }];
+// seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
+out.push(...arStmts.map((x) => x + ';'));
+writeFileSync(join(root, 'seed/seed.sql'), out.join('\n') + '\n');
 const seed = out.filter((x) => x.startsWith('INSERT '));
 mkdirSync(join(root, 'src/generated'), { recursive: true });
 
@@ -217,7 +267,7 @@ writeFileSync(
 );
 writeFileSync(
   join(root, 'src/generated/sql.js'),
-  `// AVTOMATIK YARATILGAN: node scripts/build-seed.mjs — qo'lda tahrirlamang\nexport const SCHEMA = ${JSON.stringify(schema, null, 1)};\nexport const SEED = ${JSON.stringify(seed)};\n`
+  `// AVTOMATIK YARATILGAN: node scripts/build-seed.mjs — qo'lda tahrirlamang\nexport const SCHEMA = ${JSON.stringify(schema, null, 1)};\nexport const SEED = ${JSON.stringify(seed)};\nexport const PATCHES = ${JSON.stringify(patches)};\n`
 );
 console.log(`seed/seed.sql tayyor: ${out.length} qator`);
 if (missing.size) console.warn('Tarjimasi yo\'q shahar/aeroportlar (ruscha qoladi):', [...missing].join(', '));

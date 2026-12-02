@@ -1,10 +1,14 @@
 // Tillar va interfeys matnlari. Asosiy til — rus (ru); uz va en bo'sh bo'lsa ru ko'rsatiladi.
 
-export const LANGS = ['ru', 'uz', 'en'];
+import { AR } from './i18n-ar.js';
+
+export const LANGS = ['ru', 'uz', 'en', 'ar'];
+export const RTL = ['ar'];
+export const isRtl = (lang) => RTL.includes(lang);
 export const DEFAULT_LANG = 'ru';
-export const LANG_NAMES = { ru: 'Русский', uz: "O'zbekcha", en: 'English' };
-export const HTML_LANG = { ru: 'ru', uz: 'uz', en: 'en' };
-export const OG_LOCALE = { ru: 'ru_RU', uz: 'uz_UZ', en: 'en_US' };
+export const LANG_NAMES = { ru: 'Русский', uz: "O'zbekcha", en: 'English', ar: 'العربية' };
+export const HTML_LANG = { ru: 'ru', uz: 'uz', en: 'en', ar: 'ar' };
+export const OG_LOCALE = { ru: 'ru_RU', uz: 'uz_UZ', en: 'en_US', ar: 'ar_AR' };
 
 /** Ruscha → tilga mos maydon qiymati: `${field}_${lang}` → `${field}_ru` → `${field}` */
 export function loc(row, field, lang) {
@@ -145,9 +149,19 @@ const D = {
   'lang.label': { ru: 'Язык', uz: 'Til', en: 'Language' },
   'direct': { ru: 'Прямой рейс', uz: "To'g'ridan-to'g'ri reys", en: 'Direct flight' },
   'ticket': { ru: 'Авиабилеты', uz: 'Aviachiptalar', en: 'Flights' },
+  // dizayn 2.0
+  'cta.explore': { ru: 'Смотреть направления', uz: "Yo'nalishlarni ko'rish", en: 'Explore destinations' },
+  'home.eyebrow': { ru: 'Авиакасса · с 2010 года', uz: 'Aviakassa · 2010-yildan', en: 'Flight ticket agency · since 2010' },
+  'home.scroll': { ru: 'Листайте', uz: 'Pastga suring', en: 'Scroll' },
+  'home.route_label': { ru: 'Наша маршрутная сеть', uz: 'Reyslar tarmog‘imiz', en: 'Our route network' },
+  'home.pass_label': { ru: 'Посадочный талон', uz: 'Bort talon', en: 'Boarding pass' },
+  'home.map_title': { ru: 'Из Москвы и Санкт-Петербурга по всему Узбекистану', uz: "Moskva va Sankt-Peterburgdan butun O'zbekiston bo'ylab", en: 'From Moscow & St Petersburg across Uzbekistan' },
+  'offer.boarding': { ru: 'Посадочный талон', uz: 'Bort talon', en: 'Boarding pass' },
+  'offer.price': { ru: 'Цена', uz: 'Narx', en: 'Price' },
+  'sch.board': { ru: 'Табло вылетов', uz: 'Uchish tablosi', en: 'Departures' },
 };
 
-export const t = (key, lang) => D[key]?.[lang] ?? D[key]?.ru ?? key;
+export const t = (key, lang) => (lang === 'ar' ? AR[key] : D[key]?.[lang]) ?? D[key]?.ru ?? key;
 export const hasKey = (key) => key in D;
 export const allKeys = () => Object.keys(D);
 
@@ -164,7 +178,7 @@ export function formatDate(iso, lang) {
   const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return String(iso ?? '');
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  const loc = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB' }[lang] || 'ru-RU';
+  const loc = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB', ar: 'ar-u-nu-latn' }[lang] || 'ru-RU';
   try {
     return new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
   } catch {

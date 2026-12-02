@@ -39,7 +39,9 @@ const P = {
 
 export const ICON_NAMES = Object.keys(P);
 
+const DIRECTIONAL = new Set(['arrow-right', 'arrow-left', 'send']);
+
 export function icon(name, size = 20, cls = '') {
   const body = P[name] ?? P.plane;
-  return `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  return `<svg class="ic ${DIRECTIONAL.has(name) ? 'ic-dir ' : ''}${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 }

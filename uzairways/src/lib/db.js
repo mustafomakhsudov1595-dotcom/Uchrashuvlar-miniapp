@@ -6,7 +6,7 @@
 //    Bu D1 yoki R2 ruxsati bo'lmagan akkauntlarda ham ishlaydi; jadvallar birinchi so'rovda o'zi yaratiladi
 //    va boshlang'ich kontent (seed) yuklanadi.
 import { DurableObject } from 'cloudflare:workers';
-import { SCHEMA, SEED } from '../generated/sql.js';
+import { SCHEMA, SEED, PATCHES } from '../generated/sql.js';
 
 export class Database extends DurableObject {
   constructor(ctx, env) {
@@ -17,10 +17,15 @@ export class Database extends DurableObject {
   init() {
     const sql = this.ctx.storage.sql;
     const fresh = sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'settings'").toArray().length === 0;
-    if (!fresh) return;
     this.ctx.storage.transactionSync(() => {
-      for (const stmt of SCHEMA) sql.exec(stmt);
-      for (const stmt of SEED) sql.exec(stmt);
+      if (fresh) {
+        for (const stmt of SCHEMA) sql.exec(stmt);
+        for (const stmt of SEED) sql.exec(stmt);
+      }
+      // keyingi o'zgarishlar (yangi ustunlar, tarjimalar): bir marta qo'llanadi
+      for (const patch of PATCHES) {
+        if (sql.exec(patch.check).toArray().length === 0) for (const stmt of patch.stmts) sql.exec(stmt);
+      }
     });
   }
 
@@ -67,10 +72,16 @@ let d1Ready = null;
 
 async function ensureD1(db) {
   const has = await db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'settings'").first();
-  if (has) return;
-  await db.batch(SCHEMA.map((s) => db.prepare(s)));
-  // 1-bo'lakda `settings` (PK id=1) bor: parallel ishga tushgan ikkinchi nusxa bu yerda xatoga uchrab, to'xtaydi (ikki marta yuklanmaydi)
-  for (let i = 0; i < SEED.length; i += 30) await db.batch(SEED.slice(i, i + 30).map((s) => db.prepare(s)));
+  if (!has) {
+    await db.batch(SCHEMA.map((s) => db.prepare(s)));
+    // 1-bo'lakda `settings` (PK id=1) bor: parallel ishga tushgan ikkinchi nusxa bu yerda xatoga uchrab, to'xtaydi (ikki marta yuklanmaydi)
+    for (let i = 0; i < SEED.length; i += 30) await db.batch(SEED.slice(i, i + 30).map((s) => db.prepare(s)));
+  }
+  // keyingi o'zgarishlar (yangi ustunlar, tarjimalar): har biri bir marta qo'llanadi
+  for (const patch of PATCHES) {
+    if (await db.prepare(patch.check).first()) continue;
+    for (let i = 0; i < patch.stmts.length; i += 30) await db.batch(patch.stmts.slice(i, i + 30).map((s) => db.prepare(s)));
+  }
 }
 
 function lazyD1(db) {

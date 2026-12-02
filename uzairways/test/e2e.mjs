@@ -23,6 +23,9 @@ ok(r.status === 200 && r.data.data.directions.length > 0, 'home: yo‘nalishlar 
 ok(r.data.data.offers.length === 2, 'home: 2 ta faol taklif');
 r = await req('/api/v2/home?lang=uz');
 ok(r.data.data.directions[0].from === 'Moskva', 'uz tarjimasi ishlaydi');
+r = await req('/api/v2/home?lang=ar');
+ok(r.data.data.directions[0].from === 'موسكو' && r.data.data.faqs[0].question.includes('تذكرة'), 'arab tarjimasi ishlaydi');
+r = await req('/api/v2/schedule?lang=ar'); ok(r.data.data[0].from.city === 'موسكو', 'arab: reyslar jadvali');
 r = await req('/api/v2/schedule?type=lowcost');
 ok(r.data.data.length > 0 && r.data.data.every((f) => f.type === 'lowcost'), 'jadval filtri');
 r = await req('/api/v2/news/yo-q-slug');
@@ -40,10 +43,12 @@ for (let i = 0; i < 12; i++) last = await req('/api/v2/leads', { method: 'POST',
 ok(last.status === 429, 'tezlik cheklovi (429)');
 
 console.log('# Sahifalar');
-for (const p of ['/', '/uz', '/en/schedule', '/offers', '/news', '/about', '/rules', '/contacts']) {
+for (const p of ['/', '/uz', '/en/schedule', '/ar', '/ar/schedule', '/ar/offers', '/ar/contacts', '/offers', '/news', '/about', '/rules', '/contacts']) {
   r = await req(p);
   ok(r.status === 200 && r.text.includes('<title>'), `GET ${p}`);
 }
+r = await req('/ar'); ok(r.text.includes('<html lang="ar" dir="rtl">') && r.text.includes('hreflang="ar"'), 'arab sahifasi RTL va hreflang bilan');
+r = await req('/'); ok(r.text.includes('dir="ltr"') && !r.text.includes('Cairo'), 'ruscha sahifa LTR, arab shrifti yuklanmaydi');
 r = await req('/ru/news'); ok(r.status === 301, '/ru/ → prefikssiz yo‘naltirish');
 r = await req('/contacts/index.html'); ok(r.status === 301, 'eski manzil yo‘naltiriladi');
 r = await req('/nope'); ok(r.status === 404 && r.text.includes('404'), '404 sahifa');
@@ -71,12 +76,13 @@ r = await req(`/admin/api/leads/${leadId}`, { method: 'PUT', body: { status: 'do
 r = await req(`/admin/api/leads/${leadId}`, { method: 'PUT', body: { status: 'hack' } }); ok(r.status === 400, 'noto‘g‘ri status rad etildi');
 r = await req('/admin/api/leads/export'); ok(r.status === 200 && r.text.includes('Ali'), 'CSV eksport');
 
-r = await req('/admin/api/r/news', { method: 'POST', body: { name_ru: 'Тест новость', name_uz: 'Test yangilik', date: '2026-12-01', description_ru: 'Первый абзац.\n\nВторой <b>абзац</b>', image: 'javascript:alert(1)' } });
+r = await req('/admin/api/r/news', { method: 'POST', body: { name_ru: 'Тест новость', name_uz: 'Test yangilik', name_ar: 'خبر تجريبي', date: '2026-12-01', description_ru: 'Первый абзац.\n\nВторой <b>абзац</b>', image: 'javascript:alert(1)' } });
 ok(r.status === 201, 'yangilik yaratildi');
 const nid = r.data.id;
 r = await req(`/admin/api/r/news/${nid}`); ok(r.data.row.slug === 'test-novost' && r.data.row.image === null, 'slug avtomatik, xavfli rasm havolasi tozalandi');
 r = await req('/news/test-novost'); ok(r.status === 200 && r.text.includes('&lt;b&gt;') && !r.text.includes('<b>абзац'), 'matn HTML-escape qilinadi');
 r = await req('/uz/news/test-novost'); ok(r.text.includes('Test yangilik'), 'uz sarlavha');
+r = await req('/ar/news/test-novost'); ok(r.text.includes('خبر تجريبي'), 'ar sarlavha (admin orqali kiritilgan)');
 r = await req('/admin/api/r/news', { method: 'POST', body: { date: '2026-12-01' } }); ok(r.status === 422, 'majburiy maydon tekshiruvi');
 r = await req(`/admin/api/r/news/${nid}/toggle`, { method: 'POST' }); ok(r.data.row.is_active === 0, 'yashirish');
 r = await req('/news/test-novost'); ok(r.status === 404, 'yashirilgan yangilik 404');

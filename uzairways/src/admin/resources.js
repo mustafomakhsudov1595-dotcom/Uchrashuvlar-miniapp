@@ -140,7 +140,7 @@ export const PAGE_FIELDS = [
 ];
 export { PAGE_KEYS };
 
-export const LANGS = ['ru', 'uz', 'en'];
+export const LANGS = ['ru', 'uz', 'en', 'ar'];
 
 /** Maydonlarni haqiqiy ustunlarga yoyadi: i18n → name_ru, name_uz, name_en */
 export function columnsOf(fields) {
