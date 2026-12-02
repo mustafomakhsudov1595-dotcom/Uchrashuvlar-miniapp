@@ -78,7 +78,9 @@ function Card({ p, onOpen }) {
       <div className="info">
         <div className="name">{p.name}</div>
         <div className="size">{[p.mem, p.color].filter(Boolean).join(' · ') || ' '}</div>
+        <div className="hl">{(p.hl || []).map((h) => <span key={h}>{h}</span>)}</div>
         <b className="price">{usd(p.price)}</b>
+        <div className="mo">oyiga {usd(plan(p, Math.max(...installment.terms)).monthly)} dan</div>
         <button className="add">Batafsil</button>
       </div>
     </div>
