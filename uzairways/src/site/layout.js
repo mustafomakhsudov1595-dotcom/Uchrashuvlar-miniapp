@@ -2,6 +2,7 @@
 import { esc } from '../lib/util.js';
 import { LANGS, HTML_LANG, OG_LOCALE, DEFAULT_LANG, L, t, isRtl } from '../lib/i18n.js';
 import { icon } from './icons.js';
+import { bookingBase } from '../lib/booking.js';
 import { ASSET_V } from '../generated/assets.js';
 
 export { ASSET_V };
@@ -59,10 +60,13 @@ export function layout({ lang, site, path, activeKey, title, description, image,
   const phone = site.phones[0];
   const rtl = isRtl(lang);
   const home = path === '/';
+  const bk = bookingBase(site.booking_url);
+  const buyBtn = (cls) => (bk ? `<a class="${cls}" href="${esc(bk)}" target="_blank" rel="noopener noreferrer">${icon('ticket', 16)} ${esc(t('cta.buy', lang))}</a>` : `<button class="${cls}" type="button" data-lead data-source="other">${esc(t('cta.request', lang))}</button>`);
 
   const cfg = {
     lang,
     api: '/api/v2/leads',
+    booking: bk,
     ym: /^\d{4,12}$/.test(site.yandex_metrika_id ?? '') ? Number(site.yandex_metrika_id) : null,
     t: {
       sending: t('form.sending', lang), send: t('form.send', lang), okTitle: t('form.ok_title', lang), okText: t('form.ok_text', lang),
@@ -112,14 +116,15 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
       ${NAV.map(([key, label, p]) => `<a href="${L(lang, p)}" class="${activeKey === key ? 'on' : ''}">${esc(t(label, lang))}</a>`).join('')}
       <div class="nav__mob">
         ${langSwitch(lang, path)}
-        ${phone ? `<a class="btn btn--gold btn--block btn--lg" href="${telHref(phone)}">${icon('phone', 18)} <span dir="ltr">${esc(phone)}</span></a>` : ''}
+        ${bk ? buyBtn('btn btn--gold btn--block btn--lg') : ''}
+        ${phone ? `<a class="btn btn--line btn--block btn--lg" href="${telHref(phone)}">${icon('phone', 18)} <span dir="ltr">${esc(phone)}</span></a>` : ''}
         <div class="socials">${socialLinks(site)}</div>
       </div>
     </nav>
     <div class="hdr__r">
       ${langSwitch(lang, path)}
       ${phone ? `<a class="hdr__tel" href="${telHref(phone)}">${icon('phone', 18)}<span dir="ltr">${esc(phone)}</span></a>` : ''}
-      <button class="btn btn--gold btn--sm hdr__cta" type="button" data-lead data-source="other">${esc(t('cta.request', lang))}</button>
+      ${buyBtn('btn btn--gold btn--sm hdr__cta')}
       <button class="burger" id="burger" type="button" aria-label="${esc(t('nav.menu', lang))}" aria-expanded="false" aria-controls="nav">${icon('menu', 26)}</button>
     </div>
   </div>

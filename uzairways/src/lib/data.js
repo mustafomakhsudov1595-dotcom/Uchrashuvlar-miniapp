@@ -233,3 +233,42 @@ async function singlePage(env, table, lang) {
 }
 export const getAbout = (env, lang) => singlePage(env, 'abouts', lang);
 export const getRules = (env, lang) => singlePage(env, 'rules', lang);
+
+// ---------- yo'nalish sahifasi (/route/MOW-TAS) ----------
+export async function getRoute(env, lang, from, to) {
+  const row = await first(
+    env,
+    'SELECT * FROM directions WHERE is_active = 1 AND from_code = ?1 AND to_code = ?2 ORDER BY sort ASC, id DESC LIMIT 1',
+    from, to
+  );
+  if (!row) return null;
+  const [offerRows, flightRows, relatedRows] = await Promise.all([
+    all(env, `SELECT * FROM offers WHERE is_active = 1 AND from_code = ?1 AND to_code = ?2 ${ORDER}`, from, to),
+    all(env, `SELECT * FROM flights WHERE is_active = 1 AND from_city_ru = ?1 AND to_city_ru = ?2 ORDER BY departure_time ASC, id ASC`, row.from_name_ru, row.to_name_ru),
+    all(env, `SELECT * FROM directions WHERE is_active = 1 AND from_code = ?1 AND id != ?2 ${ORDER} LIMIT 8`, from, row.id),
+  ]);
+  const offers = (await getOffers(env, lang)).filter((o) => o.from_code === from && o.to_code === to);
+  const today = todayTashkent();
+  const dirView = (r) => ({
+    id: r.id, category_id: r.category_id, from: txt(loc(r, 'from_name', lang)), to: txt(loc(r, 'to_name', lang)),
+    from_code: txt(r.from_code), to_code: txt(r.to_code), image: txt(r.image), price_from: txt(r.price_from), category: null,
+  });
+  return {
+    direction: dirView(row),
+    offers,
+    flights: flightRows.map((r) => ({
+      id: r.id, type: r.type, airline: txt(r.airline), flight_number: txt(r.flight_number),
+      departure_time: txt(r.departure_time), arrival_time: txt(r.arrival_time),
+      from: { city: txt(loc(r, 'from_city', lang)), airport: txt(loc(r, 'from_airport', lang)), code: txt(r.from_code) },
+      to: { city: txt(loc(r, 'to_city', lang)), airport: txt(loc(r, 'to_airport', lang)), code: txt(r.to_code) },
+      days: String(r.days ?? '').split(',').map((x) => parseInt(x, 10)).filter((x) => x >= 1 && x <= 7),
+      period_from: txt(r.period_from), period_to: txt(r.period_to), period_over: !!(r.period_to && r.period_to < today),
+      duration_minutes: r.duration_minutes ?? null, distance_km: r.distance_km ?? null,
+    })),
+    related: relatedRows.map(dirView),
+  };
+}
+
+export async function getRouteCodes(env) {
+  return all(env, 'SELECT DISTINCT from_code, to_code FROM directions WHERE is_active = 1 AND from_code IS NOT NULL AND to_code IS NOT NULL');
+}

@@ -256,4 +256,70 @@
       openLead({ source: 'callback', subject });
     });
   }
+  /* ---------- onlayn bron: "Chipta qidirish" va qidiruv vidjeti (Nemo Travel) ---------- */
+  const METRO = ['MOW', 'LON', 'PAR', 'NYC', 'MIL', 'ROM', 'TYO', 'SEL', 'BJS', 'SHA', 'OSA', 'WAS', 'CHI', 'STO', 'BUH', 'SAO', 'RIO', 'BUE', 'YTO', 'YMQ', 'JKT', 'BER'];
+  const bookBase = String(cfg.booking || '').replace(/\/+$/, '');
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const buildUrl = (from, to, iso) => {
+    if (!/^https?:\/\//.test(bookBase) || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || !iso) return null;
+    const p = (c) => (METRO.includes(c) ? 'c' : 'a');
+    return bookBase + '/results/' + p(from) + from + p(to) + to + iso.replace(/-/g, '') + 'ADT1-class=Economy';
+  };
+  $$('form[data-sc]').forEach((form) => {
+    const input = $('input', form), btn = $('button[type=submit]', form);
+    input.min = today();
+    const sync = () => { btn.disabled = !(input.value && input.value >= today()); };
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    input.addEventListener('click', () => { if (input.showPicker) { try { input.showPicker(); } catch {} } });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      sync();
+      if (btn.disabled) { input.focus(); return; }
+      const url = buildUrl(form.dataset.from, form.dataset.to, input.value);
+      if (!url) return;
+      if (window.ym && cfg.ym) { try { window.ym(cfg.ym, 'reachGoal', 'search'); } catch {} }
+      const w = window.open(url, '_blank');
+      if (w) { try { w.opener = null; } catch {} } else location.href = url;
+    });
+  });
+
+  const nemo = $('#nemo-root');
+  if (nemo) {
+    const NEMO = 'https://cdn.nemo.travel/search-form/v2.5.22/';
+    let settled = false;
+    const fallback = () => { if (settled) return; settled = true; nemo.hidden = true; const f = $('#searchForm'); if (f) f.hidden = false; };
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = NEMO + 'flights.search.widget.min.css';
+    document.head.appendChild(link);
+    const timer = setTimeout(fallback, 12000);
+    const sc = document.createElement('script');
+    sc.src = NEMO + 'flights.search.widget.min.js';
+    sc.async = true;
+    sc.onerror = () => { clearTimeout(timer); fallback(); };
+    sc.onload = () => {
+      const W = window.FlightsSearchWidget;
+      if (!W || typeof W.init !== 'function') { clearTimeout(timer); return fallback(); }
+      const mount = document.createElement('div');
+      mount.className = 'swidget__mount';
+      nemo.appendChild(mount);
+      const ready = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const sk = $('[data-skel]', nemo);
+        if (sk) sk.remove();
+        nemo.classList.add('is-ready');
+        nemo.removeAttribute('aria-busy');
+      };
+      try { W.init({ nemoURL: nemo.dataset.base, rootElement: mount, locale: nemo.dataset.locale }); } catch { clearTimeout(timer); return fallback(); }
+      if (mount.childNodes.length) ready();
+      else {
+        const mo = new MutationObserver(() => { if (mount.childNodes.length) { mo.disconnect(); ready(); } });
+        mo.observe(mount, { childList: true, subtree: true });
+      }
+    };
+    document.body.appendChild(sc);
+  }
 })();

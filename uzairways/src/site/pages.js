@@ -4,6 +4,7 @@ import { L, t, duration, formatDate } from '../lib/i18n.js';
 import * as data from '../lib/data.js';
 import { icon } from './icons.js';
 import { pageHero, mapSrc, safeUrl } from './layout.js';
+import { searchUrl, isIata, cityCode, bookingBase } from '../lib/booking.js';
 
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 const bg = (img) => (img ? ` style="--img:url('${esc(img)}')"` : '');
@@ -20,6 +21,19 @@ function head(title, sub, linkHref, linkLabel, { light = false } = {}) {
 const leadBtn = (lang, { label, source, subject, cls = 'btn btn--dark' }) =>
   `<button type="button" class="${cls}" data-lead data-source="${esc(source)}" data-subject="${esc(subject ?? '')}">${esc(label ?? t('cta.order', lang))}</button>`;
 
+const routeHref = (lang, d) => (isIata(d.from_code) && isIata(d.to_code) ? L(lang, `/route/${d.from_code}-${d.to_code}`) : null);
+
+/** Sana + "Chipta qidirish" (onlayn bron sahifasiga o'tadi) va ariza havolasi. Bron ulanmagan bo'lsa — faqat ariza. */
+function scForm(lang, site, { from, to, subject, source = 'direction', cls = '' }) {
+  const a = cityCode(from), z = cityCode(to);
+  const lead = `<button type="button" class="sc__lead" data-lead data-source="${esc(source)}" data-subject="${esc(subject ?? '')}">${esc(t('sc.lead', lang))}</button>`;
+  if (!bookingBase(site?.booking_url) || !isIata(a) || !isIata(z)) return `<div class="scwrap ${cls}">${leadBtn(lang, { source, subject, cls: 'btn btn--gold btn--sm', label: t('sc.lead', lang) })}</div>`;
+  return `<div class="scwrap ${cls}"><form class="sc" data-sc data-from="${esc(a)}" data-to="${esc(z)}" novalidate>
+    <label class="sc__date">${icon('calendar', 16)}<input type="date" aria-label="${esc(t('search.date', lang))}" required></label>
+    <button class="btn btn--gold btn--sm" type="submit" disabled>${icon('search', 16)}<span>${esc(t('sc.find', lang))}</span></button>
+  </form>${lead}</div>`;
+}
+
 /** Sarlavhaning oxirgi so'zini oltin kursivga o'raydi */
 function heroTitle(text) {
   const words = String(text ?? '').trim().split(/\s+/);
@@ -29,20 +43,22 @@ function heroTitle(text) {
 }
 
 // ---------- kartochkalar ----------
-function dirCard(d, lang, i = 0) {
+function dirCard(d, lang, i = 0, site = {}) {
   const subject = route(d.from, d.to);
+  const href = routeHref(lang, d);
   return `<article class="dir tilt reveal" data-cat="${d.category_id ?? ''}"${bg(d.image)}${stagger(i)}>
     <div class="dir__shade"></div>
     <div class="dir__top">${d.price_from ? `<span class="tag">${esc(t('dir.from_price', lang))} ${esc(d.price_from)}</span>` : '<span></span>'}${d.category ? `<span class="tag tag--ghost">${esc(d.category)}</span>` : ''}</div>
     <div class="dir__body">
       <div class="dir__codes" dir="ltr"><b>${esc(d.from_code ?? '')}</b><span class="dir__line">${icon('plane', 16, 'rot')}</span><b>${esc(d.to_code ?? '')}</b></div>
-      <h3>${esc(d.from)} <i>→</i> ${esc(d.to)}</h3>
-      <button type="button" class="dir__go" data-lead data-source="direction" data-subject="${esc(subject)}" aria-label="${esc(t('cta.order', lang))}"><span>${esc(t('cta.order', lang))}</span>${icon('arrow-right', 18)}</button>
+      <h3>${href ? `<a class="dir__link" href="${href}">${esc(d.from)} <i>→</i> ${esc(d.to)}</a>` : `${esc(d.from)} <i>→</i> ${esc(d.to)}`}</h3>
+      ${scForm(lang, site, { from: d.from_code, to: d.to_code, subject, source: 'direction', cls: 'scwrap--glass' })}
     </div>
   </article>`;
 }
 
-function offerCard(o, lang, i = 0) {
+function offerCard(o, lang, i = 0, site = {}) {
+  const buy = searchUrl(site.booking_url, o.from_code, o.to_code, o.date);
   const subject = route(o.from, o.to) + (o.date ? ` (${formatDate(o.date, lang)})` : '');
   const left = o.days_left === null ? '' : o.days_left <= 0 ? t('offer.today', lang) : `${t('offer.left', lang)} ${o.days_left} ${t('offer.days', lang)}`;
   return `<article class="pass reveal"${stagger(i)}>
@@ -61,7 +77,7 @@ function offerCard(o, lang, i = 0) {
     </div>
     <div class="pass__stub">
       <div class="barcode" aria-hidden="true"></div>
-      ${leadBtn(lang, { source: 'offer', subject, cls: 'btn btn--gold btn--sm' })}
+      ${buy ? `<a class="btn btn--gold btn--sm" href="${esc(buy)}" target="_blank" rel="noopener noreferrer">${icon('ticket', 16)} ${esc(t('cta.buy', lang))}</a><button type="button" class="sc__lead" data-lead data-source="offer" data-subject="${esc(subject)}">${esc(t('sc.lead', lang))}</button>` : leadBtn(lang, { source: 'offer', subject, cls: 'btn btn--gold btn--sm' })}
     </div>
   </article>`;
 }
@@ -76,6 +92,22 @@ function newsCard(n, lang, i = 0) {
       <span class="more">${esc(t('cta.read', lang))} ${icon('arrow-right', 16)}</span>
     </div>
   </a>`;
+}
+
+function trustStrip(lang) {
+  const items = [['globe', 1], ['wallet', 2], ['route', 3], ['headset', 4]];
+  return `<section class="trust"><div class="wrap trust__in">${items
+    .map(([ic, n], i) => `<div class="trust__i reveal"${stagger(i)}><span>${icon(ic, 24)}</span><div><b>${esc(t(`trust.${n}.t`, lang))}</b><small>${esc(t(`trust.${n}.d`, lang))}</small></div></div>`)
+    .join('')}</div></section>`;
+}
+
+function stepsSec(lang) {
+  return `<section class="sec steps"><div class="wrap">
+    ${head(t('steps.title', lang), t('steps.sub', lang))}
+    <ol class="steps__list">${[1, 2, 3]
+      .map((n, i) => `<li class="step reveal"${stagger(i)}><span class="step__n">0${n}</span><h3>${esc(t(`steps.${n}.t`, lang))}</h3><p>${esc(t(`steps.${n}.d`, lang))}</p></li>`)
+      .join('')}</ol>
+  </div></section>`;
 }
 
 const emptyBox = (msg) => `<div class="empty">${icon('plane', 30)}<p>${esc(msg)}</p></div>`;
@@ -122,6 +154,7 @@ export async function home({ env, lang, site, base }) {
     data.getNews(env, lang, { limit: 3 }), data.getFaqs(env, lang), data.getPages(env, lang),
   ]);
 
+  const bk = bookingBase(site.booking_url);
   const heroSlides = slides.length ? slides : [{ image: null, title: site.name, subtitle: site.slogan, button_text: null, button_link: null }];
   const slideHtml = heroSlides
     .map(
@@ -156,7 +189,11 @@ export async function home({ env, lang, site, base }) {
     <a class="scrollcue" href="#search" aria-label="${esc(t('home.scroll', lang))}"><span>${esc(t('home.scroll', lang))}</span><i></i></a>
   </section>
   <div class="searchband" id="search"><div class="wrap">
-    <form class="search" id="searchForm" novalidate>
+    ${bk ? `<div class="swidget" id="nemo-root" data-base="${esc(bk)}" data-locale="${lang === 'en' || lang === 'ar' ? 'en' : 'ru'}" aria-busy="true">
+      <div class="swidget__head"><b>${icon('plane', 20, 'rot')} ${esc(t('search.online', lang))}</b><span>${esc(t('search.online_sub', lang))}</span></div>
+      <div class="swidget__skel" data-skel><i></i><i></i><i></i><i></i></div>
+    </div>` : ''}
+    <form class="search" id="searchForm" novalidate${bk ? ' hidden' : ''}>
       <div class="search__title"><b>${icon('plane', 18, 'rot')} ${esc(t('search.title', lang))}</b><span>${esc(t('search.sub', lang))}</span></div>
       <label class="sf">${icon('map-pin', 18)}<span>${esc(t('search.from', lang))}</span><input name="from" autocomplete="off" required></label>
       <button class="swap" type="button" aria-label="swap" id="swapBtn">${icon('route', 18)}</button>
@@ -204,12 +241,12 @@ export async function home({ env, lang, site, base }) {
   const dirSec = `<section class="sec" id="directions"><div class="wrap">
     ${head(t('home.directions', lang), t('home.directions_sub', lang), L(lang, '/directions'), t('cta.all_directions', lang))}
     ${dirs.categories.length > 1 ? `<div class="pills" role="tablist"><button type="button" class="on" data-filter-cat="">${esc(t('home.all', lang))}</button>${dirs.categories.map((c) => `<button type="button" data-filter-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>` : ''}
-    ${dirs.directions.length ? `<div class="bento rail" id="dirGrid">${dirs.directions.map((d, i) => dirCard(d, lang, i)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
+    ${dirs.directions.length ? `<div class="bento rail" id="dirGrid">${dirs.directions.map((d, i) => dirCard(d, lang, i, site)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
   </div></section>`;
 
   const offerSec = `<section class="sec sec--ivory sec--offers" id="offers"><div class="wrap">
     ${head(t('home.offers', lang), t('home.offers_sub', lang), L(lang, '/offers'), t('cta.all_offers', lang))}
-    ${offers.length ? `<div class="grid-pass rail">${offers.map((o, i) => offerCard(o, lang, i)).join('')}</div>` : emptyBox(t('offer.empty', lang))}
+    ${offers.length ? `<div class="grid-pass rail">${offers.map((o, i) => offerCard(o, lang, i, site)).join('')}</div>` : emptyBox(t('offer.empty', lang))}
   </div></section>`;
 
   const introImg = site.intro.image || pages.abouts?.image;
@@ -265,7 +302,7 @@ export async function home({ env, lang, site, base }) {
       address: site.address,
       sameAs: Object.values(site.social).filter(safeUrl),
     },
-    body: hero + ticker + partnersSec + featSec + statSec + dirSec + offerSec + introSec + newsSec + faqSec + ctaSec,
+    body: hero + ticker + trustStrip(lang) + partnersSec + featSec + statSec + dirSec + offerSec + stepsSec(lang) + introSec + newsSec + faqSec + ctaSec,
   };
 }
 
@@ -292,7 +329,7 @@ export async function directions({ env, lang, site, url }) {
   const body = `${pageHero({ lang, image: p.image, title, subtitle: p.subtitle, crumbs: [{ label: title }] })}
   <section class="sec"><div class="wrap">
     ${res.categories.length > 1 ? `<div class="pills"><button type="button" class="on" data-filter-cat="">${esc(t('home.all', lang))}</button>${res.categories.map((c) => `<button type="button" data-filter-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>` : ''}
-    ${res.directions.length ? `<div class="bento" id="dirGrid">${res.directions.map((d, i) => dirCard(d, lang, i)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
+    ${res.directions.length ? `<div class="bento" id="dirGrid">${res.directions.map((d, i) => dirCard(d, lang, i, site)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
   </div></section>`;
   return { activeKey: 'directions', title, description: p.description ?? p.subtitle, image: p.image, body };
 }
@@ -304,13 +341,13 @@ export async function offers({ env, lang, site }) {
   const title = p.title ?? t('nav.offers', lang);
   const body = `${pageHero({ lang, image: p.image, title, subtitle: p.subtitle ?? t('home.offers_sub', lang), crumbs: [{ label: title }] })}
   <section class="sec sec--ivory sec--offers"><div class="wrap">
-    ${list.length ? `<div class="grid-pass">${list.map((o, i) => offerCard(o, lang, i)).join('')}</div>` : emptyBox(t('offer.empty', lang))}
+    ${list.length ? `<div class="grid-pass">${list.map((o, i) => offerCard(o, lang, i, site)).join('')}</div>` : emptyBox(t('offer.empty', lang))}
   </div></section>`;
   return { activeKey: 'charters', title, description: p.description ?? p.subtitle, image: p.image, body };
 }
 
 // ---------- reyslar jadvali (tablo) ----------
-function flightRow(f, lang) {
+function flightRow(f, lang, site = {}) {
   const all7 = f.days.length === 7;
   const q = [f.from.city, f.from.airport, f.from.code, f.to.city, f.to.airport, f.to.code, f.airline, f.flight_number].filter(Boolean).join(' ').toLowerCase();
   const subject = `${f.airline ?? ''}${f.flight_number ?? ''} ${f.from.city} → ${f.to.city}`.trim();
@@ -324,11 +361,11 @@ function flightRow(f, lang) {
     <div class="flt__time" dir="ltr"><b>${esc(f.departure_time ?? '—')}</b>${f.arrival_time ? `<span>→ ${esc(f.arrival_time)}</span>` : ''}</div>
     <div class="flt__days" title="${esc(all7 ? t('sch.daily', lang) : '')}">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<i class="${f.days.includes(d) ? 'on' : ''}">${esc(t('day.' + d, lang).slice(0, lang === 'ar' ? 3 : 2))}</i>`).join('')}</div>
     <div class="flt__meta">${f.duration_minutes ? `<span>${esc(duration(f.duration_minutes, lang))}</span>` : ''}${f.distance_km ? `<span>${f.distance_km} ${esc(t('sch.km', lang))}</span>` : ''}</div>
-    <div class="flt__act">${leadBtn(lang, { source: 'schedule', subject, cls: 'btn btn--gold btn--sm', label: t('cta.order', lang) })}</div>
+    <div class="flt__act">${scForm(lang, site, { from: f.from.code, to: f.to.code, subject, source: 'schedule', cls: 'scwrap--board' })}</div>
   </article>`;
 }
 
-export async function schedule({ env, lang, url }) {
+export async function schedule({ env, lang, site, url }) {
   const [flights, pages] = await Promise.all([data.getFlights(env, lang), data.getPages(env, lang)]);
   const p = pages.schedule ?? {};
   const title = p.title ?? t('nav.schedule', lang);
@@ -344,7 +381,7 @@ export async function schedule({ env, lang, url }) {
       </div>
       <div class="board__head" aria-hidden="true"><span>${esc(t('sch.flight', lang))}</span><span>${esc(t('sch.route', lang))}</span><span>${esc(t('sch.dep', lang))}</span><span>${esc(t('sch.days', lang))}</span><span>${esc(t('sch.duration', lang))}</span><span></span></div>
       <div class="sch" id="schList" data-active="${active}">
-        ${flights.length ? flights.map((f) => flightRow(f, lang)).join('') : ''}
+        ${flights.length ? flights.map((f) => flightRow(f, lang, site)).join('') : ''}
         <div class="empty empty--dark" id="schEmpty" ${flights.length ? 'hidden' : ''}>${icon('plane', 28)}<p>${esc(t('sch.empty', lang))}</p></div>
       </div>
     </div>
@@ -472,5 +509,62 @@ export function notFound({ lang }) {
     title: t('404.title', lang),
     noindex: true,
     body: `<section class="nf"><div class="nf__pattern" aria-hidden="true"></div><div class="wrap"><div class="nf__code">404</div><h1>${esc(t('404.title', lang))}</h1><p>${esc(t('404.text', lang))}</p><a class="btn btn--gold btn--lg" href="${L(lang, '/')}">${esc(t('404.home', lang))}</a></div></section>`,
+  };
+}
+
+// ---------- yo'nalish sahifasi: /route/MOW-TAS ----------
+export async function routePage({ env, lang, site, from, to, base }) {
+  const res = await data.getRoute(env, lang, from, to);
+  if (!res) return null;
+  const d = res.direction;
+  const fill = (key) => t(key, lang).replaceAll('{a}', d.from).replaceAll('{b}', d.to);
+  const title = fill('route.h1');
+  const subject = route(d.from, d.to);
+  const bestPrice = d.price_from ?? res.offers[0]?.price ?? null;
+  const dirsLabel = t('nav.directions', lang);
+
+  const flightsBlock = res.flights.length
+    ? `<div class="rt__block"><div class="board board--static"><div class="board__bar"><div class="board__title">${icon('plane', 20, 'rot')} <b>${esc(t('route.flights', lang))}</b></div></div><div class="sch">${res.flights.map((f) => flightRow(f, lang, site)).join('')}</div></div></div>`
+    : '';
+  const offersBlock = res.offers.length
+    ? `<div class="rt__block">${head(t('route.offers', lang))}<div class="grid-pass">${res.offers.map((o, i) => offerCard(o, lang, i, site)).join('')}</div></div>`
+    : '';
+  const relatedBlock = res.related.length
+    ? `<div class="rt__block">${head(fill('route.related'))}<div class="bento bento--plain rail">${res.related.map((r, i) => dirCard(r, lang, i, site)).join('')}</div></div>`
+    : '';
+
+  const body = `${pageHero({ lang, image: d.image, title, subtitle: t('route.sub', lang), crumbs: [{ label: dirsLabel, href: L(lang, '/directions') }, { label: `${d.from} → ${d.to}` }] })}
+  <section class="sec rt-sec"><div class="wrap">
+    <div class="rt reveal">
+      <div class="rt__ticket">
+        <div class="rt__codes" dir="ltr"><b>${esc(d.from_code)}</b><span>${icon('plane', 26, 'rot')}</span><b>${esc(d.to_code)}</b></div>
+        <div class="rt__names"><span dir="auto">${esc(d.from)}</span><span dir="auto">${esc(d.to)}</span></div>
+        ${bestPrice ? `<div class="rt__price"><small>${esc(t('route.price', lang))}</small><b dir="auto">${esc(bestPrice)}</b></div>` : ''}
+      </div>
+      <div class="rt__find">
+        <h2>${esc(t('route.find', lang))}</h2>
+        <p>${esc(fill('route.about'))}</p>
+        ${scForm(lang, site, { from: d.from_code, to: d.to_code, subject, source: 'direction', cls: 'scwrap--big' })}
+      </div>
+    </div>
+    ${offersBlock}${flightsBlock}${relatedBlock}
+  </div></section>
+  <section class="cta cta--slim"><div class="cta__pattern" aria-hidden="true"></div><div class="wrap cta__in"><div class="cta__txt"><h2>${esc(t('home.cta_title', lang))}</h2></div>
+    <button class="btn btn--gold btn--lg" type="button" data-lead data-source="direction" data-subject="${esc(subject)}">${esc(t('cta.request', lang))}</button></div></section>`;
+  return {
+    activeKey: 'directions',
+    title,
+    description: fill('route.about'),
+    image: d.image,
+    body,
+    jsonld: {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: site.name, item: base + L(lang, '/') },
+        { '@type': 'ListItem', position: 2, name: dirsLabel, item: base + L(lang, '/directions') },
+        { '@type': 'ListItem', position: 3, name: `${d.from} → ${d.to}` },
+      ],
+    },
   };
 }

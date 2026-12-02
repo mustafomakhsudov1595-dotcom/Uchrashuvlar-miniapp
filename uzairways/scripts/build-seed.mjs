@@ -199,6 +199,8 @@ const schema = readdirSync(join(root, 'migrations'))
   .filter(Boolean)
   .map((x) => x.replace(/^CREATE TABLE (?!IF)/i, 'CREATE TABLE IF NOT EXISTS ').replace(/^CREATE INDEX (?!IF)/i, 'CREATE INDEX IF NOT EXISTS '));
 
+const seed = out.filter((x) => x.startsWith('INSERT ')).map((x) => x.replace(/;$/, '')); // faqat asosiy seed (patchlar alohida)
+
 // ---- Arab tili: yangi ustunlar (ALTER) va tarjimalar (UPDATE, ruscha matn bo'yicha moslanadi)
 const AR_COLUMNS = {
   settings: ['slogan', 'location', 'working', 'foot_title', 'meta_title', 'meta_description', 'intro_title', 'intro_text'],
@@ -243,11 +245,107 @@ for (const [ru, ar] of Object.entries(A.airports)) {
   upd('flights', { to_airport: ar }, 'to_airport_ru', ru);
 }
 for (const [ru, ar] of Object.entries(A.news)) upd('news', { name: ar }, 'name_ru', ru);
+
+// ---- JONLI MA'LUMOTLAR (232425.uz API snapshot'i): yo'nalishlar, takliflar, reyslar, yangiliklar, FAQ, matnlar
+const liveDir = join(root, 'seed/data/live');
+const hasLive = existsSync(join(liveDir, 'live_directions_ru.json'));
+const liveStmts = [];
+if (hasLive) {
+  const LV = (name) => JSON.parse(readFileSync(join(liveDir, name), 'utf8'));
+  const cityTr = data('cities.json');
+  const cl = (ru, lang) => (lang === 'ru' ? ru : cityTr[ru]?.[lang] ?? null);
+  const iata = (ru, fallback) => cityTr[ru]?.iata ?? (/^[A-Z]{3}$/.test(fallback ?? '') ? fallback : null);
+  const liveMedia = (url) => {
+    const m = String(url ?? '').match(/storage\/([^/]+)\/([^/?#]+)$/);
+    if (!m) return null;
+    for (const f of [m[2], m[2].replace(/\.[a-z0-9]+$/i, '.jpg')]) if (existsSync(join(root, 'public/seed/live', m[1], f))) return `/seed/live/${m[1]}/${f}`;
+    return null;
+  };
+  const htmlToText = (h) =>
+    String(h ?? '')
+      .replace(/<\/p>\s*<p[^>]*>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6])>/gi, '\n\n').replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#039;|&#39;/g, "'")
+      .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const push = (table, row) => {
+    const cols = Object.keys(row);
+    liveStmts.push(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((c) => q(row[c])).join(', ')})`);
+  };
+  const price = (p) => { const t = String(p ?? '').trim(); if (!t) return null; return /^[\d\s]+$/.test(t) ? `${t} руб` : t; };
+  const fmtRub = (p) => { const m = String(p ?? '').match(/^\s*(\d[\d\s]*)/); return m ? m[1].replace(/\s/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽' : null; };
+
+  for (const t of ['directions', 'direction_categories', 'offers', 'flights', 'news']) liveStmts.push(`DELETE FROM ${t}`);
+
+  const dirs = LV('live_directions_ru.json');
+  const catIds = new Map(dirs.categories.map((c, i) => [c.name, i + 1]));
+  dirs.categories.forEach((c, i) =>
+    push('direction_categories', { id: i + 1, name_ru: c.name, name_uz: cl(c.name, 'uz'), name_en: cl(c.name, 'en'), name_ar: cl(c.name, 'ar'), sort: i }));
+
+  const offers = LV('live_offers_ru.json').data;
+  const offerPrice = new Map(offers.map((o) => [`${iata(o.from, o.from_code)}-${iata(o.to, o.to_code)}`, fmtRub(o.price)]));
+  dirs.data.forEach((d, i) => {
+    const fc = iata(d.from, d.from_code), tc = iata(d.to, d.to_code);
+    push('directions', {
+      category_id: catIds.get(d.category) ?? null,
+      from_name_ru: d.from, from_name_uz: cl(d.from, 'uz'), from_name_en: cl(d.from, 'en'), from_name_ar: cl(d.from, 'ar'),
+      to_name_ru: d.to, to_name_uz: cl(d.to, 'uz'), to_name_en: cl(d.to, 'en'), to_name_ar: cl(d.to, 'ar'),
+      from_code: fc, to_code: tc, image: liveMedia(d.image),
+      price_from: offerPrice.get(`${fc}-${tc}`) ?? d.price_from ?? null,
+      sort: i, is_active: 1,
+    });
+  });
+
+  offers.forEach((o, i) =>
+    push('offers', {
+      from_ru: o.from, from_uz: cl(o.from, 'uz'), from_en: cl(o.from, 'en'), from_ar: cl(o.from, 'ar'),
+      to_ru: o.to, to_uz: cl(o.to, 'uz'), to_en: cl(o.to, 'en'), to_ar: cl(o.to, 'ar'),
+      from_code: iata(o.from, o.from_code), to_code: iata(o.to, o.to_code),
+      date: o.date_raw || o.date, price: price(o.price), image: liveMedia(o.image), sort: i, is_active: 1,
+    }));
+
+  const AIRPORT_FIX = { Внукова: 'Внуково', Домодедова: 'Домодедово' };
+  LV('live_schedule_ru.json').data.forEach((f, i) => {
+    const fa = AIRPORT_FIX[f.from.airport] ?? f.from.airport, ta = AIRPORT_FIX[f.to.airport] ?? f.to.airport;
+    const ap = (w, lang) => (!w ? null : w === 'Внуково' ? { uz: 'Vnukovo', en: 'Vnukovo', ar: 'فنوكوفو' }[lang] : w === 'Домодедово' ? { uz: 'Domodedovo', en: 'Domodedovo', ar: 'دوموديدوفو' }[lang] : cl(w, lang) ?? w);
+    push('flights', {
+      type: f.type || 'regular', airline: f.airline, flight_number: f.flight_number, departure_time: f.departure_time, arrival_time: f.arrival_time,
+      from_city_ru: f.from.city, from_city_uz: cl(f.from.city, 'uz'), from_city_en: cl(f.from.city, 'en'), from_city_ar: cl(f.from.city, 'ar'),
+      from_airport_ru: fa, from_airport_uz: ap(fa, 'uz'), from_airport_en: ap(fa, 'en'), from_airport_ar: ap(fa, 'ar'), from_code: f.from.code,
+      to_city_ru: f.to.city, to_city_uz: cl(f.to.city, 'uz'), to_city_en: cl(f.to.city, 'en'), to_city_ar: cl(f.to.city, 'ar'),
+      to_airport_ru: ta, to_airport_uz: ap(ta, 'uz'), to_airport_en: ap(ta, 'en'), to_airport_ar: ap(ta, 'ar'), to_code: f.to.code,
+      days: (f.days || []).join(','), period_from: f.period_from, period_to: f.period_to, duration_minutes: f.duration_minutes, distance_km: f.distance_km,
+      sort: i, is_active: 1,
+    });
+  });
+
+  const newsFull = ['ru', 'uz', 'en'].map((l) => LV(`live_newsfull_${l}.json`));
+  newsFull[0].forEach((n, i) => {
+    const same = (k) => (l) => (newsFull[l][i]?.[k] && newsFull[l][i][k] !== n[k] ? newsFull[l][i][k] : null);
+    push('news', {
+      slug: n.slug.slice(0, 90), name_ru: n.title, name_uz: same('title')(1), name_en: same('title')(2),
+      description_ru: htmlToText(n.content), description_uz: same('content')(1) && htmlToText(same('content')(1)), description_en: same('content')(2) && htmlToText(same('content')(2)),
+      date: n.date, image: liveMedia(n.image), is_active: 1,
+    });
+  });
+
+  // FAQ: jonli saytdagi 2 ta aksiya (sharh uchun chegirma) mavjud ro'yxat oxiriga qo'shiladi
+  LV('live_faqs_ru.json').data.forEach((f, i) =>
+    push('faqs', { question_ru: f.question, answer_ru: htmlToText(f.answer), sort: 100 + i, is_active: 1 }));
+
+  // Matnlar va kontaktlar
+  const about = LV('live_about_ru.json').data, rules = LV('live_rules_ru.json').data, site = LV('live_site_ru.json').data;
+  liveStmts.push(`UPDATE abouts SET content_ru = ${q(htmlToText(about.content))}, content2_ru = ${q(htmlToText(about.content2))} WHERE id = 1`);
+  liveStmts.push(`UPDATE rules SET content_ru = ${q(htmlToText(rules.content))}, content2_ru = ${q(htmlToText(rules.content2))} WHERE id = 1`);
+  liveStmts.push(`UPDATE settings SET location_ru = ${q('115114 Москва, метро Павелецкая, выход 2, Павелецкая площадь, дом 1')}, location_uz = ${q("Moskva, Pavelets metro bekati, 2-chiqish, Pavelets maydoni, 1-uy")}, location_en = ${q('Moscow, Paveletskaya metro station, exit 2, Paveletskaya Square, 1')}, location_ar = ${q('موسكو، محطة مترو بافيليتسكايا، المخرج 2، ساحة بافيليتسكايا 1')}, phone2 = ${q('+998 78 140 02 00')}, map_embed = ${q(site.map_embed)} WHERE id = 1`);
+  liveStmts.push('CREATE TABLE IF NOT EXISTS live_import_1 (x INTEGER)');
+  console.log(`jonli import: ${dirs.data.length} yo'nalish, ${offers.length} taklif, ${newsFull[0].length} yangilik`);
+}
+
 const patches = [{ id: 'ar', check: "SELECT 1 AS x FROM pragma_table_info('settings') WHERE name = 'slogan_ar'", stmts: arStmts }];
+if (hasLive) patches.push({ id: 'live1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'live_import_1'", stmts: liveStmts });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
+if (hasLive) out.push(...liveStmts.map((x) => x + ';'));
 writeFileSync(join(root, 'seed/seed.sql'), out.join('\n') + '\n');
-const seed = out.filter((x) => x.startsWith('INSERT '));
 mkdirSync(join(root, 'src/generated'), { recursive: true });
 
 // CSS/JS ni Worker ichiga joylaymiz (Workers Assets ishlatilmasa ham ishlashi uchun)

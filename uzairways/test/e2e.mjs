@@ -20,16 +20,25 @@ const req = async (path, { method = 'GET', body, headers = {}, raw } = {}) => {
 console.log('# Ommaviy API');
 let r = await req('/api/v2/home');
 ok(r.status === 200 && r.data.data.directions.length > 0, 'home: yo‘nalishlar bor');
-ok(r.data.data.offers.length === 2, 'home: 2 ta faol taklif');
+ok(r.data.data.offers.length >= 3 && r.data.data.offers.some((o) => o.price === '26700 руб' && o.to_code === 'TAS'), 'home: jonli takliflar narxlari bilan');
+ok(r.data.data.directions.length >= 7, 'home: yo‘nalishlar');
 r = await req('/api/v2/home?lang=uz');
-ok(r.data.data.directions[0].from === 'Moskva', 'uz tarjimasi ishlaydi');
+ok(r.data.data.directions.some((d) => d.from === 'Moskva' && d.to === 'Toshkent'), 'uz tarjimasi ishlaydi');
 r = await req('/api/v2/home?lang=ar');
-ok(r.data.data.directions[0].from === 'موسكو' && r.data.data.faqs[0].question.includes('تذكرة'), 'arab tarjimasi ishlaydi');
+ok(r.data.data.directions.some((d) => d.from === 'موسكو' && d.to === 'طشقند') && r.data.data.faqs[0].question.includes('تذكرة'), 'arab tarjimasi ishlaydi');
 r = await req('/api/v2/schedule?lang=ar'); ok(r.data.data[0].from.city === 'موسكو', 'arab: reyslar jadvali');
-r = await req('/api/v2/schedule?type=lowcost');
-ok(r.data.data.length > 0 && r.data.data.every((f) => f.type === 'lowcost'), 'jadval filtri');
+r = await req('/api/v2/schedule?type=regular');
+ok(r.data.data.length > 0 && r.data.data.every((f) => f.type === 'regular'), 'jadval filtri');
 r = await req('/api/v2/news/yo-q-slug');
 ok(r.status === 404, 'mavjud bo‘lmagan yangilik 404');
+
+console.log('# Yo‘nalish sahifalari va onlayn bron');
+r = await req('/route/MOW-TAS'); ok(r.status === 200 && r.text.includes('Авиабилеты') && r.text.includes('data-sc'), '/route/MOW-TAS ochiladi, "Chipta qidirish" shakli bor');
+ok(r.text.includes('https://avia.parvoz-airways.ru/results/cMOWaTAS'), 'taklif uchun bron havolasi (cMOWaTAS<sana>)');
+r = await req('/ar/route/MOW-TAS'); ok(r.status === 200 && r.text.includes('تذاكر طيران موسكو — طشقند'), 'arabcha yo‘nalish sahifasi');
+r = await req('/route/MOW-XXX'); ok(r.status === 404, 'mavjud bo‘lmagan yo‘nalish 404');
+r = await req('/'); ok(r.text.includes('id="nemo-root"') && r.text.includes('data-base="https://avia.parvoz-airways.ru"'), 'bosh sahifada onlayn qidiruv vidjeti');
+r = await req('/sitemap.xml'); ok(r.text.includes('/route/MOW-TAS'), 'sitemap yo‘nalish sahifalarini o‘z ichiga oladi');
 
 console.log('# Arizalar');
 r = await req('/api/v2/leads', { method: 'POST', body: { name: 'Ali', phone: '+998 90 123 45 67', message: 'Test', source: 'contact' } });

@@ -3,7 +3,7 @@ import { handleApi } from './api.js';
 import { handleAdmin } from './admin/index.js';
 import { layout } from './site/layout.js';
 import * as pages from './site/pages.js';
-import { getSite } from './lib/data.js';
+import { getSite, getRouteCodes } from './lib/data.js';
 import { LANGS, DEFAULT_LANG, L } from './lib/i18n.js';
 import { html, esc } from './lib/util.js';
 import { withDB } from './lib/db.js';
@@ -88,7 +88,10 @@ async function route(request, env, ctx, url) {
   else if (path === '/schedule') out = await pages.schedule(ctxData);
   else if (path === '/news') out = await pages.newsList(ctxData);
   else if (parts[0] === 'news' && parts.length === 2) out = await pages.newsDetail({ ...ctxData, slug: decodeURIComponent(parts[1]) });
-  else if (path === '/about') out = await pages.about(ctxData);
+  else if (parts[0] === 'route' && parts.length === 2 && /^[A-Za-z]{3}-[A-Za-z]{3}$/.test(parts[1])) {
+    const [from, to] = parts[1].toUpperCase().split('-');
+    out = await pages.routePage({ ...ctxData, from, to });
+  } else if (path === '/about') out = await pages.about(ctxData);
   else if (path === '/rules') out = await pages.rules(ctxData);
   else if (path === '/contacts') out = await pages.contacts(ctxData);
 
@@ -168,8 +171,9 @@ async function sitemap(env, url) {
   const origin = url.origin;
   const staticPaths = ['/', '/directions', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts'];
   const news = (await env.DB.prepare('SELECT slug, date FROM news WHERE is_active = 1 ORDER BY date DESC').all()).results ?? [];
+  const routes = (await getRouteCodes(env)).filter((r) => /^[A-Z]{3}$/.test(r.from_code) && /^[A-Z]{3}$/.test(r.to_code));
   const entry = (p, lastmod) =>
     `<url><loc>${esc(origin + L(DEFAULT_LANG, p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(origin + L(l, p))}"/>`).join('')}${lastmod ? `<lastmod>${esc(lastmod)}</lastmod>` : ''}</url>`;
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${staticPaths.map((p) => entry(p)).join('')}${news.map((n) => entry('/news/' + encodeURIComponent(n.slug), n.date)).join('')}</urlset>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${staticPaths.map((p) => entry(p)).join('')}${routes.map((r) => entry(`/route/${r.from_code}-${r.to_code}`)).join('')}${news.map((n) => entry('/news/' + encodeURIComponent(n.slug), n.date)).join('')}</urlset>`;
   return new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }

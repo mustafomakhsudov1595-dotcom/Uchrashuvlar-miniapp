@@ -356,3 +356,557 @@ UPDATE flights SET to_airport_ar = 'فنوكوفو' WHERE to_airport_ru = 'Вн�
 UPDATE news SET name_ar = 'عرض من Uzbekistan Airways: من أنديجان إلى نوفوسيبيرسك' WHERE name_ru = 'Акция от Uzbekistan Airways: из Андижана в Новосибирск';
 UPDATE news SET name_ar = 'مخزون «بوبيدا» المباشر: انخفاض الأسعار!' WHERE name_ru = 'Прямой сток «Победы»: цены снижены!';
 UPDATE news SET name_ar = 'Uzbekistan Airways: مركز مثالي لسياحكم' WHERE name_ru = 'Uzbekistan Airways: идеальный хаб для ваших туристов';
+DELETE FROM directions;
+DELETE FROM direction_categories;
+DELETE FROM offers;
+DELETE FROM flights;
+DELETE FROM news;
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 0);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 1);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 2);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (4, 'Дубай', 'Dubay', 'Dubai', 'دبي', 3);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (5, 'Стамбул', 'Istanbul', 'Istanbul', 'إسطنبول', 4);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (6, 'Душанбе', 'Dushanbe', 'Dushanbe', 'دوشنبه', 5);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (7, 'Худжанд', 'Xo''jand', 'Khujand', 'خوجند', 6);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (8, 'Куляб', 'Kulob', 'Kulob', 'كولاب', 7);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (9, 'Бишкек', 'Bishkek', 'Bishkek', 'بيشكيك', 8);
+INSERT INTO direction_categories (id, name_ru, name_uz, name_en, name_ar, sort) VALUES (10, 'Ош', 'Osh', 'Osh', 'أوش', 9);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (4, 'Дубай', 'Dubay', 'Dubai', 'دبي', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'DXB', 'TAS', '/seed/live/directions/yFM2tQ4ic21MhjY6nAH7TVUii5TYb2PmZ2v5tCyt.webp', NULL, 0, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'TAS', 'MOW', '/seed/live/directions/FoUGJaErmL46IdkHXJ31bFXdZaF1CQhiY9b3m0Rc.jpg', NULL, 1, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (5, 'Стамбул', 'Istanbul', 'Istanbul', 'إسطنبول', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'IST', 'TAS', '/seed/live/directions/PoBVrdSHq5MhsGgIH9qhcwd6h7yPrpZ6b3Bb35uo.jpg', NULL, 2, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'LED', 'TAS', '/seed/live/directions/CtbYyVi7MDNMfbndPcwaWtCw8N8DbYAZnQnlOU9t.jpg', NULL, 3, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'MOW', 'TAS', '/seed/live/directions/OaJX1J2k6tz32reWfLKU19upADuKHzqqHz5fXBxn.webp', '26 700 ₽', 4, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (4, 'Дубай', 'Dubay', 'Dubai', 'دبي', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'DXB', 'MOW', '/seed/live/directions/KNBETt3Qa3UfuJvxnD1YT87qNWxX6yXSt9SFuxXP.jpg', NULL, 5, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'TAS', 'LED', '/seed/live/directions/HPc9ufVPA8ChgvH4qPr5s0W5uUtegKFfB5QbEXcV.jpg', NULL, 6, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (5, 'Стамбул', 'Istanbul', 'Istanbul', 'إسطنبول', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'IST', 'MOW', '/seed/live/directions/N3mADy7GC6eRXzp71Q82sTJC3Nha3kL7cnJNcKZe.jpg', NULL, 7, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'LED', 'FEG', '/seed/live/directions/ADYClvM58cg7zaUNrTMcbqtRGxmoDbrYnS7sz2EA.jpg', NULL, 8, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'MOW', 'FEG', '/seed/live/directions/pl1P7hCl3SK6nT4RyVZvJV5CcagHivavcxzBH4w2.jpg', '26 500 ₽', 9, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (4, 'Дубай', 'Dubay', 'Dubai', 'دبي', 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'DXB', 'LED', '/seed/live/directions/27koVmyJJXon3lqYrwK69z0YeJNTl3RnHLtOAK2E.jpg', NULL, 10, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Казань', 'Qozon', 'Kazan', 'قازان', 'TAS', 'KZN', '/seed/live/directions/yjO537kGwL6XuWr4kyBx0IMnyZ9yVCsLFlFaVTt2.jpg', NULL, 11, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (5, 'Стамбул', 'Istanbul', 'Istanbul', 'إسطنبول', 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'IST', 'LED', '/seed/live/directions/Uzkk6XrmWXeHHsG6FDIpx242U0Cfc7flrZEzj0CF.jpg', NULL, 12, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Наманган', 'Namangan', 'Namangan', 'نمنغان', 'LED', 'NMA', '/seed/live/directions/z4XCAVBZ0KS4QSJlDcIBpeFjuf4S5jNLzYN2Jk2k.jpg', NULL, 13, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Наманган', 'Namangan', 'Namangan', 'نمنغان', 'MOW', 'NMA', '/seed/live/directions/a6ef30e9db6c5fdc881559738cf162e5.jpg', '26 700 ₽', 14, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Новосибирск', 'Novosibirsk', 'Novosibirsk', 'نوفوسيبيرسك', 'TAS', 'OVB', '/seed/live/directions/8WDo3rlJCrbwRMqikIRQIuXpfNcqEoOJwsAgI64k.jpg', NULL, 15, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Самарканд', 'Samarqand', 'Samarkand', 'سمرقند', 'LED', 'SKD', '/seed/live/directions/IpAASrLHfYdVlpShKjRDHhXDwNAojuyP4a1dTvYg.jpg', NULL, 16, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Андижан', 'Andijon', 'Andijan', 'أنديجان', 'MOW', 'AZN', '/seed/live/directions/bcudkrScP4obwLSO4xRekKi1MtUcr4s5moVfUHKV.jpg', '26 500 ₽', 17, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Стамбул', 'Istanbul', 'Istanbul', 'إسطنبول', 'TAS', 'IST', '/seed/live/directions/K7pTGFXXm3mkgYOXVpReIGhQ6KpgBIZxjKPFNJBT.jpg', NULL, 18, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Карши', 'Qarshi', 'Karshi', 'قارشي', 'LED', 'KSQ', '/seed/live/directions/km5k5M9MHQSs7vnJpw9IMRWLjeSijAEH6vHJh3u5.jpg', NULL, 19, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Самарканд', 'Samarqand', 'Samarkand', 'سمرقند', 'MOW', 'SKD', '/seed/live/directions/d7eb2151cf571e1c67fc88baf26a1e1a.jpg', '23 500 ₽', 20, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Дубай', 'Dubay', 'Dubai', 'دبي', 'TAS', 'DXB', '/seed/live/directions/dTt9rluAQNEwaxTedAKSBbnOxfENvMxBqRxerriH.jpg', NULL, 21, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Нукус', 'Nukus', 'Nukus', 'نوكوس', 'LED', 'NCU', '/seed/live/directions/qj9RZs9Fyw5n2R063ygmydn96924s4jkdSa7Ny0C.jpg', NULL, 22, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Карши', 'Qarshi', 'Karshi', 'قارشي', 'MOW', 'KSQ', '/seed/live/directions/kTqukNm3eYUNYFiQlI7iJQnQq1Hdsh3Rd3zwSDWW.jpg', NULL, 23, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (3, 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Бангкок', 'Bangkok', 'Bangkok', 'بانكوك', 'TAS', 'BKK', '/seed/live/directions/AEY1aaJdQMOj2QikX6tiMgI3g3f8zXgIuePaU3k1.jpg', NULL, 24, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (2, 'Санкт-Петербург', 'Sankt-Peterburg', 'Saint Petersburg', 'سانت بطرسبرغ', 'Ургенч', 'Urganch', 'Urgench', 'أورغنج', 'LED', 'UGC', '/seed/live/directions/5yQ4S5zSLWPkM3wY7rwR9gSQsZP7ByOx4n3TAyYd.jpg', NULL, 25, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Бухара', 'Buxoro', 'Bukhara', 'بخارى', 'MOW', 'BHK', '/seed/live/directions/cekxrke8o0V5AAGVGeIVr71pvwvhrdGK9aDERwUm.jpg', NULL, 26, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Термез', 'Termiz', 'Termez', 'ترمذ', 'MOW', 'TMJ', '/seed/live/directions/LbV2isiTsr53XIwllDO43RUGYAahM8nzflGlo6ZW.webp', NULL, 27, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Навои', 'Navoiy', 'Navoi', 'نوائي', 'MOW', 'NVI', '/seed/live/directions/zpbuT8fUnMkeKaeNEn6KJZvHp8JtzUNdS6TafOSk.jpg', NULL, 28, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Ургенч', 'Urganch', 'Urgench', 'أورغنج', 'MOW', 'UGC', '/seed/live/directions/O7PTpXoJwdGzS57NjVTorQovDDq1RPPzjiAOqTUb.jpg', NULL, 29, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Нукус', 'Nukus', 'Nukus', 'نوكوس', 'MOW', 'NCU', '/seed/live/directions/tyKbovOvGRNtBpsnIyDjurFGaTAPZFenFawNWMXv.jpg', NULL, 30, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Гоа', 'Goa', 'Goa', 'غوا', 'MOW', 'GOI', '/seed/live/directions/2qJV1yjUdmTNs3mQUIJ8ugQ6IFMfyS59yms4ihMF.jpg', NULL, 31, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (1, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Сеул', 'Seul', 'Seoul', 'سيول', 'MOW', 'SEL', '/seed/live/directions/PIJSZ6wiNXg2LLYdJSLXgeZBmUvzvgejSvM0LsYi.jpg', NULL, 32, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (6, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Душанбе', 'Dushanbe', 'Dushanbe', 'دوشنبه', 'MOW', 'DYU', '/seed/live/directions/vPREhNqamHfQ2XpEThTmI9skpFKq34tltAlGYqLM.jpg', NULL, 33, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (6, 'Душанбе', 'Dushanbe', 'Dushanbe', 'دوشنبه', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'DYU', 'MOW', '/seed/live/directions/hFbnCydOeeScORVqR1Ka7trTU3r8h00NF3VBGgx1.jpg', NULL, 34, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (6, 'Душанбе', 'Dushanbe', 'Dushanbe', 'دوشنبه', 'Казань', 'Qozon', 'Kazan', 'قازان', 'DYU', 'KZN', '/seed/live/directions/0VZSbtMPBUSBZdAUs245kV0HN3dFfGB70ybqbB0X.jpg', NULL, 35, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (6, 'Душанбе', 'Dushanbe', 'Dushanbe', 'دوشنبه', 'Новосибирск', 'Novosibirsk', 'Novosibirsk', 'نوفوسيبيرسك', 'DYU', 'OVB', '/seed/live/directions/qJ6Ronxyub9D9CiynYwUbuDBMffxGqrBs8gqH4fY.jpg', NULL, 36, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (7, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Худжанд', 'Xo''jand', 'Khujand', 'خوجند', 'MOW', 'LBD', '/seed/live/directions/VbXPvYe7ROPSOvqEBTzAjm05Q389bRGvwA04U8hU.jpg', NULL, 37, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (7, 'Худжанд', 'Xo''jand', 'Khujand', 'خوجند', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'LBD', 'MOW', '/seed/live/directions/wU7r4OkxR02Kc2uT7iYgc9fXvxytYH2s8dHwrlr2.jpg', NULL, 38, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (8, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Куля', 'Kulob', 'Kulob', 'كولاب', 'MOW', 'TJU', '/seed/live/directions/v2yrDDWdxyC5K1voIkz0nlDGmPTG6ifFvjf4ayAL.jpg', NULL, 39, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (8, 'Куляб', 'Kulob', 'Kulob', 'كولاب', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'TJU', 'MOW', '/seed/live/directions/Hwp1SA8MBWk2YmPf6TNGdvyOYgJPM4wYTo2PB5Oo.jpg', NULL, 40, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (9, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Бишкек', 'Bishkek', 'Bishkek', 'بيشكيك', 'MOW', 'FRU', '/seed/live/directions/X3bLaB9bUxqGfoUD9dJUIKYF1zv6bYGXwe5j53D2.jpg', NULL, 41, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (9, 'Бишкек', 'Bishkek', 'Bishkek', 'بيشكيك', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'FRU', 'MOW', '/seed/live/directions/eKBS1abgp3AsT22Ly9EntNOQhyjDU5zHJD72B3Mv.jpg', NULL, 42, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (10, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Ош', 'Osh', 'Osh', 'أوش', 'MOW', 'OSS', '/seed/live/directions/upPcivcaXE0tkrR7o8YMDVsmH1g9w5kSnGouQVjE.jpg', NULL, 43, 1);
+INSERT INTO directions (category_id, from_name_ru, from_name_uz, from_name_en, from_name_ar, to_name_ru, to_name_uz, to_name_en, to_name_ar, from_code, to_code, image, price_from, sort, is_active) VALUES (10, 'Ош', 'Osh', 'Osh', 'أوش', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'OSS', 'MOW', '/seed/live/directions/Ju1r9eJIJ5xk5FpGFUy2NtGeySHTuAHuIwjxQXDm.jpg', NULL, 44, 1);
+INSERT INTO offers (from_ru, from_uz, from_en, from_ar, to_ru, to_uz, to_en, to_ar, from_code, to_code, date, price, image, sort, is_active) VALUES ('Москва', 'Moskva', 'Moscow', 'موسكو', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'MOW', 'TAS', '2026-12-30', '26700 руб', '/seed/live/charters/7U6X6hvIqusoB9tyccSniVVSlVuAip4aOtLwmECR.webp', 0, 1);
+INSERT INTO offers (from_ru, from_uz, from_en, from_ar, to_ru, to_uz, to_en, to_ar, from_code, to_code, date, price, image, sort, is_active) VALUES ('Москва', 'Moskva', 'Moscow', 'موسكو', 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'MOW', 'FEG', '2026-12-30', '26500 руб', '/seed/live/charters/6wxWICO9mGfPwoCMv2eH7J9RjHKwXyFjEVbcxclf.jpg', 1, 1);
+INSERT INTO offers (from_ru, from_uz, from_en, from_ar, to_ru, to_uz, to_en, to_ar, from_code, to_code, date, price, image, sort, is_active) VALUES ('Москва', 'Moskva', 'Moscow', 'موسكو', 'Наманган', 'Namangan', 'Namangan', 'نمنغان', 'MOW', 'NMA', '2026-12-30', '26700 руб', '/seed/live/charters/hw89ewRiQtynZnaEqvN0DGywyZ6DCj2Rfsfbvxpb.jpg', 2, 1);
+INSERT INTO offers (from_ru, from_uz, from_en, from_ar, to_ru, to_uz, to_en, to_ar, from_code, to_code, date, price, image, sort, is_active) VALUES ('Москва', 'Moskva', 'Moscow', 'موسكو', 'Андижан', 'Andijon', 'Andijan', 'أنديجان', 'MOW', 'AZN', '2026-12-30', '26500 руб', '/seed/live/charters/lD01N9A93EMts7z5y2s2lIpEYccQ0aqT2Q00z6UK.jpg', 3, 1);
+INSERT INTO offers (from_ru, from_uz, from_en, from_ar, to_ru, to_uz, to_en, to_ar, from_code, to_code, date, price, image, sort, is_active) VALUES ('Москва', 'Moskva', 'Moscow', 'موسكو', 'Самарканд', 'Samarqand', 'Samarkand', 'سمرقند', 'MOW', 'SKD', '2026-12-30', '23500 руб', '/seed/live/charters/LFPdaHCJYZDMyf2l1rLls6W8MOIzWHbLIDKhOVeE.jpg', 4, 1);
+INSERT INTO flights (type, airline, flight_number, departure_time, arrival_time, from_city_ru, from_city_uz, from_city_en, from_city_ar, from_airport_ru, from_airport_uz, from_airport_en, from_airport_ar, from_code, to_city_ru, to_city_uz, to_city_en, to_city_ar, to_airport_ru, to_airport_uz, to_airport_en, to_airport_ar, to_code, days, period_from, period_to, duration_minutes, distance_km, sort, is_active) VALUES ('regular', 'HY', '614', '20:50', NULL, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Внуково', 'Vnukovo', 'Vnukovo', 'فنوكوفو', 'VKO', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'TAS', '1,2,3,4,5,6,7', NULL, NULL, NULL, NULL, 0, 1);
+INSERT INTO flights (type, airline, flight_number, departure_time, arrival_time, from_city_ru, from_city_uz, from_city_en, from_city_ar, from_airport_ru, from_airport_uz, from_airport_en, from_airport_ar, from_code, to_city_ru, to_city_uz, to_city_en, to_city_ar, to_airport_ru, to_airport_uz, to_airport_en, to_airport_ar, to_code, days, period_from, period_to, duration_minutes, distance_km, sort, is_active) VALUES ('regular', 'HY', '604', '22:50', NULL, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Домодедово', 'Domodedovo', 'Domodedovo', 'دوموديدوفو', 'DME', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'Ташкент', 'Toshkent', 'Tashkent', 'طشقند', 'TAS', '1,2,3,4,5,6,7', NULL, NULL, NULL, NULL, 1, 1);
+INSERT INTO flights (type, airline, flight_number, departure_time, arrival_time, from_city_ru, from_city_uz, from_city_en, from_city_ar, from_airport_ru, from_airport_uz, from_airport_en, from_airport_ar, from_code, to_city_ru, to_city_uz, to_city_en, to_city_ar, to_airport_ru, to_airport_uz, to_airport_en, to_airport_ar, to_code, days, period_from, period_to, duration_minutes, distance_km, sort, is_active) VALUES ('regular', 'HY', '9628', '09:05', NULL, 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Внуково', 'Vnukovo', 'Vnukovo', 'فنوكوفو', 'VKO', 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'FEG', '1,2,3,4,5,6,7', NULL, NULL, NULL, NULL, 2, 1);
+INSERT INTO flights (type, airline, flight_number, departure_time, arrival_time, from_city_ru, from_city_uz, from_city_en, from_city_ar, from_airport_ru, from_airport_uz, from_airport_en, from_airport_ar, from_code, to_city_ru, to_city_uz, to_city_en, to_city_ar, to_airport_ru, to_airport_uz, to_airport_en, to_airport_ar, to_code, days, period_from, period_to, duration_minutes, distance_km, sort, is_active) VALUES ('regular', 'HY', '9627', '16:50', NULL, 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'Фергана', 'Farg''ona', 'Fergana', 'فرغانة', 'FEG', 'Москва', 'Moskva', 'Moscow', 'موسكو', 'Внуково', 'Vnukovo', 'Vnukovo', 'فنوكوفو', 'VKO', '1,2,3,4,5,6,7', NULL, NULL, NULL, NULL, 3, 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('v-ooo-uchebno-trenirovochnyy-centr-ao-uzbekistan-airways-nachinaetsya-priyom-dokumentov-u-', 'В ООО «Учебно-тренировочный центр» АО “Uzbekistan Airways” начинается приём документов у кандидатов для обучения на курсах подготовки пилотов гражданской авиации', NULL, NULL, 'Кандидатам предстоит медицинское освидетельствование, профессионально-психологический отбор и экзамены по высшей математике и физике.
+
+С более подробной информацией, можно ознакомиться на сайте www.aviatraing.uz или по телефону (71)2553403 или (71)2553402', NULL, NULL, '2026-11-21', '/seed/live/news/5Asej6Cgl2ZSPgAaYd3Q5CpvuN7YeoqIAS3p5Cev.jpg', 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('uzbekistan-airways-popolnila-flot-shestym-airbus-a321neo-s-salonom-novogo-pokoleniya', 'Uzbekistan Airways пополнила флот шестым Airbus A321neo с салоном нового поколения', NULL, NULL, '20 ноября 2026 года авиапарк Uzbekistan Airways пополнился новым Airbus A321neo с регистрационным номером UK32106, который получил особое оформление в честь 35-летия независимости Республики Узбекистан. Лайнер получил обновлённую конфигурацию пассажирского салона, сочетающую современные решения и внимание к комфорту путешественников. Поступление воздушного судна стало продолжением последовательной стратегии Uzbekistan Airways по развитию и модернизации флота, внедрению передовых авиационных технологий и совершенствованию качества пассажирских перевозок.', NULL, NULL, '2026-11-20', '/seed/live/news/JbfAmcvQg41YCUrkkIfGymv66e16orPFW2TViT5X.jpg', 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('18-noyabr-den-prinyatiya-gosudarstvennogo-flaga-respubliki-uzbekistan', '18 ноябрь-День принятия Государственного флага Республики Узбекистан.', NULL, NULL, 'Сегодня мы омтечаем День принятия Государсвенного флага Республика Узбекистан!
+
+Наш флаг-не просто государсвенный символ.В нем отражены история и традиции страны,ее культурное наследие,национальная городость и стремление к новым достижениям.
+
+Пусть флаг нашей Родины всегда гордо развается,объединяя нас общей историей,ценностями и верой в будущее!', NULL, NULL, '2026-11-18', '/seed/live/news/GtbyoiycSGCc1qSCW7Yqij3tmHbiNU2JLbiDkDL8.jpg', 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('moskva-seul', 'Uzbekistan Airways: идеальный хаб для ваших туристов', '"O''zbekiston havo yo''llari": sayyohlaringiz uchun ideal markaz!', 'Uzbekistan Airways: the perfect hub for your tourists!', 'Логистика пассажирских перевозок продолжает меняться: привычные хабы становятся недоступными. Однако это не повод отказываться от дальних направлений — от полярных широт до Азии и США.
+
+Надежный и комфортный маршрут предлагает Uzbekistan Airways
+
+Авиакомпания выполняет регулярные рейсы из России через свой главный хаб — Ташкент.
+
+Удобство в том, что вылететь можно не только из Москвы и Санкт-Петербурга, но и напрямую из регионов: Казани, Иркутска, Красноярска, Тюмени и других городов. Пассажирам больше не нужно тратить время на переезд в столицу — путешествие начинается прямо в родном городе.
+
+Короткие стыковки в аэропорту Ташкента делают перелет максимально комфортным, а география полетов позволяет добраться туда, куда раньше летали через Париж, Франкфурт или Нью-Йорк.
+
+Актуальные направления через Ташкент
+
+Направление
+
+Пересадка в Ташкенте
+
+Москва — Токио
+
+4 ч 35 мин
+
+Санкт-Петербург — Сеул
+
+2 ч. 25 мин
+
+Нижний Новгород — Дели
+
+5 ч 35 мин
+
+Екатеринбург — Сеул
+
+5 ч 55 мин
+
+Нижний Новгород — Мюнхен
+
+2 ч 10 мин
+
+Иркутск — Пекин
+
+2 ч 40 мин
+
+Казань — Лахор
+
+5 ч 40 мин
+
+Хабаровск — Нью-Йорк
+
+3 ч
+
+Красноярск — Франкфурт
+
+3 ч', 'Yo''lovchi tashish logistikasi o''zgarishda davom etmoqda: tanish markazlarga kirish imkoni bo''lmayapti. Biroq, bu uzoq masofali yo''nalishlardan — qutb kengliklaridan Osiyo va Qo''shma Shtatlargacha — voz kechish uchun sabab emas.
+
+"O''zbekiston havo yo''llari" ishonchli va qulay yo''nalishni taklif etadi.
+
+Aviakompaniya Rossiyadan o''zining asosiy markazi bo''lgan Toshkent orqali muntazam reyslarni amalga oshiradi.
+
+Qulaylik shundaki, parvozlar nafaqat Moskva va Sankt-Peterburgdan, balki Qozon, Irkutsk, Krasnoyarsk, Tyumen va boshqa shaharlar kabi mintaqaviy shaharlardan ham amalga oshirilishi mumkin. Yo''lovchilar endi poytaxtga sayohat qilish uchun vaqt sarflashlari shart emas — ularning sayohati aynan o''z shaharlaridan boshlanadi.
+
+Toshkent aeroportidagi qisqa ulanishlar parvozni iloji boricha qulay qiladi va aviakompaniyaning parvozlar tarmog''i sayohatchilarga ilgari Parij, Frankfurt yoki Nyu-York orqali yetib borgan manzillarga borish imkonini beradi.
+
+Toshkent orqali joriy yo''nalishlar
+
+Yo''nalish
+
+Toshkentda transfer
+
+Moskva — Tokio
+
+4 soat 35 daqiqa
+
+Sankt-Peterburg — Seul
+
+2 soat 25 daqiqa
+
+Nijniy Novgorod — Dehli
+
+5 soat 35 daqiqa
+
+Yekaterinburg — Seul
+
+5 soat 55 daqiqa
+
+Nijniy Novgorod — Myunxen
+
+2 soat 10 daqiqa
+
+Irkutsk — Pekin
+
+2 soat 40 daqiqa
+
+Qozon — Lahor
+
+5 soat 40 daqiqa
+
+Xabarovsk — Nyu-York
+
+3 soat
+
+Krasnoyarsk — Frankfurt
+
+3 soat', 'Passenger transportation logistics continue to change: familiar hubs are becoming inaccessible. However, this is no reason to abandon long-distance destinations—from the polar latitudes to Asia and the United States.
+
+Uzbekistan Airways offers a reliable and comfortable route.
+
+The airline operates regular flights from Russia via its main hub, Tashkent.
+
+Convenience lies in the fact that flights can be made not only from Moscow and St. Petersburg, but also directly from regional cities such as Kazan, Irkutsk, Krasnoyarsk, Tyumen, and other cities. Passengers no longer need to waste time traveling to the capital—their journey begins right in their home city.
+
+Short connections at Tashkent Airport make the flight as comfortable as possible, and the airline''s flight network allows travelers to destinations previously reached via Paris, Frankfurt, or New York.
+
+Current directions through Tashkent
+
+Direction
+
+Transfer in Tashkent
+
+Moscow — Tokyo
+
+4 hours 35 minutes
+
+St. Petersburg — Seoul
+
+2 hours 25 minutes
+
+Nizhny Novgorod — Delhi
+
+5 hours 35 minutes
+
+Ekaterinburg — Seoul
+
+5 hours 55 minutes
+
+Nizhny Novgorod — Munich
+
+2 h 10 min
+
+Irkutsk — Beijing
+
+2 hours 40 minutes
+
+Kazan — Lahore
+
+5 hours 40 minutes
+
+Khabarovsk — New York
+
+3 hours
+
+Krasnoyarsk — Frankfurt
+
+3 hours', '2026-11-17', '/seed/live/news/eMXTVsVdjcEYNjgTJKfafXkyAIsQag8f2bsF8x7W.jpg', 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('informiruem-vas-o-dostupnosti-aviabiletov-kanot-sark', 'Информируем вас о доступности авиабилетов Канот Шарк', 'Sizga https://uzbekistan-airways-online.uz/ manzilidagi shaxsiy hisobingizda Kanot Shark aviachiptalari mavjudligi haqida ma''lumot beramiz.', 'Sizga https://uzbekistan-airways-online.uz/ manzilidagi shaxsiy hisobingizda Kanot Shark aviachiptalari mavjudligi haqida ma''lumot beramiz.', 'Благодарю организации прямого сесанса с перевозчиком стоимость билетов является минимальной.
+
+Прямые полеты.
+
+Направления отправления:
+
+Москва (MOW) → Ташкент (TAS), eed.
+
+Ташкент (TAS) → Москва (MOW), eed.
+
+Москва (MOW) → Самарканд (SKD), сб.
+
+Самарканд (SKD) → Москва (MOW) и т.д.
+
+Москва (MOW) → Фергана (FEG), пн, чт.
+
+Фергана (FEG) → Москва (MOW), пн., пт.
+
+Москва (MOW) → Термез (TMJ), ст., опт.
+
+Термез (TMJ) → Москва (MOW), ср., сб.
+
+Москва (МОВ) → Наманган (НМА), гл., вск.
+
+Наманган (НМА) → Москва (МОВ), гл., вск.
+
+Санкт-Петербург (ЛЕД) → Самарканд (СКД), ст., ст.
+
+Самарканд (СКД) → Санкт-Петербург (ЛЕД), пт., ст.
+
+Санкт-Петербург (ЛЕД) → Наманган (НМА), пн.
+
+Наманган (НМА) → Санкт-Петербург (ЛЕД), гл.
+
+Санкт-Петербург (ЛЕД) → Фергана (ФЭГ), пт.
+
+Фергана (ФЭГ) → Санкт-Петербург (ЛЕД), пт.
+
+Санкт-Петербург (ЛЕД) → Термез (ТМЖ), пн.
+
+Термез (ТМЖ) → Санкт-Петербург (ЛЕД), пн.
+
+Санкт-Петербург (ЛЕД) → Термез (ТМЖ) → Санкт-Петербург (ЛЕД), пн.
+
+Обращаем ваше внимание на возможность установки агентской наценки!
+
+Перед подтверждением заказа просим руководствоваться следующим алгоритмом:
+
+Ознакомьтесь с блоком «Детали платежа»,
+
+Проверте размер комиссии авиакомпании,
+
+При нулевом или недостаточном размере комиссии создать сервисный сбор, используя соответствующий инструмент наценки,
+
+Только после выполнения перечисленных действий перейдите к оплате.
+
+Обращаем особое внимание: исправление наценки после выписки билата технически невозмойн, так как как как как офромленный документ изменению не подлежит.
+
+Оставайтесь с нами и зарабатывайте больше!', 'Tashuvchi bilan to''g''ridan-to''g''ri aloqalar tufayli chiptalar narxi minimal.
+
+To''g''ridan-to''g''ri reyslar.
+
+Yo''nalishlar va jo''nash kunlari:
+
+Moskva (MOW) → Toshkent (TAS), har kuni
+
+Toshkent (TAS) → Moskva (MOW), har kuni
+
+Moskva (MOW) → Samarqand (SKD), Shanba
+
+Samarqand (SKD) → Moskva (MOW), Yakshanba
+
+Moskva (MOW) → Farg''ona (FEG), Dushanba, Payshanba
+
+Farg''ona (FEG) → Moskva (MOW), Dushanba, Juma
+
+Moskva (MOW) → Termiz (TMJ), Chorshanba, Juma
+
+Termiz (TMJ) → Moskva (MOW), Chorshanba, Shanba
+
+Moskva (MOW) → Namangan (NMA), Seshanba, Yakshanba
+
+Namangan (NMA) → Moskva (MOW), Seshanba, Yakshanba
+
+Sankt-Peterburg (LED) → Samarqand (SKD), Chorshanba, Shanba
+
+Samarqand (SKD) → Sankt-Peterburg (LED), Juma, Shanba
+
+Sankt-Peterburg (LED) → Namangan (NMA), Dushanba
+
+Namangan (NMA) → Sankt-Peterburg (LED), Seshanba
+
+Sankt-Peterburg (LED) → Farg''ona (FEG), Juma
+
+Farg''ona (FEG) → Sankt-Peterburg (LED), Juma
+
+Sankt-Peterburg (LED) → Termez (TMJ), Dushanba
+
+Termez (TMJ) → Sankt-Peterburg (LED), Dushanba
+
+Agentlik qo''shimcha to''lovi qo''llanilishi mumkinligini unutmang!
+
+Buyurtmangizni tasdiqlashdan oldin, iltimos, quyidagi amallarni bajaring:
+
+"To''lov tafsilotlari" bo''limini ko''rib chiqing.
+
+Aviakompaniyaning komissiya miqdorini tekshiring.
+
+Agar komissiya miqdori nolga teng bo''lsa yoki yetarli bo''lmasa, tegishli qo''shimcha to''lov vositasidan foydalanib, xizmat haqini belgilang.
+
+Faqat ushbu amallarni bajargandan keyingina to''lovni davom ettirishingiz kerak.
+
+Iltimos, e''tibor bering: chipta berilgandan keyin qo''shimcha to''lovni sozlash texnik jihatdan imkonsiz, chunki berilgan hujjatni o''zgartirib bo''lmaydi.
+
+Biz bilan qoling va ko''proq pul ishlang!', 'Thanks to direct connections with the carrier, ticket prices are minimal.
+
+Direct flights.
+
+Directions and departure days:
+
+Moscow (MOW) → Tashkent (TAS), daily
+
+Tashkent (TAS) → Moscow (MOW), daily
+
+Moscow (MOW) → Samarkand (SKD), Sat
+
+Samarkand (SKD) → Moscow (MOW), Sun
+
+Moscow (MOW) → Fergana (FEG), Mon, Thu
+
+Fergana (FEG) → Moscow (MOW), Mon, Fri
+
+Moscow (MOW) → Termez (TMJ), Wed, Fri
+
+Termez (TMJ) → Moscow (MOW), Wed, Sat
+
+Moscow (MOW) → Namangan (NMA), Tue, Sun
+
+Namangan (NMA) → Moscow (MOW), Tue, Sun
+
+Saint Petersburg (LED) → Samarkand (SKD), Wed, Sat
+
+Samarkand (SKD) → Saint Petersburg (LED), Fri, Sat
+
+Saint Petersburg (LED) → Namangan (NMA), Mon
+
+Namangan (NMA) → Saint Petersburg (LED), Tue
+
+Saint Petersburg (LED) → Fergana (FEG), Fri
+
+Fergana (FEG) → Saint Petersburg (LED), Fri
+
+Saint Petersburg (LED) → Termez (TMJ), Mon
+
+Termez (TMJ) → Saint Petersburg (LED), Mon
+
+Please note that an agency markup may apply!
+
+Before confirming your order, please follow these steps:
+
+Review the "Payment Details" section.
+
+Check the airline''s commission amount.
+
+If the commission amount is zero or insufficient, set the service fee using the appropriate markup tool.
+
+Only after completing these steps should you proceed with payment.
+
+Please note: adjusting the markup after the ticket has been issued is technically impossible, as the issued document cannot be changed.
+
+Stay with us and earn more!', '2026-11-16', '/seed/live/news/6nahEcJNRVlm8ny9yv3g8OdOysIPlkjU3XmhLuP2.jpg', 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('moskva', 'Москва-Ташкент', 'Moskva', 'Moscow', 'Акция от Uzbekistan Airways: из Москва', '“O‘zbekiston havo yo‘llari” dan aksiya: Andijondan Novosibirskgacha', 'Promotion from Uzbekistan Airways: from Andijan to Novosibirsk', '2026-11-15', '/seed/live/news/d486ac20e808c764fb002b4a07e61df6.jpg', 1);
+INSERT INTO news (slug, name_ru, name_uz, name_en, description_ru, description_uz, description_en, date, image, is_active) VALUES ('pobedadan-togridan-togri-buyurtma-narxlar-pasaytirilgan', 'Прямой сток «Победы»: цены снижены!', 'Pobedadan to''g''ridan-to''g''ri buyurtma: narxlar pasaytirilgan!', 'Direct stock from Pobeda: prices reduced!', 'Компания «АэроТур», официальный агент авиакомпании «Победа», одна из первых на российском рынке авиаперевозок, осуществила интеграцию по API с перевозчиком.
+
+Благодаря внедрению протокол NDC (New Distribution Capability), партнёрам «АэроТура» открыт прямой доступ к стоку авиакомпании «Победа» через онлайн B2B-сервис для турагентов и авиакасс Agent.aero.
+
+Цены в системе бронирования Agent.aero значительно ниже, чем в стандартных системах бронирования, что позволяет создавать более конкурентоспособные предложения на перелёты нашим партнёрам.
+
+Популярные направления «Победы»:
+
+Москва – Санкт-Петербург,
+
+Москва – Калининград,
+
+Москва – Махачкала,
+
+Москва – Сочи,
+
+Санкт-Петербург – Тюмень,
+
+Уфа – Сочи,
+
+и другие внутренние рейсы.
+
+Международная сеть:
+
+Узбекистан (Ташкент, Фергана, Самарканд, Нукус, Термез),
+
+Турция (Стамбул, Анталья и др.),
+
+Армения (Гюмри),
+
+Киргизия (Ош),
+
+Таджикистан (Худжанд),
+
+ОАЭ (Абу-Даби, Дубай),
+
+Беларусь (Минск).
+
+«АэроТур» предлагает партнёрам компании использовать технологическое преимущество для бронирования перелётов у одного из крупнейших лоукостеров России на самых выгодных B2B-условиях!', 'Pobeda Airlines aviakompaniyasining rasmiy agenti AeroTour Rossiya aviatashuv bozorida tashuvchi bilan API integratsiyasini amalga oshirgan birinchi kompaniyalardan biri bo''ldi.
+
+NDC (Yangi tarqatish imkoniyati) protokolining joriy etilishi tufayli AeroTour hamkorlari sayyohlik agentliklari va chipta kassalari uchun onlayn B2B xizmati bo''lgan Agent.aero orqali Pobeda Airlines inventarizatsiyasiga to''g''ridan-to''g''ri kirish imkoniyatiga ega.
+
+Agent.aero bron qilish tizimidagi narxlar standart bron qilish tizimlariga qaraganda ancha past, bu bizga hamkorlarimiz uchun raqobatbardoshroq parvoz takliflarini yaratish imkonini beradi.
+
+Ommabop Pobeda yo''nalishlari:
+
+Moskva - Sankt-Peterburg,
+
+Moskva - Kaliningrad,
+
+Moskva - Maxachkala,
+
+Moskva - Sochi,
+
+Sankt-Peterburg - Tyumen,
+
+Ufa - Sochi va boshqa ichki reyslar. Xalqaro tarmoq:
+
+O''zbekiston (Toshkent, Farg''ona, Samarqand, Nukus, Termiz),
+
+Turkiya (Istanbul, Antaliya va boshqalar),
+
+Armaniston (Gyumri),
+
+Qirg''iziston (O''sh),
+
+Tojikiston (Xo''jand),
+
+BAA (Abu-Dabi, Dubay),
+
+Belarus (Minsk). AeroTour oʻz hamkorlariga texnologik ustunligidan foydalanib, Rossiyaning eng yirik arzon aviakompaniyalaridan biri bilan eng qulay B2B shartlarida aviachiptalarni bron qilish imkoniyatini taqdim etadi!', 'AeroTour, the official agent for Pobeda Airlines, was one of the first companies in the Russian air travel market to implement API integration with the carrier.
+
+Thanks to the implementation of the NDC (New Distribution Capability) protocol, AeroTour partners have direct access to Pobeda Airlines'' inventory through Agent.aero, an online B2B service for travel agents and ticket offices.
+
+Prices in the Agent.aero booking system are significantly lower than in standard booking systems, allowing us to create more competitive flight offers for our partners.
+
+Popular Pobeda routes:
+
+Moscow - St. Petersburg,
+
+Moscow - Kaliningrad,
+
+Moscow - Makhachkala,
+
+Moscow - Sochi,
+
+St. Petersburg - Tyumen,
+
+Ufa - Sochi,
+
+and other domestic flights. International network:
+
+Uzbekistan (Tashkent, Fergana, Samarkand, Nukus, Termez),
+
+Turkey (Istanbul, Antalya, etc.),
+
+Armenia (Gyumri),
+
+Kyrgyzstan (Osh),
+
+Tajikistan (Khujand),
+
+UAE (Abu Dhabi, Dubai),
+
+Belarus (Minsk).
+
+AeroTour offers its partners the opportunity to use its technological advantage to book flights with one of Russia''s largest low-cost carriers on the most favorable B2B terms!', '2025-12-26', '/seed/live/news/d4e992328e62d4b3fff17f2dfc9a55a6.jpg', 1);
+INSERT INTO faqs (question_ru, answer_ru, sort, is_active) VALUES ('Написать отзыв на Яндекс.Картах', 'Напишите отзыв о нас на Яндекс.Картах, отправьте письмо со скриншотом, дождитесь прохождения модерации отзыва и получите свою скидку в ответном письме
+
+Скидка 800 руб.
+
+https://yandex.ru/maps/-/CDXhzVzj', 100, 1);
+INSERT INTO faqs (question_ru, answer_ru, sort, is_active) VALUES ('Написать отзыв в GoogleMaps', 'Напишите отзыв о нас в GoogleMaps, отправьте письмо со скриншотом, дождитесь прохождения модерации отзыва и получите свою скидку в ответном письме
+
+Скидка 800 руб.', 101, 1);
+UPDATE abouts SET content_ru = 'Uzbekistan Airways занимается реализацией авиабилетов по всему миру.
+
+Компания работает в этой сфере с 2010 года.
+
+На сегодняшний день, здесь представлен богатый выбор рейсов от известных и надежных авиаперевозчиков,
+
+а также время от времени обновляются стоимость авиабилетов на самые популярные направления.
+
+Поэтому всегда есть возможность сэкономить на дорожных расходах.
+
+Мы мгновенно сравниваем стоимость перелета по всем авиакомпаниям и находим для Вас дешевые авиабилеты.
+
+Никаких комиссий и сборов!
+
+Мы показываем только конечную стоимость билетов.
+
+Uzbekistan Airways - Быстро, качественно, надежно!
+
+Uzbekistan Airways  - Мы заботимся о вас!', content2_ru = 'Uzbekistan Airways  занимается реализацией авиа билетов по всему миру. Компания работает в этой сфере с 2010 года, имеет филиалы в Москве, Узбекистане и Санкт-Петербурге хотя зарегистрирована новым брендом 31 октября 2010 года. На сегодняшний день, здесь представлен богатый выбор рейсов от известных и надежных авиаперевозчиков, а также время от времени обновляются стоимость авиабилетов на самые популярные направления, поэтому всегда есть возможность сэкономить на дорожных расходах.' WHERE id = 1;
+UPDATE rules SET content_ru = 'Дорогой пассажир! В связи счастившимися случаями нерегулярного ввода паспортных данных даник крайданина в Узбекистан,
+
+Обращаем ваше внимание на неоходимость вводить ваши данные, указанные на всей странице зграничного паспорта:
+
+Будьте особенно внимательны и правильно заполняйте паспортные данные!
+
+При выписке заявки на СНГ и международных направленияхx не допускается ни одной ошибки в имени или семье пасажиров.
+
+Будьте особенно внимательны и правильно заполняйте паспортные данные!
+
+При выписке заявок на СНГ и международных направлениях не допускается ни одной ошибки в имени или семье пасажиров.', content2_ru = 'Напоминаем, что согласовано п.3 УП-5156 от 16.08.2017 г. Действительный биометрический паспорт Республики Узбекистан («зеленый паспорт») действителен для получения визы в Узбекистане до 1 января 2021 года. Наконец, с указанной даты заграничный паспорт будет заменен новым биометрическим паспортом.
+
+И в то время, Вы можете совершить поезд внутри Узбекистана, а также неприятно в Узбекистане по "зеленому паспорту" до истечения его срока действия.
+
+Напоминаем, что согласовано п.3 УП-5156 от 16.08.2017 г. Действительный биометрический паспорт Республики Узбекистан («зеленый паспорт») действителен для получения визы в Узбекистан до 1 января 2021 года. Начало с вышеуказанной даты выезда из страны возможно только по биометрическому Загранпаспорту нового образца.
+
+И в то же время, Вы можете совершить поезд внутри Узбекистана, а также неприятно в Узбекистане по «зеленому паспорту» до истечения его срока действия.' WHERE id = 1;
+UPDATE settings SET location_ru = '115114 Москва, метро Павелецкая, выход 2, Павелецкая площадь, дом 1', location_uz = 'Moskva, Pavelets metro bekati, 2-chiqish, Pavelets maydoni, 1-uy', location_en = 'Moscow, Paveletskaya metro station, exit 2, Paveletskaya Square, 1', location_ar = 'موسكو، محطة مترو بافيليتسكايا، المخرج 2، ساحة بافيليتسكايا 1', phone2 = '+998 78 140 02 00', map_embed = 'https://yandex.ru/map-widget/v1/-/CDXhzVzj' WHERE id = 1;
+CREATE TABLE IF NOT EXISTS live_import_1 (x INTEGER);
