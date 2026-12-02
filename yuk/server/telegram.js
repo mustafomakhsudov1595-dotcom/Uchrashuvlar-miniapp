@@ -274,10 +274,25 @@ const normPhone = (v) => {
 
 // opts: { ai(text) -> e'lon|null (qoida tushunmagan xabarlar uchun), defer(promise), distance }
 export function createBot(token, webAppUrl, db, opts = {}) {
-  const api = (method, body) =>
-    fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
+  // Telegram so'rovi osilib qolmasin (12 soniya), vaqtinchalik xatoda (429/5xx/tarmoq) 2 marta qayta uriniladi
+  const api = async (method, body, tries = 3) => {
+    let last = { ok: false, description: 'no response' };
+    for (let i = 0; i < tries; i++) {
+      try {
+        const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(12000),
+        });
+        const j = await r.json().catch(() => ({ ok: false, description: `HTTP ${r.status}` }));
+        if (j.ok || (r.status !== 429 && r.status < 500)) return j; // muvaffaqiyat yoki qayta urinish foydasiz xato (masalan, foydalanuvchi botni bloklagan)
+        last = j;
+        await new Promise((res) => setTimeout(res, Math.min(((j.parameters?.retry_after) || 1) * 1000, 4000)));
+      } catch (e) {
+        last = { ok: false, description: String(e) };
+        await new Promise((res) => setTimeout(res, 400 * (i + 1)));
+      }
+    }
+    return last;
+  };
 
   const notify = (chatId, text, markup) => api('sendMessage', { chat_id: chatId, text, ...(markup && { reply_markup: markup }) });
   const say = (chatId, text, markup) => api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...(markup && { reply_markup: markup }) });
@@ -362,7 +377,27 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     return nextStep(m.chat.id, m.from, lang, true);
   }
 
+  // Telegram bir xil update'ni qayta yuborishi mumkin: so'nggi 500 tasi eslab qolinadi; bir odamdan juda ko'p xabar kelsa ortiqchasi e'tiborsiz
+  const seenUpdates = new Set();
+  const userRate = new Map();
+  function allowUpdate(update) {
+    if (update.update_id != null) {
+      if (seenUpdates.has(update.update_id)) return false;
+      seenUpdates.add(update.update_id);
+      if (seenUpdates.size > 500) seenUpdates.delete(seenUpdates.values().next().value);
+    }
+    const m = update.message || update.callback_query;
+    const uid = m?.from?.id;
+    if (uid && (update.callback_query || m.chat?.type === 'private')) {
+      const now = Date.now(), arr = (userRate.get(uid) || []).filter((t) => now - t < 60000);
+      if (arr.length >= 40) return false; // daqiqada 40 tadan ortiq harakat
+      arr.push(now); userRate.set(uid, arr);
+      if (userRate.size > 5000) userRate.clear();
+    }
+    return true;
+  }
   async function handle(update) {
+    if (!allowUpdate(update)) return;
     if (update.callback_query) return handleCallback(update.callback_query);
     if (update.my_chat_member) return handleMyChat(update.my_chat_member);
     if (update.edited_message?.chat && update.edited_message.chat.type !== 'private') return handleGroup(update.edited_message, true); // tuzatilgan xabar e'lonni yangilaydi

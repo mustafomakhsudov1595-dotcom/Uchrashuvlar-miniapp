@@ -1322,3 +1322,31 @@ test("bir xabarda bir nechta manzil: «Buxoro.Olot Toshkent Eron nomer prisep» 
   assert.deepEqual(parseMessage('Buxoro Olot Eron yuk bor tel 901112233').map((x) => `${x.from_city}>${x.to_city}`), ['Buxoro>Eron']);   // Olot — Buxoro viloyati: alohida manzil emas
   assert.deepEqual(parseMessage('Toshkent Moskva tent 20 tonna 901112233').map((x) => `${x.from_city}>${x.to_city}`), ['Toshkent>Moskva']);
 });
+
+test("chidamlilik: Telegram vaqtinchalik xatosida qayta uriniladi, takroriy update ikki marta ishlanmaydi, uzun/zararli matn botni qotirmaydi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const { parseMessage } = await import('./parser.js');
+  const realFetch = globalThis.fetch;
+  let calls = 0, sent = 0;
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    if (String(url).endsWith('/sendMessage')) { sent++; if (sent === 1) return { status: 429, json: async () => ({ ok: false, parameters: { retry_after: 0 } }) }; }
+    return { status: 200, json: async () => ({ ok: true, result: {} }) };
+  };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, phone) VALUES (5, 'A', 'uz', 'carrier', 1, '+998900000000')").run();
+    const bot = createBot('t', '', db, { distance: false });
+    const upd = { update_id: 77, message: { message_id: 1, from: { id: 5, first_name: 'A' }, chat: { id: 5, type: 'private' }, text: '❓ Yordam' } };
+    await bot.handleUpdate(upd);
+    assert.ok(sent >= 2);                                   // 429 dan keyin qayta urindi va yubordi
+    const before = sent;
+    await bot.handleUpdate(upd);                            // Telegram xuddi shu update'ni qayta yubordi
+    assert.equal(sent, before);                             // ikkinchi marta ishlanmadi
+  } finally { globalThis.fetch = realFetch; }
+  // zararli/uzun matnlar tez ishlanadi (regex qotib qolmaydi)
+  const nasty = ['a'.repeat(3000), ('Buxoro - ').repeat(400), ('ab,').repeat(1500), '1'.repeat(2500), ('Toshkent Eron ').repeat(200), '—'.repeat(2000), ('x y ').repeat(900) + '#yuk'];
+  const t0 = Date.now();
+  for (const n of nasty) parseMessage(n);
+  assert.ok(Date.now() - t0 < 2000, `parser sekin: ${Date.now() - t0} ms`);
+});

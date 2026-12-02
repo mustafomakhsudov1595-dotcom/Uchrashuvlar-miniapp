@@ -71,6 +71,9 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     res.status(201).json({ token: startSession(r.lastInsertRowid) });
   });
 
+  // Sog'liq tekshiruvi: baza javob beryaptimi (monitoring uchun, ma'lumot oshkor qilmaydi)
+  app.get('/api/health', (req, res) => { try { get('SELECT 1 AS ok'); res.json({ ok: true, time: new Date().toISOString() }); } catch (e) { res.status(503).json({ ok: false }); } });
+
   // Admin panelga bitta parol bilan kirish (Telegram yoki ro'yxatdan o'tish shart emas): umumiy admin akkaunti uchun sessiya beradi
   app.post('/api/auth/admin', (req, res) => {
     const key = `${req.ip}|admin`;

@@ -1,4 +1,4 @@
-// build: 1796239349 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796240353 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings, runOnce } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -27,10 +27,13 @@ export class Core extends DurableObject {
     this.seen = []; // so'nggi guruh xabarlari va qarori (faqat xotirada; DIAG_KEY bilan ko'riladi)
     this.db = doDb(ctx.storage.sql);
     ctx.blockConcurrencyWhile(async () => {
-      this.db.exec(SCHEMA); migrate(this.db);
-      // Faqat bir marta (versiya o'zgarganda qayta): ular butun e'lonlar jadvalini o'qiydi, har uyg'onishda bajarilsa bepul limit tugaydi
-      runOnce(this.db, 'fix_renormalize_v6', () => renormalize(this.db));
-      runOnce(this.db, 'fix_dedupe_v6', () => dedupeGroupListings(this.db));
+      this.db.exec(SCHEMA);
+      // Ishga tushishda biror eski tuzatish xato bersa ham bot ishlayveradi (xato jurnalga yoziladi)
+      const safe = (name, fn) => { try { fn(); } catch (e) { console.error('startup', name, String(e).slice(0, 200)); } };
+      safe('migrate', () => migrate(this.db));
+      // Faqat bir marta (versiya o'zgarganda qayta): ular butun e'lonlar jadvalini o'qiydi
+      safe('renormalize', () => runOnce(this.db, 'fix_renormalize_v6', () => renormalize(this.db)));
+      safe('dedupe', () => runOnce(this.db, 'fix_dedupe_v6', () => dedupeGroupListings(this.db)));
     });
     const defer = (p) => ctx.waitUntil(p);
     // Workers AI (bepul kunlik limit ichida): agent, guruh xabarlarini o'qish va qidiruv tushunish — hammasi bitta byudjet nazoratidan o'tadi
@@ -45,6 +48,44 @@ export class Core extends DurableObject {
       sendDocument: (chatId, name, text) => { ctx.waitUntil(this.bot.sendDocument(chatId, name, text)); },
       reingest: (id) => this.bot.reingest(id),
     });
+  }
+
+  // Davriy xizmat (har 30 daqiqada): eski ma'lumotni tozalash, webhook'ni tekshirish/tiklash, muammo bo'lsa adminlarga xabar
+  async maintenance() {
+    const out = {};
+    const db = this.db;
+    try {
+      // eskirgan guruh e'lonlari yopiladi; 30 kundan eski yopiqlari va eski jurnal/hisoblagichlar o'chadi (baza hajmi o'smasin)
+      db.prepare("UPDATE listings SET status = 'closed' WHERE source = 'group' AND status = 'active' AND created_at < datetime('now', '-4 days')").run();
+      db.prepare("DELETE FROM listings WHERE status = 'closed' AND source = 'group' AND created_at < datetime('now', '-30 days')").run();
+      db.prepare("DELETE FROM listing_events WHERE at < datetime('now', '-60 days')").run();
+      db.prepare("DELETE FROM ai_budget WHERE day < date('now', '-7 days')").run();
+      db.prepare("DELETE FROM ai_usage WHERE day < date('now', '-7 days')").run();
+      db.prepare("DELETE FROM bot_state WHERE at < datetime('now', '-2 days')").run();
+      out.cleanup = 'ok';
+    } catch (e) { out.cleanup = String(e).slice(0, 120); }
+    // Webhook yo'qolgan yoki xato bersa qayta o'rnatamiz
+    try {
+      const base = `https://api.telegram.org/bot${this.env.BOT_TOKEN}`;
+      const info = await (await fetch(`${base}/getWebhookInfo`, { signal: AbortSignal.timeout(10000) })).json();
+      const want = `${this.env.WEBAPP_URL}/telegram/webhook`;
+      out.webhook = info.result?.url === want ? 'ok' : 'tiklandi';
+      if (info.ok && info.result?.url !== want) {
+        await fetch(`${base}/setWebhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(10000),
+          body: JSON.stringify({ url: want, secret_token: this.env.WEBHOOK_SECRET, allowed_updates: ['message', 'edited_message', 'my_chat_member', 'callback_query'] }) });
+      }
+      out.pending = info.result?.pending_update_count ?? null;
+      out.lastError = info.result?.last_error_message || null;
+      // Telegram xabar yetkaza olmayotgan bo'lsa (kamida 5 ta kutayotgan + xato) adminlarga bir soatda bir marta xabar
+      if (out.lastError && (info.result?.pending_update_count || 0) >= 5) {
+        const last = Number(db.prepare("SELECT value FROM settings WHERE key = 'alert_at'").get()?.value || 0);
+        if (Date.now() - last > 3600000) {
+          db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('alert_at', ?)").run(String(Date.now()));
+          for (const a of db.prepare('SELECT tg_id FROM users WHERE is_admin = 1 AND tg_id IS NOT NULL').all()) await this.bot.notify(a.tg_id, `⚠️ Botda muammo: Telegram xabar yetkaza olmayapti.\n${String(out.lastError).slice(0, 200)}`);
+        }
+      }
+    } catch (e) { out.webhook = `xato: ${String(e).slice(0, 100)}`; }
+    return out;
   }
 
   async fetch(request) {
@@ -149,6 +190,10 @@ export class Core extends DurableObject {
 }
 
 export default {
+  // Cron: har 30 daqiqada davriy xizmat (wrangler.toml [triggers])
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(env.CORE.get(env.CORE.idFromName('main')).maintenance().then((r) => console.log('maintenance', JSON.stringify(r))).catch((e) => console.error('maintenance xato', String(e).slice(0, 200))));
+  },
   async fetch(request, env) {
     // /api va /telegram — Durable Object'ga; qolgan hammasi (sayt) Assets orqali beriladi
     try {

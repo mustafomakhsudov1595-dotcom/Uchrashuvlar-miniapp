@@ -55,7 +55,7 @@ export function createRunner({ ai, db, daily = 10000 }) {
         const input = model.style === 'responses'
           ? { input: req.messages, reasoning: { effort: 'low' }, max_output_tokens: Math.max(req.max_tokens || 300, 400) }
           : { messages: req.messages, ...(req.schema && { response_format: { type: 'json_schema', json_schema: req.schema } }), max_tokens: req.max_tokens || 300, temperature: req.temperature ?? 0 };
-        const out = await ai.run(model.id, input);
+        const out = await Promise.race([ai.run(model.id, input), new Promise((_, rej) => setTimeout(() => rej(new Error('AI timeout')), 25000))]); // osilib qolmasin
         const { text, neurons } = parseOut(model, out);
         record(cat, neurons);
         return text;

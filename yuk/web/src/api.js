@@ -14,7 +14,14 @@ async function req(method, url, body) {
   if (inTelegram) headers['x-init-data'] = tg.initData;
   else if (token) headers.authorization = `Bearer ${token}`;
   if (devUser) headers['x-dev-user'] = devUser;
-  const r = await fetch('/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  // Tarmoq uzilishi yoki 502/503 bo'lsa o'qish so'rovlari 2 marta qayta uriniladi (yozish so'rovlari takrorlanmaydi)
+  let r;
+  for (let i = 0; ; i++) {
+    try { r = await fetch('/api' + url, { method, headers, body: body ? JSON.stringify(body) : undefined }); }
+    catch (e) { if (method === 'GET' && i < 2) { await new Promise((ok) => setTimeout(ok, 600 * (i + 1))); continue; } throw Object.assign(new Error("Internet bilan aloqa yo'q. Qayta urinib ko'ring"), { status: 0 }); }
+    if (method === 'GET' && [502, 503, 504].includes(r.status) && i < 2) { await new Promise((ok) => setTimeout(ok, 600 * (i + 1))); continue; }
+    break;
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || 'Xatolik'), { status: r.status });
   return data;
