@@ -3,6 +3,8 @@ import { json, html, parseCookies, clientIp, rateLimit, trimOrNull, slugify, esc
 import { hashPassword, verifyPassword, createSession, clearSessionCookie, readSession, SESSION_COOKIE } from '../lib/auth.js';
 import { STATUSES, sendTelegram } from '../lib/leads.js';
 import { ASSET_V } from '../generated/assets.js';
+import { CITIES } from '../lib/cities.js';
+import { translateMany, generateImage, hasAI } from '../lib/ai.js';
 import { RESOURCES, SINGLES, PAGE_FIELDS, PAGE_KEYS, PAGE_LABELS, columnsOf, LANGS } from './resources.js';
 
 const ADMIN_CSP = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -65,6 +67,9 @@ export async function handleAdmin(request, env, ctx, url) {
     if (path === 'telegram/test' && method === 'POST') return telegramTest(request, env);
     if (path === 'profile' && method === 'PUT') return profile(request, env, user, secure);
 
+    if (path === 'ai/translate' && method === 'POST') return aiTranslate(request, env, user);
+    if (path === 'ai/image' && method === 'POST') return aiImage(request, env, user);
+    if (path === 'tickets/bulk' && method === 'POST') return ticketsBulk(request, env);
     if (seg[0] === 'leads') return leads(request, env, url, seg, method);
     if (seg[0] === 'users') return users(request, env, seg, method, user);
     if (seg[0] === 's' && seg[1]) return single(request, env, seg[1], method);
@@ -151,13 +156,15 @@ async function meta(env) {
     refs: { direction_categories: cats.map((c) => ({ id: c.id, label: c.name_ru || c.name_uz })) },
     statuses: STATUSES,
     langs: LANGS,
+    cities: CITIES,
+    ai: hasAI(env),
     maxUpload: uploadLimit(env),
   };
 }
 
 async function dashboard(env) {
   const one = async (sql) => (await env.DB.prepare(sql).first())?.n ?? 0;
-  const [newLeads, todayLeads, totalLeads, offers, news, directions, flights] = await Promise.all([
+  const [newLeads, todayLeads, totalLeads, offers, news, directions, flights, tickets, ticketsUpcoming] = await Promise.all([
     one("SELECT COUNT(*) AS n FROM leads WHERE status = 'new'"),
     one("SELECT COUNT(*) AS n FROM leads WHERE date(created_at) = date('now')"),
     one('SELECT COUNT(*) AS n FROM leads'),
@@ -165,9 +172,57 @@ async function dashboard(env) {
     one('SELECT COUNT(*) AS n FROM news WHERE is_active = 1'),
     one('SELECT COUNT(*) AS n FROM directions WHERE is_active = 1'),
     one('SELECT COUNT(*) AS n FROM flights WHERE is_active = 1'),
+    one('SELECT COUNT(*) AS n FROM tickets'),
+    one("SELECT COUNT(*) AS n FROM tickets WHERE is_active = 1 AND depart_date >= date('now', '+5 hours')"),
   ]);
+  const byDay = (await env.DB.prepare("SELECT date(created_at) AS d, COUNT(*) AS n FROM leads WHERE created_at >= datetime('now', '-13 days') GROUP BY date(created_at)").all()).results ?? [];
+  const topRoutes = (await env.DB.prepare("SELECT subject AS s, COUNT(*) AS n FROM leads WHERE subject IS NOT NULL AND subject <> '' GROUP BY subject ORDER BY n DESC LIMIT 5").all()).results ?? [];
   const latest = (await env.DB.prepare('SELECT id, name, phone, subject, source, status, created_at FROM leads ORDER BY id DESC LIMIT 6').all()).results ?? [];
-  return { counts: { newLeads, todayLeads, totalLeads, offers, news, directions, flights }, latest };
+  return { counts: { newLeads, todayLeads, totalLeads, offers, news, directions, flights, tickets, ticketsUpcoming }, latest, byDay, topRoutes };
+}
+
+// ---------------- shahar lug'ati + avto-tarjima ----------------
+const CITY_BY_CODE = new Map(CITIES.map((c) => [c.code, c]));
+const CITY_BY_NAME = new Map();
+for (const c of CITIES) for (const l of LANGS) if (c[l]) CITY_BY_NAME.set(c[l].toLowerCase(), c);
+
+function applyCities(fields, values) {
+  for (const fl of fields) {
+    if (fl.t !== 'city' || !fl.names || !(fl.n in values)) continue;
+    const c = CITY_BY_CODE.get(values[fl.n]);
+    for (const l of LANGS) values[`${fl.names}_${l}`] = c ? c[l] : null;
+  }
+}
+
+/** Bitta tilda yozilsa, qolgan tillarga avtomatik tarjima (shahar nomlari lug'atdan). */
+async function fillTranslations(env, fields, values, existing, input) {
+  if (input?.__tr === false || input?.__tr === 'false') return;
+  const jobs = [];
+  for (const fl of fields) {
+    if (!fl.i18n || !['text', 'textarea'].includes(fl.t)) continue;
+    const cur = (l) => { const c = `${fl.n}_${l}`; return c in values ? values[c] : existing?.[c]; };
+    const edited = LANGS.filter((l) => { const c = `${fl.n}_${l}`; return c in values && values[c] && values[c] !== (existing?.[c] ?? null); });
+    const filled = LANGS.filter((l) => cur(l));
+    if (!filled.length) continue;
+    // faqat bitta til tahrirlangan bo'lsa — boshqalar qayta tarjima qilinadi; aks holda faqat bo'shlari to'ldiriladi
+    const src = edited.length === 1 ? edited[0] : ['ru', 'uz', 'en', 'ar'].find((l) => filled.includes(l));
+    const targets = edited.length === 1 ? LANGS.filter((l) => l !== src) : LANGS.filter((l) => !cur(l));
+    if (!targets.length) continue;
+    const text = cur(src);
+    const city = fl.t === 'text' ? CITY_BY_NAME.get(String(text).trim().toLowerCase()) : null;
+    if (city) { for (const l of targets) values[`${fl.n}_${l}`] = city[l]; continue; }
+    if (!env.AI) {
+      for (const l of targets) if (!cur(l)) values[`${fl.n}_${l}`] = null;
+      continue;
+    }
+    jobs.push(translateMany(env, text, src, targets).then((r) => { for (const [l, v] of Object.entries(r)) values[`${fl.n}_${l}`] = v; }));
+  }
+  await Promise.all(jobs.slice(0, 14));
+}
+
+async function finalize(env, fields, values, existing, input) {
+  applyCities(fields, values);
+  await fillTranslations(env, fields, values, existing, input);
 }
 
 // ---------------- qiymatlarni tozalash ----------------
@@ -202,6 +257,10 @@ function coerce(field, raw, current) {
     case 'select': {
       const s = trimOrNull(v, 60);
       return s && (!field.options || field.options.includes(s)) ? s : null;
+    }
+    case 'city': {
+      const c = String(v ?? '').trim().toUpperCase();
+      return CITY_BY_CODE.has(c) ? c : null;
     }
     case 'ref': {
       const n = parseInt(v, 10);
@@ -259,6 +318,17 @@ async function resource(request, env, seg, method) {
     return apiOk({ ok: true });
   }
 
+  if (method === 'POST' && id && seg[3] === 'duplicate') {
+    const row = await env.DB.prepare(`SELECT * FROM ${t} WHERE id = ?1`).bind(id).first();
+    if (!row) return apiErr('Not found', 404);
+    const { id: _id, created_at: _c, slug: _s, ...copy } = row;
+    if (t === 'news') copy.slug = await uniqueSlug(env, (row.slug || 'news') + '-copy', null);
+    if (def.sortable) copy.sort = (await env.DB.prepare(`SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM ${t}`).first()).n;
+    const cols = Object.keys(copy);
+    const res = await env.DB.prepare(`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...cols.map((c) => copy[c])).run();
+    return apiOk({ id: res.meta?.last_row_id }, 201);
+  }
+
   if (method === 'POST' && id && seg[3] === 'toggle' && def.toggle) {
     await env.DB.prepare(`UPDATE ${t} SET is_active = 1 - is_active WHERE id = ?1`).bind(id).run();
     const row = await env.DB.prepare(`SELECT id, is_active FROM ${t} WHERE id = ?1`).bind(id).first();
@@ -269,6 +339,7 @@ async function resource(request, env, seg, method) {
     const input = await body(request);
     const { values, missing } = buildValues(def.fields, input);
     if (missing.length) return apiErr(`To‘ldiring: ${missing.join(', ')}`, 422);
+    await finalize(env, def.fields, values, null, input);
     if (def.toggle) values.is_active = input.is_active === undefined ? 1 : input.is_active ? 1 : 0;
     if (def.sortable) values.sort = (await env.DB.prepare(`SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM ${t}`).first()).n;
     if (t === 'news') values.slug = await uniqueSlug(env, values.slug || slugify(values.name_ru || values.name_uz || values.name_en || 'news'), null);
@@ -283,6 +354,7 @@ async function resource(request, env, seg, method) {
     const input = await body(request);
     const { values, missing } = buildValues(def.fields, input, existing);
     if (missing.length) return apiErr(`To‘ldiring: ${missing.join(', ')}`, 422);
+    await finalize(env, def.fields, values, existing, input);
     if (def.toggle && input.is_active !== undefined) values.is_active = input.is_active ? 1 : 0;
     if (t === 'news') values.slug = await uniqueSlug(env, values.slug || slugify(values.name_ru || existing.name_ru || 'news'), id);
     const cols = Object.keys(values);
@@ -324,6 +396,7 @@ async function single(request, env, name, method) {
     const input = await body(request);
     for (const fl of fields) if (fl.t === 'secret' && input[fl.n] === '••••••••') delete input[fl.n];
     const { values } = buildValues(fields, input, row);
+    await finalize(env, fields, values, row, input);
     const cols = Object.keys(values);
     if (!cols.length) return apiOk({ ok: true });
     const exists = (await env.DB.prepare(`SELECT 1 AS x FROM ${def.table} WHERE id = 1`).first()) != null;
@@ -349,6 +422,7 @@ async function pageImages(request, env, key, method) {
     const input = await body(request);
     const existing = await env.DB.prepare('SELECT * FROM page_images WHERE name = ?1').bind(key).first();
     const { values } = buildValues(PAGE_FIELDS, input, existing);
+    await finalize(env, PAGE_FIELDS, values, existing, input);
     const cols = Object.keys(values);
     if (!existing) await env.DB.prepare('INSERT INTO page_images (name) VALUES (?1)').bind(key).run();
     if (cols.length) await env.DB.prepare(`UPDATE page_images SET ${cols.map((c, i) => `${c} = ?${i + 1}`).join(', ')} WHERE name = ?${cols.length + 1}`).bind(...cols.map((c) => values[c]), key).run();
@@ -480,6 +554,70 @@ export function toBase64(buf) {
   return btoa(bin);
 }
 
+async function storeMedia(env, buf, kind) {
+  const d = new Date();
+  const key = `uploads/${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${kind.ext}`;
+  if (env.UPLOADS) await env.UPLOADS.put(key, buf, { httpMetadata: { contentType: kind.type } });
+  else await env.DB.prepare('INSERT INTO media (key, type, data, size) VALUES (?1, ?2, ?3, ?4)').bind(key, kind.type, toBase64(buf), buf.byteLength).run();
+  return `/media/${key}`;
+}
+
+// ---------------- AI: tarjima va rasm ----------------
+async function aiTranslate(request, env, user) {
+  if (!env.AI) return apiErr('AI ulanmagan.', 503);
+  if (!(await rateLimit(env, `ai:${user.id}`, 120, 3600))) return apiErr('AI limiti: soatiga 120 so‘rov.', 429);
+  const b = await body(request);
+  const from = LANGS.includes(b.from) ? b.from : 'ru';
+  const to = (Array.isArray(b.to) ? b.to : []).filter((l) => LANGS.includes(l) && l !== from);
+  const items = (Array.isArray(b.items) ? b.items : [{ key: 'x', text: b.text }]).slice(0, 14);
+  const out = {};
+  await Promise.all(items.map(async (it) => {
+    const text = String(it?.text ?? '').trim().slice(0, 8000);
+    if (!text) return;
+    const city = CITY_BY_NAME.get(text.toLowerCase());
+    out[it.key] = city ? Object.fromEntries(to.map((l) => [l, city[l]])) : await translateMany(env, text, from, to);
+  }));
+  return apiOk({ translations: out });
+}
+
+async function aiImage(request, env, user) {
+  if (!env.AI) return apiErr('AI ulanmagan.', 503);
+  if (!(await rateLimit(env, `aiimg:${user.id}`, 30, 3600))) return apiErr('Rasm limiti: soatiga 30 ta.', 429);
+  const b = await body(request);
+  const subject = String(b.prompt ?? '').trim().slice(0, 400);
+  if (subject.length < 3) return apiErr('Rasm tavsifini yozing (masalan: Samarqand Registon maydoni, quyosh botishi).');
+  const prompt = `${subject}, professional travel photography, ultra realistic, natural light, sharp details, 35mm, no text, no watermark`;
+  let buf;
+  try { buf = await generateImage(env, prompt, { steps: 6 }); } catch (e) { return apiErr('Rasm yaratilmadi: ' + (e?.message || 'xato'), 502); }
+  if (buf.byteLength > uploadLimit(env)) return apiErr('Yaratilgan rasm juda katta.', 413);
+  return apiOk({ url: await storeMedia(env, buf, { type: 'image/jpeg', ext: 'jpg' }) }, 201);
+}
+
+// ---------------- chiptalarni ommaviy qo'shish ----------------
+async function ticketsBulk(request, env) {
+  const b = await body(request);
+  const def = RESOURCES.tickets;
+  const from = String(b.date_from ?? ''), to = String(b.date_to ?? b.date_from ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return apiErr('Sanalar oralig‘ini to‘g‘ri tanlang.');
+  const days = (Array.isArray(b.days) ? b.days : []).map(Number).filter((x) => x >= 1 && x <= 7);
+  const dates = [];
+  for (let d = new Date(from + 'T00:00:00Z'); d <= new Date(to + 'T00:00:00Z') && dates.length < 400; d = new Date(d.getTime() + 864e5)) {
+    const wd = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
+    if (!days.length || days.includes(wd)) dates.push(d.toISOString().slice(0, 10));
+  }
+  if (!dates.length) return apiErr('Tanlangan kunlarda sana topilmadi.');
+  const first = buildValues(def.fields, { ...b, depart_date: dates[0] });
+  if (first.missing.filter((m) => m !== 'Uchish sanasi').length) return apiErr(`To‘ldiring: ${first.missing.filter((m) => m !== 'Uchish sanasi').join(', ')}`, 422);
+  applyCities(def.fields, first.values);
+  const stmts = dates.map((date) => {
+    const v = { ...first.values, depart_date: date, is_active: 1 };
+    const cols = Object.keys(v);
+    return env.DB.prepare(`INSERT INTO tickets (${cols.join(',')}) VALUES (${cols.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...cols.map((c) => v[c]));
+  });
+  for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  return apiOk({ added: dates.length }, 201);
+}
+
 async function upload(request, env) {
   let form;
   try {
@@ -494,14 +632,7 @@ async function upload(request, env) {
   const buf = await file.arrayBuffer();
   const kind = sniff(buf);
   if (!kind) return apiErr('Faqat JPG, PNG, WebP, GIF yoki SVG rasm yuklash mumkin.', 415);
-  const d = new Date();
-  const key = `uploads/${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${kind.ext}`;
-  if (env.UPLOADS) {
-    await env.UPLOADS.put(key, buf, { httpMetadata: { contentType: kind.type } });
-  } else {
-    await env.DB.prepare('INSERT INTO media (key, type, data, size) VALUES (?1, ?2, ?3, ?4)').bind(key, kind.type, toBase64(buf), buf.byteLength).run();
-  }
-  return apiOk({ url: `/media/${key}` }, 201);
+  return apiOk({ url: await storeMedia(env, buf, kind) }, 201);
 }
 
 // ---------------- Telegram sinov ----------------

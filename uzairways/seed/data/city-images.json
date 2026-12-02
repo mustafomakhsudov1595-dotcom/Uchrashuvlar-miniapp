@@ -2,53 +2,65 @@
   "_comment": "Shahar (rus nomi) -> yo'nalish kartochkasi rasmi. 'live:<id>' = agentlikning jonli saytidagi yo'nalish rasmi, 'art:<nom>' = illyustratsiya.",
   "Москва": [
     "live:24",
+    "photo:moscow-1",
     "live:31",
     "live:39",
     "live:43",
     "live:45"
   ],
-  "Санкт-Петербург": "live:32",
+  "Санкт-Петербург": [
+    "live:32",
+    "photo:spb-1"
+  ],
   "Казань": [
     "live:30",
     "live:40"
   ],
-  "Дубай": "live:36",
-  "Стамбул": "live:34",
+  "Дубай": [
+    "photo:dubai-1"
+  ],
+  "Стамбул": [
+    "photo:istanbul-1"
+  ],
   "Гоа": "live:26",
   "Сеул": "live:27",
-  "Душанбе": "live:38",
+  "Душанбе": [
+    "photo:dushanbe-1"
+  ],
   "Худжанд": "live:42",
   "Куляб": "live:44",
   "Куля": "live:44",
-  "Бишкек": "live:46",
+  "Бишкек": [
+    "photo:bishkek-1"
+  ],
   "Ош": "live:48",
   "Ташкент": [
-    "art:tashkent",
-    "art:tashkent-b",
-    "art:tashkent-c"
+    "photo:tashkent-1",
+    "photo:tashkent-2",
+    "photo:tashkent-3"
   ],
   "Самарканд": [
-    "art:samarkand",
-    "art:samarkand-b",
-    "art:samarkand-c"
+    "photo:samarkand-1",
+    "photo:samarkand-2",
+    "photo:samarkand-3"
   ],
   "Бухара": [
-    "art:bukhara",
-    "art:bukhara-b",
-    "art:bukhara-c"
+    "photo:bukhara-1",
+    "photo:bukhara-2",
+    "photo:bukhara-3"
   ],
   "Ургенч": [
-    "art:khiva",
-    "art:khiva-b",
-    "art:khiva-c"
+    "photo:khiva-1",
+    "photo:khiva-2",
+    "photo:khiva-3"
   ],
-  "Фергана": "art:uzbek-day",
-  "Наманган": "art:uzbek-sunset",
-  "Андижан": "art:uzbek-teal",
-  "Карши": "art:uzbek-sunset",
-  "Навои": "art:uzbek-day",
-  "Термез": "art:uzbek-teal",
-  "Нукус": "art:uzbek-sunset",
-  "Бангкок": "art:bangkok",
-  "Новосибирск": "art:city"
+  "Фергана": "photo:uzbek-3",
+  "Наманган": "photo:uzbek-1",
+  "Андижан": "photo:uzbek-3",
+  "Карши": "photo:uzbek-2",
+  "Навои": "photo:uzbek-2",
+  "Термез": "photo:uzbek-1",
+  "Нукус": "photo:nukus-1",
+  "Бангкок": "photo:bangkok-1",
+  "Новосибирск": "photo:city-1"
 }

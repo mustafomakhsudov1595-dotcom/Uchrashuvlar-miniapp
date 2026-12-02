@@ -20,6 +20,7 @@ export function mapSrc(v) {
 
 const NAV = [
   ['directions', 'nav.directions', '/directions'],
+  ['tickets', 'nav.tickets', '/tickets'],
   ['charters', 'nav.offers', '/offers'],
   ['schedule', 'nav.schedule', '/schedule'],
   ['news', 'nav.news', '/news'],

@@ -33,6 +33,29 @@ const D = {
   'tab.schedule': { ru: 'Рейсы', uz: 'Reyslar', en: 'Flights' },
   'tab.call': { ru: 'Звонок', uz: "Qo'ng'iroq", en: 'Call' },
   'tab.contacts': { ru: 'Контакты', uz: 'Aloqa', en: 'Contacts' },
+  'nav.tickets': { ru: 'Авиабилеты', uz: 'Aviachiptalar', en: 'Flight tickets' },
+  'tk.sub': { ru: 'Актуальные цены на рейсы по датам. Выберите билет и оформите онлайн или оставьте заявку.', uz: 'Sanalar bo‘yicha dolzarb narxlar. Chiptani tanlang va onlayn rasmiylashtiring yoki ariza qoldiring.', en: 'Current fares by date. Pick a ticket and book online or send a request.' },
+  'tk.from': { ru: 'Откуда', uz: 'Qayerdan', en: 'From' },
+  'tk.to': { ru: 'Куда', uz: 'Qayerga', en: 'To' },
+  'tk.date': { ru: 'Дата вылета', uz: 'Uchish sanasi', en: 'Departure date' },
+  'tk.any': { ru: 'Любой', uz: 'Istalgan', en: 'Any' },
+  'tk.find': { ru: 'Найти билеты', uz: 'Chiptalarni qidirish', en: 'Find tickets' },
+  'tk.reset': { ru: 'Сбросить', uz: 'Tozalash', en: 'Reset' },
+  'tk.empty': { ru: 'По вашему запросу билетов пока нет. Оставьте заявку — подберём лучший вариант.', uz: 'So‘rovingiz bo‘yicha hozircha chipta yo‘q. Ariza qoldiring — eng yaxshi variantni tanlab beramiz.', en: 'No tickets found for your search yet. Send a request and we will find the best option.' },
+  'tk.direct': { ru: 'Без пересадок', uz: 'Transfersiz', en: 'Direct' },
+  'tk.stop': { ru: 'С пересадкой', uz: 'Transfer bilan', en: 'With a stop' },
+  'tk.economy': { ru: 'Эконом', uz: 'Ekonom', en: 'Economy' },
+  'tk.business': { ru: 'Бизнес', uz: 'Biznes', en: 'Business' },
+  'tk.bag': { ru: 'Багаж', uz: 'Yuk', en: 'Baggage' },
+  'tk.hand': { ru: 'Ручная кладь', uz: 'Qo‘l yuki', en: 'Hand baggage' },
+  'tk.refund': { ru: 'Возвратный', uz: 'Qaytariladi', en: 'Refundable' },
+  'tk.norefund': { ru: 'Невозвратный', uz: 'Qaytarilmaydi', en: 'Non-refundable' },
+  'tk.seats': { ru: 'Осталось мест', uz: 'Qolgan o‘rinlar', en: 'Seats left' },
+  'tk.per': { ru: 'за 1 пассажира', uz: '1 yo‘lovchi uchun', en: 'per passenger' },
+  'tk.hot': { ru: 'Горячие авиабилеты', uz: 'Qaynoq aviachiptalar', en: 'Hot flight tickets' },
+  'tk.hot_sub': { ru: 'Ближайшие вылеты по лучшим ценам', uz: 'Eng yaqin parvozlar — eng yaxshi narxlarda', en: 'Nearest departures at the best prices' },
+  'tk.all': { ru: 'Все билеты', uz: 'Barcha chiptalar', en: 'All tickets' },
+  'tk.kg': { ru: 'кг', uz: 'kg', en: 'kg' },
   'nav.home': { ru: 'Главная', uz: 'Bosh sahifa', en: 'Home' },
   'nav.directions': { ru: 'Направления', uz: "Yo'nalishlar", en: 'Destinations' },
   'nav.offers': { ru: 'Спецпредложения', uz: 'Maxsus takliflar', en: 'Special offers' },
@@ -216,9 +239,11 @@ export function duration(min, lang) {
   return [h ? `${h} ${t('sch.h', lang)}` : '', m ? `${m} ${t('sch.m', lang)}` : ''].filter(Boolean).join(' ');
 }
 
+const UZ_M = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 export function formatDateShort(iso, lang) {
   const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return String(iso ?? '');
+  if (lang === 'uz') return `${+m[3]} ${UZ_M[+m[2] - 1].slice(0, 3)}`;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   const loc = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB', ar: 'ar-u-nu-latn' }[lang] || 'ru-RU';
   try {
@@ -231,6 +256,7 @@ export function formatDateShort(iso, lang) {
 export function formatDate(iso, lang) {
   const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return String(iso ?? '');
+  if (lang === 'uz') return `${+m[3]}-${UZ_M[+m[2] - 1]}, ${m[1]}`;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   const loc = { ru: 'ru-RU', uz: 'uz-UZ', en: 'en-GB', ar: 'ar-u-nu-latn' }[lang] || 'ru-RU';
   try {

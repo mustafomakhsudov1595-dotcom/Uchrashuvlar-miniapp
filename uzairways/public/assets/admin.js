@@ -49,6 +49,42 @@
     });
   }
 
+  function askText(title, placeholder) {
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog'); d.className = 'dlg';
+      d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><textarea name="t" rows="3" placeholder="${esc(placeholder)}" required></textarea><div class="dlg__act"><button class="btn" value="no" formnovalidate>Bekor qilish</button><button class="btn btn--primary" value="yes">Yaratish</button></div></form>`;
+      document.body.appendChild(d);
+      d.addEventListener('close', () => { resolve(d.returnValue === 'yes' ? $('textarea', d).value.trim() : null); d.remove(); });
+      d.showModal();
+    });
+  }
+
+  function bulkTickets() {
+    const def = META.resources.tickets;
+    const fields = def.fields.filter((f) => !['depart_date', 'image', 'note'].includes(f.n));
+    const today = new Date().toISOString().slice(0, 10);
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog'); d.className = 'dlg dlg--wide';
+      mount(d, h`<form method="dialog" class="form" id="bulkForm"><h2>⚡ Ommaviy aviachipta qo‘shish</h2>
+        <p class="muted">Sana oralig‘i va hafta kunlarini tanlang — har bir kun uchun alohida chipta yaratiladi.</p>
+        <div class="grid2"><div class="fld"><label class="fld__l">Boshlanish sanasi <i class="req">*</i></label><input type="date" name="date_from" value="${today}" min="${today}"></div>
+        <div class="fld"><label class="fld__l">Tugash sanasi <i class="req">*</i></label><input type="date" name="date_to" value="${today}" min="${today}"></div></div>
+        ${renderField({ n: 'days', l: 'Hafta kunlari (hammasi — bo‘sh qoldiring)', t: 'days' }, null, {})}
+        <div class="grid2">${fields.map((f) => renderField(f, f.n === 'currency' ? { currency: 'RUB' } : f.n === 'cabin' ? { cabin: 'economy' } : f.n === 'airline' ? { airline: 'HY' } : f.n === 'airline_name' ? { airline_name: 'Uzbekistan Airways' } : f.n === 'direct' ? { direct: '1' } : null, {}))}</div>
+        <p class="err" hidden></p>
+        <div class="dlg__act"><button class="btn" value="no" formnovalidate>Bekor qilish</button><button class="btn btn--primary" value="yes">Qo‘shish</button></div></form>`);
+      document.body.appendChild(d);
+      const form = $('form', d);
+      form.addEventListener('submit', async (e) => {
+        if (e.submitter?.value !== 'yes') return;
+        e.preventDefault();
+        try { await busy(e.submitter, () => api('tickets/bulk', { method: 'POST', body: collect(form) })); d.close('yes'); } catch (er) { const p = $('.err', d); p.textContent = er.message; p.hidden = false; }
+      });
+      d.addEventListener('close', () => { resolve(d.returnValue === 'yes'); d.remove(); });
+      d.showModal();
+    });
+  }
+
   const L = (r, f) => r[f + '_ru'] || r[f + '_uz'] || r[f + '_en'] || '';
   const fmtDT = (s) => (s ? String(s).slice(0, 16).replace('T', ' ') : '');
   const go = (hash) => { location.hash = hash; };
@@ -95,7 +131,7 @@
   const MENU = [
     ['Asosiy', [['/', 'Boshqaruv paneli'], ['/leads', 'Arizalar', 'leads']]],
     ['Bosh sahifa', [['/r/sliders', 'Slayder'], ['/r/features', 'Afzalliklar'], ['/r/stats', 'Raqamlar'], ['/r/partners', 'Hamkorlar'], ['/r/faqs', 'Savol-javob']]],
-    ['Aviachiptalar', [['/r/directions', 'Yo‘nalishlar'], ['/r/direction_categories', 'Shaharlar'], ['/r/offers', 'Maxsus takliflar'], ['/r/flights', 'Reyslar jadvali']]],
+    ['Aviachiptalar', [['/r/tickets', 'Aviachiptalar (sotuv)'], ['/r/directions', 'Yo‘nalishlar'], ['/r/direction_categories', 'Shaharlar'], ['/r/offers', 'Maxsus takliflar'], ['/r/flights', 'Reyslar jadvali']]],
     ['Kontent', [['/r/news', 'Yangiliklar'], ['/s/abouts', 'Biz haqimizda'], ['/s/rules', 'Qoidalar'], ['/pages', 'Sahifalar']]],
     ['Tizim', [['/s/settings', 'Sozlamalar'], ['/users', 'Administratorlar']]],
   ];
@@ -166,6 +202,13 @@
     }
   }
 
+  function chart(byDay) {
+    const days = [];
+    for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); days.push([d, (byDay.find((x) => x.d === d) || {}).n || 0]); }
+    const max = Math.max(1, ...days.map((x) => x[1]));
+    return h`<div class="chart">${days.map(([d, n]) => h`<div class="chart__c" title="${d}: ${n}"><i style="height:${Math.round((n / max) * 100)}%"></i><b>${n || ''}</b><span>${d.slice(8)}</span></div>`)}</div>`;
+  }
+
   /* ---------- dashboard ---------- */
   async function viewDashboard(view) {
     setTitle('Boshqaruv paneli');
@@ -176,10 +219,16 @@
       <div class="tiles">
         ${tile(c.newLeads, 'Yangi arizalar', '/leads?status=new', c.newLeads ? 'tile--hot' : '')}
         ${tile(c.todayLeads, 'Bugungi arizalar', '/leads')}
+        ${tile(c.ticketsUpcoming, 'Faol aviachiptalar', '/r/tickets')}
         ${tile(c.offers, 'Faol takliflar', '/r/offers')}
         ${tile(c.news, 'Yangiliklar', '/r/news')}
         ${tile(c.directions, 'Yo‘nalishlar', '/r/directions')}
         ${tile(c.flights, 'Reyslar', '/r/flights')}
+      </div>
+      <div class="card">
+        <div class="card__h"><h2>Arizalar — so‘nggi 14 kun</h2></div>
+        ${chart(d.byDay)}
+        ${d.topRoutes.length ? h`<div class="top5"><b>Eng ko‘p so‘ralgan:</b> ${d.topRoutes.map((x) => h`<span class="chip">${x.s} · ${x.n}</span>`)}</div>` : ''}
       </div>
       <div class="card">
         <div class="card__h"><h2>So‘nggi arizalar</h2><a class="more" href="#/leads">Barchasi →</a></div>
@@ -189,7 +238,7 @@
       </div>
       <div class="card"><div class="card__h"><h2>Tezkor tugmalar</h2></div>
         <div class="quick">
-          <a class="btn" href="#/r/offers/new">+ Taklif</a><a class="btn" href="#/r/news/new">+ Yangilik</a>
+          <a class="btn btn--primary" href="#/r/tickets/new">+ Aviachipta</a><a class="btn" href="#/r/offers/new">+ Taklif</a><a class="btn" href="#/r/news/new">+ Yangilik</a>
           <a class="btn" href="#/r/flights/new">+ Reys</a><a class="btn" href="#/r/directions/new">+ Yo‘nalish</a>
           <a class="btn" href="#/s/settings">Sozlamalar</a>
         </div></div>`);
@@ -215,6 +264,15 @@
     },
     flights: (r) => ({ title: `${r.airline || ''}${r.flight_number ? ' ' + r.flight_number : ''} · ${L(r, 'from_city')} → ${L(r, 'to_city')}`, sub: [r.departure_time, r.type === 'lowcost' ? 'Lowcost' : 'Muntazam', (r.days || '').split(',').filter(Boolean).map((d) => ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'][d]).join(' ')].filter(Boolean).join(' · ') }),
     news: (r) => ({ title: L(r, 'name'), sub: r.date, img: r.image }),
+    tickets: (r) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const sym = { RUB: '₽', USD: '$', EUR: '€', UZS: 'so‘m' }[r.currency] || r.currency;
+      return {
+        title: `${L(r, 'from_city')} → ${L(r, 'to_city')}`,
+        sub: [r.depart_date + (r.depart_time ? ' ' + r.depart_time : ''), `${Number(r.price).toLocaleString('ru-RU')} ${sym}`, [r.airline, r.flight_number].filter(Boolean).join(' '), r.cabin === 'business' ? 'Biznes' : 'Ekonom', r.seats != null ? r.seats + ' o‘rin' : ''].filter(Boolean).join(' · '),
+        img: r.image, warn: r.depart_date < today ? 'muddati o‘tgan' : '',
+      };
+    },
   };
 
   async function viewList(view, key) {
@@ -224,7 +282,8 @@
     const { rows } = await api('r/' + key);
     const fmt = FMT[key] || ((r) => ({ title: '#' + r.id }));
     mount(view, h`
-      <div class="bar"><h1>${def.title} <small class="muted">${rows.length}</small></h1><a class="btn btn--primary" href="#/r/${key}/new">+ Qo‘shish</a></div>
+      <div class="bar"><h1>${def.title} <small class="muted">${rows.length}</small></h1><div class="bar__r">${key === 'tickets' ? h`<button class="btn" id="bulkBtn">⚡ Ommaviy qo‘shish</button>` : ''}<a class="btn btn--primary" href="#/r/${key}/new">+ Qo‘shish</a></div></div>
+      ${rows.length > 6 ? h`<input class="search" id="q" type="search" placeholder="Qidirish…" autocomplete="off">` : ''}
       ${rows.length ? h`<div class="list ${def.sortable ? 'sortable' : ''}" id="list">${rows.map((r) => {
         const f = fmt(r);
         return h`<div class="item ${def.toggle && !r.is_active ? 'off' : ''}" data-id="${r.id}" ${def.sortable ? raw('draggable="true"') : ''}>
@@ -234,11 +293,17 @@
           ${f.tag ? h`<span class="chip">${f.tag}</span>` : ''}
           ${def.toggle ? h`<label class="sw" title="Saytda ko‘rsatish"><input type="checkbox" data-act="toggle" ${r.is_active ? raw('checked') : ''}><i></i></label>` : ''}
           ${def.sortable ? h`<span class="mv"><button class="ib" data-act="up" aria-label="Yuqoriga">↑</button><button class="ib" data-act="down" aria-label="Pastga">↓</button></span>` : ''}
-          <a class="ib" href="#/r/${key}/${r.id}" aria-label="Tahrirlash">✎</a>
+ <a class="ib" href="#/r/${key}/${r.id}" aria-label="Tahrirlash">✎</a>
+          ${key !== 'direction_categories' ? h`<button class="ib" data-act="dup" aria-label="Nusxa" title="Nusxa olish">⧉</button>` : ''}
           <button class="ib ib--danger" data-act="del" aria-label="O‘chirish">🗑</button>
         </div>`;
       })}</div>` : h`<div class="empty">Hozircha hech narsa yo‘q. <a href="#/r/${key}/new">Birinchisini qo‘shing</a>.</div>`}`);
 
+    $('#bulkBtn')?.addEventListener('click', async () => { if (await bulkTickets()) { toast('Chiptalar qo‘shildi'); route(); } });
+    $('#q')?.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      $$('#list .item').forEach((el) => { el.hidden = q && !el.textContent.toLowerCase().includes(q); });
+    });
     const list = $('#list');
     if (!list) return;
     const saveOrder = async () => {
@@ -251,6 +316,10 @@
       const item = btn.closest('.item');
       const id = item.dataset.id;
       const act = btn.dataset.act;
+      if (act === 'dup') {
+        try { const d = await api(`r/${key}/${id}/duplicate`, { method: 'POST' }); toast('Nusxa olindi'); go(`/r/${key}/${d.id}`); } catch (er) { toast(er.message, 'err'); }
+        return;
+      }
       if (act === 'del') {
         if (!(await confirmBox('Bu yozuvni o‘chirishni tasdiqlaysizmi?'))) return;
         try { await api(`r/${key}/${id}`, { method: 'DELETE' }); item.remove(); toast('O‘chirildi'); } catch (er) { toast(er.message, 'err'); }
@@ -300,6 +369,7 @@
           const labels = fl.labels || {};
           return h`<select ${nameA}>${fl.req ? '' : h`<option value="">—</option>`}${(fl.options || []).map((o) => h`<option value="${o}" ${String(v) === o ? raw('selected') : ''}>${labels[o] || o}</option>`)}</select>`;
         }
+        case 'city': return h`<select ${nameA}><option value="">—</option>${(META.cities || []).map((c) => h`<option value="${c.code}" ${String(v) === c.code ? raw('selected') : ''}>${c.uz} — ${c.ru} (${c.code})</option>`)}</select>`;
         case 'ref': {
           const opts = (META.refs[fl.ref] || []);
           return h`<select ${nameA}><option value="">—</option>${opts.map((o) => h`<option value="${o.id}" ${String(v) === String(o.id) ? raw('selected') : ''}>${o.label}</option>`)}</select>`;
@@ -313,6 +383,7 @@
         <div class="img__prev">${v ? h`<img src="${v}" alt="">` : h`<span class="muted">Rasm yo‘q</span>`}</div>
         <div class="img__act">
           <label class="btn btn--sm">Yuklash<input type="file" accept="image/*" hidden data-upload></label>
+          ${META.ai ? h`<button type="button" class="btn btn--sm btn--ai" data-ai-img>✨ AI rasm</button>` : ''}
           <button type="button" class="btn btn--sm" data-clear-img>Olib tashlash</button>
         </div>
         <input type="hidden" name="${fl.n}" value="${v}">
@@ -324,7 +395,7 @@
       return lab(h`<div class="days" data-days="${fl.n}">${names.map((n, i) => h`<label><input type="checkbox" value="${i + 1}" ${have.includes(String(i + 1)) ? raw('checked') : ''}><span>${n}</span></label>`)}</div>`);
     }
     if (fl.i18n) {
-      return lab(h`<div class="i18n">${META.langs.map((l) => h`<div class="i18n__p" data-lp="${l}"><span class="i18n__tag">${l.toUpperCase()}</span>${input(`${fl.n}_${l}`, l)}</div>`)}</div>`);
+      return lab(h`<div class="i18n">${META.langs.map((l) => h`<div class="i18n__p" data-lp="${l}"><span class="i18n__tag">${l.toUpperCase()}</span>${input(`${fl.n}_${l}`, l)}</div>`)}</div>${META.ai ? h`<button type="button" class="aibtn" data-ai-field="${fl.n}" title="Shu maydonni boshqa tillarga tarjima qilish">✨ Boshqa tillarga tarjima</button>` : ''}`);
     }
     return lab(input(fl.n));
   }
@@ -332,7 +403,8 @@
   function langBar(fields) {
     const has = fields.some((f) => f.i18n);
     if (!has) return '';
-    return h`<div class="langbar" id="langbar"><span>Til:</span>${META.langs.map((l, i) => h`<button type="button" class="${i === 0 ? 'on' : ''}" data-lang="${l}">${l.toUpperCase()}</button>`)}<small class="muted">UZ/EN bo‘sh qolsa, ruscha ko‘rsatiladi</small></div>`;
+    return h`<div class="langbar" id="langbar"><span>Til:</span>${META.langs.map((l, i) => h`<button type="button" class="${i === 0 ? 'on' : ''}" data-lang="${l}">${{ ru: 'RU Русский', uz: 'UZ O‘zbek', en: 'EN English', ar: 'AR العربية' }[l]}</button>`)}
+      ${META.ai ? h`<label class="aitoggle" title="Bitta tilda yozsangiz, qolganlari avtomatik to‘ldiriladi"><input type="checkbox" name="__tr" checked><span>✨ Avto-tarjima</span></label><button type="button" class="btn btn--sm btn--ai" id="trAll">Hammasini tarjima qilish</button>` : h`<small class="muted">Bo‘sh tillar uchun ruscha ko‘rsatiladi</small>`}</div>`;
   }
 
   function wireForm(form) {
@@ -342,7 +414,41 @@
     };
     apply('ru');
     $('#langbar')?.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (b) apply(b.dataset.lang); });
-    form.addEventListener('click', (e) => {
+    const fieldInputs = (base) => Object.fromEntries(META.langs.map((l) => [l, $(`[name="${base}_${l}"]`, form)]).filter(([, el]) => el));
+    const curLang = () => $('#langbar [data-lang].on')?.dataset.lang || 'ru';
+    const translateFields = async (bases, btn) => {
+      const from = curLang();
+      const items = [];
+      for (const b of bases) { const el = fieldInputs(b)[from]; if (el && el.value.trim()) items.push({ key: b, text: el.value }); }
+      if (!items.length) return toast(`Avval ${from.toUpperCase()} tilida matn yozing`, 'err');
+      const to = META.langs.filter((l) => l !== from);
+      try {
+        const d = await busy(btn, () => api('ai/translate', { method: 'POST', body: { from, to, items } }));
+        for (const [b, tr] of Object.entries(d.translations)) for (const [l, v] of Object.entries(tr)) { const el = fieldInputs(b)[l]; if (el) el.value = v; }
+        toast('Tarjima qilindi — tekshirib, saqlang');
+      } catch (er) { toast(er.message, 'err'); }
+    };
+    $('#trAll')?.addEventListener('click', (e) => {
+      const bases = [...new Set($$('[data-l]', form).map((el) => el.name.replace(/_(ru|uz|en|ar)$/, '')))];
+      translateFields(bases, e.currentTarget);
+    });
+    form.addEventListener('click', async (e) => {
+      const ai = e.target.closest('[data-ai-field]');
+      if (ai) return translateFields([ai.dataset.aiField], ai);
+      const aiImg = e.target.closest('[data-ai-img]');
+      if (aiImg) {
+        const box = aiImg.closest('[data-img]');
+        const prompt = await askText('AI bilan realistik rasm yaratish', 'Masalan: Samarqand Registon maydoni, quyosh botishi, aviachipta banneri');
+        if (!prompt) return;
+        const prev = $('.img__prev', box);
+        prev.innerHTML = '<span class="muted">✨ Yaratilmoqda… (10–20 soniya)</span>';
+        try {
+          const d = await busy(aiImg, () => api('ai/image', { method: 'POST', body: { prompt } }));
+          $('input[type=hidden]', box).value = d.url;
+          prev.innerHTML = `<img src="${esc(d.url)}" alt="">`;
+        } catch (er) { prev.innerHTML = '<span class="muted">Rasm yo‘q</span>'; toast(er.message, 'err'); }
+        return;
+      }
       const clear = e.target.closest('[data-clear-img]');
       if (clear) { const box = clear.closest('[data-img]'); $('input[type=hidden]', box).value = ''; $('.img__prev', box).innerHTML = '<span class="muted">Rasm yo‘q</span>'; }
     });
@@ -395,6 +501,8 @@
       out[el.name] = el.value;
     });
     $$('[data-days]', form).forEach((box) => { out[box.dataset.days] = $$('input:checked', box).map((i) => i.value); });
+    const tr = $('[name=__tr]', form);
+    if (tr) out.__tr = tr.checked;
     const act = $('[name=__active]', form);
     if (act) out.is_active = act.checked;
     return out;

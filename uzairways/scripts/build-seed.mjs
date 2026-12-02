@@ -348,6 +348,7 @@ if (hasLive) {
   const liveDirs = JSON.parse(readFileSync(join(liveDir, 'live_directions_ru.json'), 'utf8')).data;
   const byId = new Map(liveDirs.map((d) => [String(d.id), d.image]));
   const resolve = (v) => {
+    if (v.startsWith('photo:')) return `/seed/photos/${v.slice(6)}.jpg`;
     if (v.startsWith('art:')) return `/seed/art/${v.slice(4)}.svg`;
     if (v.startsWith('live:')) {
       const m = String(byId.get(v.slice(5)) ?? '').match(/storage\/([^/]+)\/([^/?#]+)$/);
@@ -365,7 +366,7 @@ if (hasLive) {
     cityImgStmts.push(`UPDATE directions SET image = ${pick('id')} WHERE to_name_ru = ${q(city)}`);
     cityImgStmts.push(`UPDATE offers SET image = ${pick('id')} WHERE to_ru = ${q(city)}`);
   }
-  cityImgStmts.push('CREATE TABLE IF NOT EXISTS city_images_1 (x INTEGER)');
+  cityImgStmts.push('CREATE TABLE IF NOT EXISTS city_images_2 (x INTEGER)');
 }
 
 // ---- Jonli kontentning 4 tilga tarjimasi (yangiliklar, biz haqimizda, qoidalar, FAQ) + valyuta belgisi
@@ -399,10 +400,46 @@ if (hasLive) {
   trStmts.push('CREATE TABLE IF NOT EXISTS translations_1 (x INTEGER)');
 }
 
+// ---- Aviachiptalar jadvali (admin qo'shadi). Boshlang'ich qatorlar — jonli takliflardan.
+const ticketStmts = [];
+if (hasLive) {
+  ticketStmts.push(`CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_code TEXT, to_code TEXT,
+    from_city_ru TEXT, from_city_uz TEXT, from_city_en TEXT, from_city_ar TEXT,
+    to_city_ru TEXT, to_city_uz TEXT, to_city_en TEXT, to_city_ar TEXT,
+    depart_date TEXT NOT NULL, depart_time TEXT, arrive_time TEXT,
+    airline TEXT, airline_name TEXT, flight_number TEXT,
+    cabin TEXT DEFAULT 'economy', price INTEGER NOT NULL, old_price INTEGER, currency TEXT DEFAULT 'RUB',
+    seats INTEGER, baggage_kg INTEGER, hand_kg INTEGER, direct INTEGER DEFAULT 1, refundable INTEGER DEFAULT 0,
+    note_ru TEXT, note_uz TEXT, note_en TEXT, note_ar TEXT, image TEXT,
+    sort INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+  ticketStmts.push('CREATE INDEX IF NOT EXISTS idx_tickets_route ON tickets (from_code, to_code, depart_date)');
+  ticketStmts.push(`INSERT INTO tickets (from_code, to_code, from_city_ru, from_city_uz, from_city_en, from_city_ar, to_city_ru, to_city_uz, to_city_en, to_city_ar, depart_date, airline, airline_name, cabin, price, currency, direct, baggage_kg, hand_kg, image, sort)
+    SELECT o.from_code, o.to_code, o.from_ru, o.from_uz, o.from_en, o.from_ar, o.to_ru, o.to_uz, o.to_en, o.to_ar, o.date, 'HY', 'Uzbekistan Airways', 'economy',
+           CAST(REPLACE(REPLACE(REPLACE(o.price, '₽', ''), ' ', ''), 'руб', '') AS INTEGER), 'RUB', 1, 23, 8, o.image, o.sort
+      FROM offers o WHERE o.date IS NOT NULL AND o.date <> '' AND CAST(REPLACE(REPLACE(REPLACE(o.price, '₽', ''), ' ', ''), 'руб', '') AS INTEGER) > 0`);
+}
+
+// ---- Shaharlar lug'ati (admin: shaharni tanlasangiz 4 tilda nomi o'zi to'ldiriladi)
+{
+  const all = { ...data('cities.json'), ...data('cities-extra.json') };
+  const seen = new Set();
+  const list = [];
+  for (const [ru, v] of Object.entries(all)) {
+    if (!v.iata || seen.has(v.iata)) continue;
+    seen.add(v.iata);
+    list.push({ code: v.iata, ru, uz: v.uz, en: v.en, ar: v.ar });
+  }
+  list.sort((a, b) => a.en.localeCompare(b.en));
+  writeFileSync(join(root, 'src/lib/cities.js'), `// AVTOMATIK YARATILGAN: node scripts/build-seed.mjs\nexport const CITIES = ${JSON.stringify(list)};\n`);
+}
+
 const patches = [{ id: 'ar', check: "SELECT 1 AS x FROM pragma_table_info('settings') WHERE name = 'slogan_ar'", stmts: arStmts }];
 if (hasLive) patches.push({ id: 'live1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'live_import_1'", stmts: liveStmts });
-if (hasLive) patches.push({ id: 'cities1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'city_images_1'", stmts: cityImgStmts });
+if (hasLive) patches.push({ id: 'cities2', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'city_images_2'", stmts: cityImgStmts });
 if (hasLive) patches.push({ id: 'tr1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'translations_1'", stmts: trStmts });
+if (hasLive) patches.push({ id: 'tickets1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'tickets'", stmts: ticketStmts });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
 if (hasLive) out.push(...liveStmts.map((x) => x + ';'), ...cityImgStmts.map((x) => x + ';'));

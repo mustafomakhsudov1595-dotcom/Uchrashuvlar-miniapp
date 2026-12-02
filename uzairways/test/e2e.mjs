@@ -109,6 +109,19 @@ r = await req('/'); ok(!r.text.includes('red;}') && r.text.includes('--primary:#
 r = await req('/admin/api/s/settings', { method: 'PUT', body: { telegram_bot_token: '••••••••' } });
 r = await req('/api/v2/site'); ok(!JSON.stringify(r.data).includes('SECRET') && !JSON.stringify(r.data).includes('telegram_bot_token'), 'ommaviy API token oshkor qilmaydi');
 
+console.log('# Admin: aviachiptalar');
+r = await req('/admin/api/r/tickets', { method: 'POST', body: { from_code: 'mow', to_code: 'TAS', depart_date: '2027-03-10', depart_time: '09:30', price: 21900, currency: 'RUB', cabin: 'economy', direct: '1', refundable: '0', airline: 'HY', flight_number: 'HY 602' } });
+ok(r.status === 201, 'chipta yaratildi'); const tid = r.data.id;
+r = await req(`/admin/api/r/tickets/${tid}`); ok(r.data.row.from_city_uz === 'Moskva' && r.data.row.to_city_ar === 'طشقند' && r.data.row.from_code === 'MOW', 'shahar nomlari 4 tilda avtomatik');
+r = await req('/admin/api/r/tickets', { method: 'POST', body: { from_code: 'XXX', to_code: 'TAS', depart_date: '2027-03-10', price: 1, currency: 'RUB', cabin: 'economy' } }); ok(r.status === 422, 'noma‘lum shahar rad etildi');
+r = await req(`/admin/api/r/tickets/${tid}/duplicate`, { method: 'POST' }); ok(r.status === 201, 'chipta nusxasi');
+r = await req('/admin/api/tickets/bulk', { method: 'POST', body: { from_code: 'TAS', to_code: 'MOW', date_from: '2027-03-01', date_to: '2027-03-14', days: [1, 4], price: 19900, currency: 'RUB', cabin: 'economy', direct: '1', refundable: '0' } });
+ok(r.status === 201 && r.data.added === 4, 'ommaviy qo‘shish (dushanba/payshanba)');
+r = await req('/uz/tickets?from=TAS&to=MOW'); ok(r.status === 200 && (r.text.match(/class="tk /g) || []).length === 4, 'chiptalar sahifasi filtri');
+r = await req('/api/v2/tickets?from=MOW&to=TAS&lang=uz'); ok(r.data.data.some((x) => x.price_num === 21900 && x.from === 'Moskva'), 'tickets API');
+r = await req('/admin/api/ai/translate', { method: 'POST', body: { text: 'Salom', from: 'uz', to: ['ru'] } }); ok([200, 503].includes(r.status), 'ai/translate javob beradi');
+r = await req(`/admin/api/r/tickets/${tid}`, { method: 'DELETE' }); ok(r.status === 200, 'chipta o‘chirildi');
+
 console.log('# Admin: rasm yuklash');
 const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 let fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png');

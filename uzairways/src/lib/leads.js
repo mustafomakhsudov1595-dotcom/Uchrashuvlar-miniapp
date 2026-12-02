@@ -1,7 +1,7 @@
 // Arizalar: tekshirish, saqlash va Telegramga xabar yuborish
 import { clientIp, rateLimit, trimOrNull } from './util.js';
 
-export const SOURCES = ['contact', 'offer', 'direction', 'schedule', 'callback', 'news', 'other'];
+export const SOURCES = ['contact', 'offer', 'ticket', 'direction', 'schedule', 'callback', 'news', 'other'];
 export const STATUSES = ['new', 'in_progress', 'done', 'spam'];
 const PHONE_RE = /^[0-9+()\-\s]{7,40}$/;
 export const HONEYPOT = 'website';

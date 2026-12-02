@@ -84,6 +84,7 @@ async function route(request, env, ctx, url) {
   let out = null;
   if (path === '/') out = await pages.home(ctxData);
   else if (path === '/directions') out = await pages.directions(ctxData);
+  else if (path === '/tickets') out = await pages.tickets(ctxData);
   else if (path === '/offers' || path === '/charters') out = await pages.offers(ctxData);
   else if (path === '/schedule') out = await pages.schedule(ctxData);
   else if (path === '/news') out = await pages.newsList(ctxData);
@@ -169,7 +170,7 @@ async function serveMedia(request, env, url) {
 
 async function sitemap(env, url) {
   const origin = url.origin;
-  const staticPaths = ['/', '/directions', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts'];
+  const staticPaths = ['/', '/directions', '/tickets', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts'];
   const news = (await env.DB.prepare('SELECT slug, date FROM news WHERE is_active = 1 ORDER BY date DESC').all()).results ?? [];
   const routes = (await getRouteCodes(env)).filter((r) => /^[A-Z]{3}$/.test(r.from_code) && /^[A-Z]{3}$/.test(r.to_code));
   const entry = (p, lastmod) =>

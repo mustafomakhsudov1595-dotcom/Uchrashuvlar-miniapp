@@ -626,3 +626,54 @@ p { margin: 0 0 1em; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .js .reveal, .slide .eyebrow, .slide h1, .slide .lead { opacity: 1; transform: none; }
 }
+
+/* ---------- aviachiptalar ---------- */
+.tkf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end; background: #fff; border-radius: 22px; padding: 16px; box-shadow: var(--sh); margin-bottom: 26px; }
+.tkf__f { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 13px; color: var(--muted); min-width: 0; }
+.tkf__f select, .tkf__f input { height: 50px; border: 1.5px solid var(--line); border-radius: 14px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); background: #fff; width: 100%; }
+.tkf__act { display: flex; align-items: center; gap: 12px; }
+.tkf__reset { color: var(--muted); font-weight: 700; font-size: 14px; text-decoration: underline; }
+.tklist { display: grid; gap: 16px; }
+.tk { display: grid; grid-template-columns: 1fr 230px; background: #fff; border-radius: 24px; box-shadow: var(--sh); overflow: hidden; border: 1px solid #e6edf7; }
+.tk__main { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tk__head { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); font-weight: 700; flex-wrap: wrap; }
+.tk__al { display: inline-flex; align-items: center; gap: 6px; color: var(--blue, #0b3c8c); }
+.tk__date { background: var(--tint); padding: 4px 12px; border-radius: 99px; color: var(--ink); }
+.tk__route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
+.tk__route > div:not(.tk__path) { display: flex; flex-direction: column; gap: 1px; }
+.tk__route b { font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
+.tk__route span { font-weight: 800; color: var(--blue, #0b3c8c); font-size: 15px; }
+.tk__route small { color: var(--muted); font-size: 13px; font-weight: 600; }
+.tk__route > div:last-child { text-align: end; align-items: flex-end; }
+.tk__path { display: flex; align-items: center; gap: 8px; color: var(--blue, #1e5bba); }
+.tk__path i { flex: 1; height: 0; border-top: 2px dashed #b9c9e4; }
+.tk__chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.tk__chips li { background: var(--tint); border-radius: 99px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; color: #35507d; }
+.tk__chips .tk__low { background: #fff1e6; color: #c2410c; }
+.tk__note { margin: 0; color: var(--muted); font-size: 13.5px; }
+.tk__buy { position: relative; background: var(--tint); border-inline-start: 2px dashed var(--line); padding: 20px; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: center; }
+.tk__buy del { color: var(--muted); font-weight: 700; font-size: 14px; }
+.tk__price { font-size: 30px; font-weight: 800; color: #0b3c8c; letter-spacing: -.02em; }
+.tk__buy small { color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+.tk__buy .btn { width: 100%; justify-content: center; }
+.tk__buy .sc__lead { margin-top: 8px; }
+.tklist--rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tklist--rail .tk { grid-template-columns: 1fr; }
+.tklist--rail .tk__buy { border-inline-start: 0; border-top: 2px dashed var(--line); flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; text-align: start; }
+.tklist--rail .tk__buy small { display: none; }
+.tklist--rail .tk__buy .btn { width: auto; }
+.tklist--rail .tk__buy .sc__lead { margin: 0; }
+@media (max-width: 960px) { .tkf { grid-template-columns: 1fr 1fr; } .tkf__act { grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  .tkf { grid-template-columns: 1fr; padding: 14px; }
+  .tkf__act .btn { flex: 1; justify-content: center; }
+  .tk, .tklist--rail .tk { grid-template-columns: 1fr; border-radius: 20px; }
+  .tk__main { padding: 16px; }
+  .tk__route b { font-size: 26px; }
+  .tk__buy, .tklist--rail .tk__buy { border-inline-start: 0; border-top: 2px dashed var(--line); padding: 14px 16px; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; text-align: start; gap: 6px 12px; }
+  .tk__buy small { display: none; }
+  .tk__buy .btn { width: auto; flex: 1; }
+  .tk__buy .sc__lead { margin: 0; flex-basis: 100%; text-align: center; }
+  .tklist--rail { grid-template-columns: 1fr; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; padding-bottom: 8px; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
+  .tklist--rail .tk { flex: 0 0 86%; scroll-snap-align: start; }
+}

@@ -272,3 +272,48 @@ export async function getRoute(env, lang, from, to) {
 export async function getRouteCodes(env) {
   return all(env, 'SELECT DISTINCT from_code, to_code FROM directions WHERE is_active = 1 AND from_code IS NOT NULL AND to_code IS NOT NULL');
 }
+
+// ---------- aviachiptalar (admin kiritadi) ----------
+const CUR = { RUB: '₽', USD: '$', EUR: '€' };
+export function fmtMoney(n, cur, lang) {
+  const num = String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  if (CUR[cur]) return `${num} ${CUR[cur]}`;
+  const so = { ru: 'сум', uz: 'so‘m', en: 'UZS', ar: 'سوم' }[lang] ?? 'UZS';
+  return `${num} ${so}`;
+}
+
+export async function getTickets(env, lang, { from, to, date, cabin, limit = 60 } = {}) {
+  const today = todayTashkent();
+  const rows = await all(
+    env,
+    `SELECT * FROM tickets WHERE is_active = 1 AND depart_date >= ?1
+       AND (?2 IS NULL OR from_code = ?2) AND (?3 IS NULL OR to_code = ?3)
+       AND (?4 IS NULL OR depart_date = ?4) AND (?5 IS NULL OR cabin = ?5)
+     ORDER BY depart_date ASC, depart_time ASC, price ASC, id ASC LIMIT ?6`,
+    today, from || null, to || null, date || null, cabin || null, limit
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    from: txt(loc(r, 'from_city', lang)), to: txt(loc(r, 'to_city', lang)),
+    from_code: txt(r.from_code), to_code: txt(r.to_code),
+    date: r.depart_date, depart_time: txt(r.depart_time), arrive_time: txt(r.arrive_time),
+    airline: txt(r.airline), airline_name: txt(r.airline_name), flight_number: txt(r.flight_number),
+    cabin: r.cabin === 'business' ? 'business' : 'economy',
+    price: fmtMoney(r.price, r.currency, lang), price_num: r.price, currency: r.currency,
+    old_price: r.old_price && r.old_price > r.price ? fmtMoney(r.old_price, r.currency, lang) : null,
+    seats: r.seats, baggage_kg: r.baggage_kg, hand_kg: r.hand_kg, direct: r.direct !== 0, refundable: !!r.refundable,
+    note: txt(loc(r, 'note', lang)), image: txt(r.image),
+  }));
+}
+
+export async function getTicketFilters(env, lang) {
+  const today = todayTashkent();
+  const rows = await all(env, `SELECT DISTINCT from_code, to_code, from_city_ru, from_city_uz, from_city_en, from_city_ar, to_city_ru, to_city_uz, to_city_en, to_city_ar FROM tickets WHERE is_active = 1 AND depart_date >= ?1`, today);
+  const f = new Map(), t2 = new Map();
+  for (const r of rows) {
+    if (r.from_code && !f.has(r.from_code)) f.set(r.from_code, txt(loc(r, 'from_city', lang)) || r.from_code);
+    if (r.to_code && !t2.has(r.to_code)) t2.set(r.to_code, txt(loc(r, 'to_city', lang)) || r.to_code);
+  }
+  const arr = (m) => [...m.entries()].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name));
+  return { from: arr(f), to: arr(t2) };
+}

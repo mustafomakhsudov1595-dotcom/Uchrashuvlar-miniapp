@@ -133,10 +133,10 @@ const emptyBox = (msg) => `<div class="empty">${icon('plane', 30)}<p>${esc(msg)}
 
 // ---------- bosh sahifa ----------
 export async function home({ env, lang, site, base }) {
-  const [slides, features, stats, dirs, offers, partners, news, faqs] = await Promise.all([
+  const [slides, features, stats, dirs, offers, partners, news, faqs, hotTickets] = await Promise.all([
     data.getSlides(env, lang), data.getFeatures(env, lang), data.getStats(env, lang),
     data.getDirections(env, lang), data.getOffers(env, lang, 3), data.getPartners(env),
-    data.getNews(env, lang, { limit: 3 }), data.getFaqs(env, lang),
+    data.getNews(env, lang, { limit: 3 }), data.getFaqs(env, lang), data.getTickets(env, lang, { limit: 6 }).catch(() => []),
   ]);
 
   const bk = bookingBase(site.booking_url);
@@ -170,6 +170,13 @@ export async function home({ env, lang, site, base }) {
     ${head(t('home.directions', lang), t('home.directions_sub', lang), L(lang, '/directions'), t('cta.all_directions', lang))}
     ${popular.length ? `<div class="dgrid rail" id="dirGrid">${popular.map((d, i) => dirCard(d, lang, i, site)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
   </div></section>`;
+
+  const ticketSec = hotTickets.length
+    ? `<section class="sec" id="tickets"><div class="wrap">
+    ${head(t('tk.hot', lang), t('tk.hot_sub', lang), L(lang, '/tickets'), t('tk.all', lang))}
+    <div class="tklist tklist--rail">${hotTickets.slice(0, 4).map((x, i) => ticketCard(x, lang, i, site)).join('')}</div>
+  </div></section>`
+    : '';
 
   const offerSec = offers.length
     ? `<section class="sec sec--tint sec--offers" id="offers"><div class="wrap">
@@ -230,7 +237,7 @@ export async function home({ env, lang, site, base }) {
       address: site.address,
       sameAs: Object.values(site.social).filter(safeUrl),
     },
-    body: hero + dirSec + offerSec + whySec + partnersSec + newsSec + faqSec + ctaSec,
+    body: hero + dirSec + ticketSec + offerSec + whySec + partnersSec + newsSec + faqSec + ctaSec,
   };
 }
 
@@ -260,6 +267,66 @@ export async function directions({ env, lang, site, url }) {
     ${res.directions.length ? `<div class="dgrid" id="dirGrid">${res.directions.map((d, i) => dirCard(d, lang, i, site)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
   </div></section>`;
   return { activeKey: 'directions', title, description: p.description ?? p.subtitle, image: p.image, body };
+}
+
+
+// ---------- aviachipta kartochkasi ----------
+function ticketCard(tk, lang, i = 0, site = {}) {
+  const buy = searchUrl(site.booking_url, tk.from_code, tk.to_code, tk.date);
+  const subject = `${route(tk.from, tk.to)} (${formatDate(tk.date, lang)}${tk.depart_time ? ' ' + tk.depart_time : ''}) — ${tk.price}${tk.flight_number ? ' · ' + tk.flight_number : ''}`;
+  const kg = t('tk.kg', lang);
+  const chips = [
+    tk.direct ? t('tk.direct', lang) : t('tk.stop', lang),
+    tk.cabin === 'business' ? t('tk.business', lang) : t('tk.economy', lang),
+    tk.baggage_kg ? `${t('tk.bag', lang)} ${tk.baggage_kg} ${kg}` : null,
+    tk.hand_kg ? `${t('tk.hand', lang)} ${tk.hand_kg} ${kg}` : null,
+    tk.refundable ? t('tk.refund', lang) : t('tk.norefund', lang),
+  ].filter(Boolean);
+  const low = tk.seats != null && tk.seats > 0 && tk.seats <= 9;
+  return `<article class="tk reveal"${stagger(i)}>
+    <div class="tk__main">
+      <div class="tk__head">
+        <span class="tk__al">${icon('plane', 15, 'rot')} <b dir="auto">${esc(tk.airline_name || tk.airline || '')}</b>${tk.flight_number ? ` <span dir="ltr">${esc(tk.flight_number)}</span>` : ''}</span>
+        <span class="tk__date">${esc(formatDate(tk.date, lang))}</span>
+      </div>
+      <div class="tk__route" dir="ltr">
+        <div><b>${esc(tk.depart_time || tk.from_code)}</b>${tk.depart_time ? `<span>${esc(tk.from_code)}</span>` : ''}<small dir="auto">${esc(tk.from)}</small></div>
+        <div class="tk__path"><i></i>${icon('plane', 18, 'rot')}<i></i></div>
+        <div><b>${esc(tk.arrive_time || tk.to_code)}</b>${tk.arrive_time ? `<span>${esc(tk.to_code)}</span>` : ''}<small dir="auto">${esc(tk.to)}</small></div>
+      </div>
+      <ul class="tk__chips">${chips.map((c) => `<li dir="auto">${esc(c)}</li>`).join('')}${low ? `<li class="tk__low">${esc(t('tk.seats', lang))}: ${tk.seats}</li>` : ''}</ul>
+      ${tk.note ? `<p class="tk__note" dir="auto">${esc(tk.note)}</p>` : ''}
+    </div>
+    <div class="tk__buy">
+      ${tk.old_price ? `<del dir="auto">${esc(tk.old_price)}</del>` : ''}
+      <b class="tk__price" dir="auto">${esc(tk.price)}</b>
+      <small>${esc(t('tk.per', lang))}</small>
+      ${buy ? `<a class="btn btn--gold" href="${esc(buy)}" target="_blank" rel="noopener noreferrer">${icon('ticket', 16)} ${esc(t('cta.buy', lang))}</a><button type="button" class="sc__lead" data-lead data-source="ticket" data-subject="${esc(subject)}">${esc(t('sc.lead', lang))}</button>` : leadBtn(lang, { source: 'ticket', subject, cls: 'btn btn--gold' })}
+    </div>
+  </article>`;
+}
+
+// ---------- aviachiptalar sahifasi ----------
+export async function tickets({ env, lang, site, url }) {
+  const q = url.searchParams;
+  const f = {
+    from: /^[A-Za-z]{3}$/.test(q.get('from') ?? '') ? q.get('from').toUpperCase() : '',
+    to: /^[A-Za-z]{3}$/.test(q.get('to') ?? '') ? q.get('to').toUpperCase() : '',
+    date: /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date') : '',
+  };
+  const [list, opts] = await Promise.all([data.getTickets(env, lang, f), data.getTicketFilters(env, lang)]);
+  const title = t('nav.tickets', lang);
+  const sel = (name, label, arr, cur) => `<label class="tkf__f"><span>${esc(label)}</span><select name="${name}"><option value="">${esc(t('tk.any', lang))}</option>${arr.map((o) => `<option value="${esc(o.code)}"${o.code === cur ? ' selected' : ''}>${esc(o.name)} (${esc(o.code)})</option>`).join('')}</select></label>`;
+  const body = `${pageHero({ lang, image: null, title, subtitle: t('tk.sub', lang), crumbs: [{ label: title }] })}
+  <section class="sec sec--tint"><div class="wrap">
+    <form class="tkf" method="get" action="${L(lang, '/tickets')}">
+      ${sel('from', t('tk.from', lang), opts.from, f.from)}${sel('to', t('tk.to', lang), opts.to, f.to)}
+      <label class="tkf__f"><span>${esc(t('tk.date', lang))}</span><input type="date" name="date" value="${esc(f.date)}"></label>
+      <div class="tkf__act"><button class="btn btn--gold" type="submit">${icon('search', 16)} ${esc(t('tk.find', lang))}</button>${f.from || f.to || f.date ? `<a class="tkf__reset" href="${L(lang, '/tickets')}">${esc(t('tk.reset', lang))}</a>` : ''}</div>
+    </form>
+    ${list.length ? `<div class="tklist">${list.map((x, i) => ticketCard(x, lang, i, site)).join('')}</div>` : `<div class="empty">${icon('plane', 30)}<p>${esc(t('tk.empty', lang))}</p>${leadBtn(lang, { source: 'ticket', subject: [f.from, f.to, f.date].filter(Boolean).join(' → ') || title, cls: 'btn btn--gold' })}</div>`}
+  </div></section>`;
+  return { activeKey: 'tickets', title, description: t('tk.sub', lang), image: null, body };
 }
 
 // ---------- takliflar ----------
@@ -454,6 +521,10 @@ export async function routePage({ env, lang, site, from, to, base }) {
   const flightsBlock = res.flights.length
     ? `<div class="rt__block"><div class="board board--static"><div class="board__bar"><div class="board__title">${icon('plane', 20, 'rot')} <b>${esc(t('route.flights', lang))}</b></div></div><div class="sch">${res.flights.map((f) => flightRow(f, lang, site)).join('')}</div></div></div>`
     : '';
+  const rtTickets = await data.getTickets(env, lang, { from, to, limit: 8 }).catch(() => []);
+  const ticketsBlock = rtTickets.length
+    ? `<div class="rt__block">${head(t('tk.hot', lang))}<div class="tklist">${rtTickets.map((x, i) => ticketCard(x, lang, i, site)).join('')}</div></div>`
+    : '';
   const offersBlock = res.offers.length
     ? `<div class="rt__block">${head(t('route.offers', lang))}<div class="grid-pass">${res.offers.map((o, i) => offerCard(o, lang, i, site)).join('')}</div></div>`
     : '';
@@ -475,7 +546,7 @@ export async function routePage({ env, lang, site, from, to, base }) {
         ${scForm(lang, site, { from: d.from_code, to: d.to_code, subject, source: 'direction', cls: 'scwrap--big' })}
       </div>
     </div>
-    ${offersBlock}${flightsBlock}${relatedBlock}
+    ${ticketsBlock}${offersBlock}${flightsBlock}${relatedBlock}
   </div></section>
   <section class="cta cta--slim"><div class="cta__pattern" aria-hidden="true"></div><div class="wrap cta__in"><div class="cta__txt"><h2>${esc(t('home.cta_title', lang))}</h2></div>
     <button class="btn btn--gold btn--lg" type="button" data-lead data-source="direction" data-subject="${esc(subject)}">${esc(t('cta.request', lang))}</button></div></section>`;

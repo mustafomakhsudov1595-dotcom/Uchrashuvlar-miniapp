@@ -58,6 +58,12 @@ export async function handleApi(request, env, ctx, url) {
         categories: all.categories,
       });
     }
+    case path === 'tickets': {
+      const q = url.searchParams;
+      const iata = (k) => (/^[A-Za-z]{3}$/.test(q.get(k) ?? '') ? q.get(k).toUpperCase() : null);
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date') : null;
+      return ok({ data: await data.getTickets(env, lang, { from: iata('from'), to: iata('to'), date, limit: 100 }) });
+    }
     case path === 'offers':
       return ok({ data: await data.getOffers(env, lang) });
     case path === 'schedule': {
