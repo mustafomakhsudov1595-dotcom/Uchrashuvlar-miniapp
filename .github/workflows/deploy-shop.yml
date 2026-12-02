@@ -2,7 +2,7 @@ name: Deploy shop mini app
 on:
   push:
     branches: [main]
-    paths: ['shop/**']
+    paths: ['shop/**', 'phone-shop/**']
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 jobs:
@@ -14,6 +14,12 @@ jobs:
         with: { node-version: 22 }
       - run: npm install && npm run build
         working-directory: shop
+      # X Mobile do'koni: sahifa Pages'da (HTTP/3 taklif qilinmaydi), API esa Cloudflare Worker'da
+      - run: npm install && npm run build
+        working-directory: phone-shop
+        env:
+          VITE_API_BASE: https://phone-shop.uchrashuvlar-mini-app.workers.dev
+      - run: mkdir -p shop/dist/phone && cp -r phone-shop/dist/. shop/dist/phone/
       - uses: actions/upload-pages-artifact@v3
         with: { path: shop/dist }
   deploy:

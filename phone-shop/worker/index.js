@@ -198,6 +198,7 @@ async function setStatus(env, id, status) {
 }
 
 // ---------- bot ----------
+const appUrl = (env, origin) => (env.WEBAPP_URL ? env.WEBAPP_URL.replace(/\/?$/, '/') : origin + '/'); // ilova manzili (Pages bo'lsa shu)
 async function handleUpdate(env, u, origin) {
   const S = await getSettings(env);
   if (u.callback_query) {
@@ -209,7 +210,7 @@ async function handleUpdate(env, u, origin) {
   }
   const m = u.message; if (!m?.text) return;
   const chat = m.chat.id; const t = m.text.trim();
-  const shopBtn = { inline_keyboard: [[{ text: '🛍 Do‘konni ochish', web_app: { url: origin + '/' } }]] };
+  const shopBtn = { inline_keyboard: [[{ text: '🛍 Do‘konni ochish', web_app: { url: appUrl(env, origin) } }]] };
   if (t.startsWith('/admin')) {
     const pw = t.replace(/^\/admin(@\w+)?\s*/, '');
     if (await rateLimited(env, `bot:${m.from.id}`)) return tg(env, 'sendMessage', { chat_id: chat, text: 'Ko‘p urinish. Keyinroq qayta urinib ko‘ring.' });
@@ -217,7 +218,7 @@ async function handleUpdate(env, u, origin) {
     tg(env, 'deleteMessage', { chat_id: chat, message_id: m.message_id });
     if (!ok) return tg(env, 'sendMessage', { chat_id: chat, text: '🔒 Parol noto‘g‘ri.\nFoydalanish: /admin <parol>' });
     await registerAdmin(env, m.from);
-    return tg(env, 'sendMessage', { chat_id: chat, text: '🔐 Admin sifatida tasdiqlandingiz. Buyurtmalar va haftalik hisobot shu yerga keladi.', reply_markup: { inline_keyboard: [[{ text: '⚙️ Admin panel', web_app: { url: origin + '/admin' } }]] } });
+    return tg(env, 'sendMessage', { chat_id: chat, text: '🔐 Admin sifatida tasdiqlandingiz. Buyurtmalar va haftalik hisobot shu yerga keladi.', reply_markup: { inline_keyboard: [[{ text: '⚙️ Admin panel', web_app: { url: appUrl(env, origin) + 'admin.html' } }]] } });
   }
   if (t.startsWith('/id')) return tg(env, 'sendMessage', { chat_id: chat, text: `Chat ID: ${chat}` });
   if (t.startsWith('/hisobot')) { const a = await env.DB.prepare('SELECT 1 FROM admins WHERE tg_id=?').bind(m.from.id).first(); if (a) return tg(env, 'sendMessage', { chat_id: chat, text: await weeklyReport(env), parse_mode: 'HTML' }); }
@@ -233,7 +234,7 @@ async function handleUpdate(env, u, origin) {
 async function setupBot(env, origin) {
   const secret = (await sha(env.BOT_TOKEN + ':wh')).slice(0, 24);
   const wh = await tg(env, 'setWebhook', { url: `${origin}/api/tg/webhook/${secret}`, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
-  const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Do‘kon', web_app: { url: origin + '/' } } });
+  const menu = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Do‘kon', web_app: { url: appUrl(env, origin) } } });
   await tg(env, 'setMyCommands', { commands: [{ command: 'start', description: 'Do‘konni ochish' }, { command: 'admin', description: 'Admin kirishi: /admin <parol>' }] });
   return { webhook: wh, menu };
 }
@@ -375,10 +376,14 @@ export class Scheduler {
 }
 const ensureSchedule = (env) => env.SCHED.get(env.SCHED.idFromName('weekly')).fetch('https://sched/ensure').then((r) => r.json()).catch(() => null);
 
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type,x-init-data', 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS', 'access-control-max-age': '86400' };
+const withCors = (r) => { const x = new Response(r.body, r); for (const [k, v] of Object.entries(CORS)) x.headers.set(k, v); return x; };
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { ensureSchedule(env); return await api(req, env, url); } catch (e) { console.error(e); return err('Server xatosi', 500); }
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    try { ensureSchedule(env); return withCors(await api(req, env, url)); } catch (e) { console.error(e); return withCors(err('Server xatosi', 500)); }
   },
 };
