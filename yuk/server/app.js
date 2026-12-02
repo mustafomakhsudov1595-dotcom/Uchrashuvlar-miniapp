@@ -290,20 +290,29 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     res.json({ ok: true });
   });
 
-  // ---- bosh sahifa statistikasi (haqiqiy ma'lumot) ----
+  // ---- bosh sahifa statistikasi (haqiqiy ma'lumot): 5 daqiqa keshlanadi, 2 ta so'rov bilan hisoblanadi ----
+  let statsCache = { at: 0, data: null };
   app.get('/api/stats', (req, res) => {
+    if (statsCache.data && Date.now() - statsCache.at < 300000) return res.json(statsCache.data);
+    const kinds = ['cargo', 'transport', 'trailer'];
+    const keyOf = (r) => (r.kind === 'cargo' ? 'cargo' : r.is_trailer ? 'trailer' : 'transport');
+    const totals = Object.fromEntries(kinds.map((k) => [k, 0]));
+    for (const r of all("SELECT kind, is_trailer, COUNT(*) AS n FROM listings WHERE status = 'active' GROUP BY kind, is_trailer")) totals[keyOf(r)] += r.n;
+    const since = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10);
+    const per = {};
+    for (const r of all('SELECT date(created_at) AS d, kind, is_trailer, COUNT(*) AS n FROM listings WHERE created_at >= ? GROUP BY d, kind, is_trailer', since)) per[`${keyOf(r)}|${r.d}`] = (per[`${keyOf(r)}|${r.d}`] || 0) + r.n;
     const out = {};
-    for (const kind of ['cargo', 'transport', 'trailer']) {
-      const total = get(`SELECT COUNT(*) AS n FROM listings l WHERE ${kindSql(kind)} AND l.status = 'active'`).n;
+    for (const kind of kinds) {
       const days = [];
       for (let i = 4; i >= 0; i--) {
         const d = new Date(Date.now() - i * 86400000);
         const day = d.toISOString().slice(0, 10);
-        days.push({ day, dow: d.getUTCDay(), count: get(`SELECT COUNT(*) AS n FROM listings l WHERE ${kindSql(kind)} AND date(l.created_at) = ?`, day).n });
+        days.push({ day, dow: d.getUTCDay(), count: per[`${kind}|${day}`] || 0 });
       }
       const [prev, last] = [days[3].count, days[4].count];
-      out[kind] = { total, days, trend: prev ? Math.round(((last - prev) / prev) * 100) : null };
+      out[kind] = { total: totals[kind], days, trend: prev ? Math.round(((last - prev) / prev) * 100) : null };
     }
+    statsCache = { at: Date.now(), data: out };
     res.json(out);
   });
 

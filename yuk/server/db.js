@@ -153,6 +153,19 @@ export function migrate(db) {
   db.exec('DROP INDEX IF EXISTS idx_listings_src');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_src2 ON listings (source_chat, source_msg, source_part) WHERE source_chat IS NOT NULL');
   db.exec('CREATE INDEX IF NOT EXISTS idx_ingest_log ON ingest_log (id)');
+  // O'qiladigan qatorlar sonini kamaytiradigan indekslar (Durable Object bepul tarifida kuniga 5 mln qator o'qish limiti bor)
+  db.exec('CREATE INDEX IF NOT EXISTS idx_listings_route ON listings (from_city, to_city, created_at)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_listings_created ON listings (created_at)');
+  db.exec("CREATE INDEX IF NOT EXISTS idx_listings_exp ON listings (created_at) WHERE source = 'group' AND status = 'active'");
+}
+
+// Og'ir "eski ma'lumotni tuzatish" ishlarini har versiyada faqat bir marta bajaradi (har ishga tushishda emas: ular butun jadvalni o'qiydi)
+export function runOnce(db, key, fn) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  if (row) return false;
+  fn();
+  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, new Date().toISOString());
+  return true;
 }
 
 // Guruhdan olingan e'lonlar tez eskiradi: N kundan eskilari avtomatik yopiladi (qidiruvda ko'rinmaydi). Tez-tez chaqirilsa ham arzon.

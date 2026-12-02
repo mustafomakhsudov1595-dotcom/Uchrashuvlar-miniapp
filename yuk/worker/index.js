@@ -1,6 +1,6 @@
-// build: 1796191219 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796232895 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
-import { SCHEMA, migrate, dedupeGroupListings } from '../server/db.js';
+import { SCHEMA, migrate, dedupeGroupListings, runOnce } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/telegram.js';
 import { makeAiParser, makeAiQuery } from '../server/ai.js';
@@ -26,7 +26,12 @@ export class Core extends DurableObject {
     this.env = env;
     this.seen = []; // so'nggi guruh xabarlari va qarori (faqat xotirada; DIAG_KEY bilan ko'riladi)
     this.db = doDb(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => { this.db.exec(SCHEMA); migrate(this.db); renormalize(this.db); dedupeGroupListings(this.db); });
+    ctx.blockConcurrencyWhile(async () => {
+      this.db.exec(SCHEMA); migrate(this.db);
+      // Faqat bir marta (versiya o'zgarganda qayta): ular butun e'lonlar jadvalini o'qiydi, har uyg'onishda bajarilsa bepul limit tugaydi
+      runOnce(this.db, 'fix_renormalize_v6', () => renormalize(this.db));
+      runOnce(this.db, 'fix_dedupe_v6', () => dedupeGroupListings(this.db));
+    });
     const defer = (p) => ctx.waitUntil(p);
     // Workers AI (bepul kunlik limit ichida): agent, guruh xabarlarini o'qish va qidiruv tushunish — hammasi bitta byudjet nazoratidan o'tadi
     this.runner = env.AI ? createRunner({ ai: env.AI, db: this.db, daily: Number(env.AI_DAILY_NEURONS) || 10000 }) : null;
@@ -117,8 +122,15 @@ export class Core extends DurableObject {
 }
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     // /api va /telegram — Durable Object'ga; qolgan hammasi (sayt) Assets orqali beriladi
-    return env.CORE.get(env.CORE.idFromName('main')).fetch(request);
+    try {
+      return await env.CORE.get(env.CORE.idFromName('main')).fetch(request);
+    } catch (e) {
+      // Baza vaqtincha ishlamasa (masalan, bepul kunlik limit tugagan): Telegram so'rovni qayta-qayta yubormasin, ilova esa tushunarli xabar ko'rsin
+      console.error('Core xatosi:', String(e).slice(0, 200));
+      if (new URL(request.url).pathname.startsWith('/telegram/')) return new Response('ok');
+      return Response.json({ error: "Server vaqtincha band (kunlik limit). Birozdan keyin qayta urinib ko'ring" }, { status: 503 });
+    }
   },
 };

@@ -33,12 +33,14 @@ export function registerAdmin(app, h) {
   });
 
   // ---- statistika ----
+  let adminStats = { at: 0, data: null };
   app.get('/api/admin/stats', need, (req, res) => {
+    if (adminStats.data && Date.now() - adminStats.at < 60000) return res.json(adminStats.data);
     const n = (sql, ...a) => get(sql, ...a).n;
     const now = nowIso(), d7 = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 19).replace('T', ' '), d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 19).replace('T', ' ');
     const UZ = "O'zbekiston";
     const range = days(14);
-    res.json({
+    const data = {
       users: {
         total: n('SELECT COUNT(*) AS n FROM users'), onboarded: n('SELECT COUNT(*) AS n FROM users WHERE onboarded = 1'),
         with_phone: n('SELECT COUNT(*) AS n FROM users WHERE phone IS NOT NULL'), telegram: n('SELECT COUNT(*) AS n FROM users WHERE tg_id IS NOT NULL'),
@@ -69,7 +71,9 @@ export function registerAdmin(app, h) {
       },
       groups: { connected: n('SELECT COUNT(*) AS n FROM groups'), imported: n("SELECT COUNT(*) AS n FROM listings WHERE source = 'group'") },
       chats: { messages: n('SELECT COUNT(*) AS n FROM messages') },
-    });
+    };
+    adminStats = { at: Date.now(), data };
+    res.json(data);
   });
 
   // ---- foydalanuvchilar ----
