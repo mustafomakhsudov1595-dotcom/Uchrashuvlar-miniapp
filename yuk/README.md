@@ -118,3 +118,6 @@ Savol yoki muammo bo'lsa: @YukFarGo_Admin, +998953332380 (`wrangler.toml`: `SUPP
 ## Ro'yxatdan o'tish va e'lon vaqti
 - Til → telefon → **rol** tanlanmaguncha bot ham, mini ilova API'si ham ishlamaydi (admin bundan mustasno).
 - Har bir e'londa guruhga yozilgan aniq vaqt (`posted_at`, Telegram xabar sanasi) va botga tushgan vaqt ko'rsatiladi: "14:25 · 35 daqiqa oldin" (O'zbekiston vaqti).
+
+## Hisob almashtirish
+Loyiha 2026-12-02 da Cloudflare'ning to'lov tarifi yoqilgan hisobiga ko'chirildi: https://yuk-logistika.impro-6c9a2d.workers.dev (`CLOUDFLARE_API_TOKEN` va `CLOUDFLARE_ACCOUNT_ID` ni buyruq oldidan beriladi, fayllarga yozilmaydi). Sirlar: `BOT_TOKEN`, `WEBHOOK_SECRET`, `ADMIN_PASSWORD`.
