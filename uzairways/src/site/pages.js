@@ -4,6 +4,7 @@ import { L, t, duration, formatDate, formatDateShort } from '../lib/i18n.js';
 import * as data from '../lib/data.js';
 import { icon } from './icons.js';
 import { pageHero, mapSrc, safeUrl } from './layout.js';
+import { LEGAL } from '../lib/legal.js';
 import { searchUrl, isIata, cityCode, bookingBase } from '../lib/booking.js';
 
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
@@ -133,10 +134,10 @@ const emptyBox = (msg) => `<div class="empty">${icon('plane', 30)}<p>${esc(msg)}
 
 // ---------- bosh sahifa ----------
 export async function home({ env, lang, site, base }) {
-  const [slides, features, stats, dirs, offers, partners, news, faqs, hotTickets] = await Promise.all([
+  const [slides, features, stats, dirs, offers, partners, news, faqs, hotTickets, reviews] = await Promise.all([
     data.getSlides(env, lang), data.getFeatures(env, lang), data.getStats(env, lang),
     data.getDirections(env, lang), data.getOffers(env, lang, 3), data.getPartners(env),
-    data.getNews(env, lang, { limit: 3 }), data.getFaqs(env, lang), data.getTickets(env, lang, { limit: 6 }).catch(() => []),
+    data.getNews(env, lang, { limit: 3 }), data.getFaqs(env, lang), data.getTickets(env, lang, { limit: 6 }).catch(() => []), data.getReviews(env, lang).catch(() => []),
   ]);
 
   const bk = bookingBase(site.booking_url);
@@ -178,6 +179,14 @@ export async function home({ env, lang, site, base }) {
   </div></section>`
     : '';
 
+  const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0;
+  const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+  const reviewSec = reviews.length
+    ? `<section class="sec sec--tint" id="reviews"><div class="wrap">
+    ${head(t('rv.title', lang), t('rv.sub', lang), 'https://yandex.ru/maps/-/CDXhzVzj', t('rv.write', lang))}
+    <div class="rvgrid rail">${reviews.map((r, i) => `<article class="rv reveal"${stagger(i)}><div class="rv__s" aria-label="${r.rating}/5">${stars(r.rating)}</div><p dir="auto">${esc(r.text)}</p><footer><b dir="auto">${esc(r.name)}</b>${r.source ? `<small>${esc(r.source)}</small>` : ''}</footer></article>`).join('')}</div>
+  </div></section>`
+    : '';
   const offerSec = offers.length
     ? `<section class="sec sec--tint sec--offers" id="offers"><div class="wrap">
     ${head(t('home.offers', lang), t('home.offers_sub', lang), L(lang, '/offers'), t('cta.all_offers', lang))}
@@ -237,7 +246,7 @@ export async function home({ env, lang, site, base }) {
       address: site.address,
       sameAs: Object.values(site.social).filter(safeUrl),
     },
-    body: hero + dirSec + ticketSec + offerSec + whySec + partnersSec + newsSec + faqSec + ctaSec,
+    body: hero + dirSec + ticketSec + offerSec + whySec + reviewSec + partnersSec + newsSec + faqSec + ctaSec,
   };
 }
 
@@ -270,6 +279,32 @@ export async function directions({ env, lang, site, url }) {
 }
 
 
+// ---------- narx kuzatuvi formasi ----------
+function alertForm(lang, from, to) {
+  return `<form class="iform alertf" data-leadform data-api="/api/v2/alerts" novalidate>
+    <h3>${icon('zap', 20)} ${esc(t('al.title', lang))}</h3>
+    <p class="muted">${esc(t('al.sub', lang))}</p>
+    <div class="iform__row">
+      <label class="fld"><span>${esc(t('form.name', lang))}</span><input name="name" autocomplete="name" maxlength="100" required></label>
+      <label class="fld"><span>${esc(t('form.phone', lang))}</span><input name="phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="+998 90 123 45 67" maxlength="40" required></label>
+    </div>
+    <label class="fld"><span>${esc(t('al.price', lang))}</span><input name="max_price" type="number" inputmode="numeric" min="0" dir="ltr" placeholder="20000"></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <input type="hidden" name="from" value="${esc(from)}"><input type="hidden" name="to" value="${esc(to)}"><input type="hidden" name="lang" value="${esc(lang)}">
+    <p class="form-err" role="alert" hidden></p>
+    <button class="btn btn--gold btn--lg" type="submit">${esc(t('al.btn', lang))}</button>
+    <p class="iform__ok" role="status" hidden>${icon('check', 20)} ${esc(t('al.ok', lang))}</p>
+  </form>`;
+}
+
+// ---------- arzon narxlar kalendari ----------
+function priceCalendar(cal, lang, from, to) {
+  if (!cal.length) return '';
+  const min = Math.min(...cal.map((c) => c.price));
+  return `<div class="rt__block"><div class="head"><div><h2>${esc(t('cal.title', lang))}</h2><p>${esc(t('cal.sub', lang))}</p></div></div>
+    <div class="cal">${cal.slice(0, 42).map((c) => `<a class="cal__d${c.price === min ? ' cal__d--min' : ''}" href="${L(lang, '/tickets')}?from=${from}&amp;to=${to}&amp;date=${c.date}"><small>${esc(formatDateShort(c.date, lang))}</small><b dir="auto">${esc(c.text)}</b></a>`).join('')}</div></div>`;
+}
+
 // ---------- aviachipta kartochkasi ----------
 function ticketCard(tk, lang, i = 0, site = {}) {
   const buy = searchUrl(site.booking_url, tk.from_code, tk.to_code, tk.date);
@@ -301,7 +336,7 @@ function ticketCard(tk, lang, i = 0, site = {}) {
       ${tk.old_price ? `<del dir="auto">${esc(tk.old_price)}</del>` : ''}
       <b class="tk__price" dir="auto">${esc(tk.price)}</b>
       <small>${esc(t('tk.per', lang))}</small>
-      ${buy ? `<a class="btn btn--gold" href="${esc(buy)}" target="_blank" rel="noopener noreferrer">${icon('ticket', 16)} ${esc(t('cta.buy', lang))}</a><button type="button" class="sc__lead" data-lead data-source="ticket" data-subject="${esc(subject)}">${esc(t('sc.lead', lang))}</button>` : leadBtn(lang, { source: 'ticket', subject, cls: 'btn btn--gold' })}
+      ${buy ? `<a class="btn btn--gold" href="${esc(buy)}" target="_blank" rel="noopener noreferrer">${icon('ticket', 16)} ${esc(t('cta.buy', lang))}</a><button type="button" class="sc__lead" data-lead data-source="ticket" data-ticket="${tk.id}" data-subject="${esc(subject)}">${esc(t('sc.lead', lang))}</button>` : `<button type="button" class="btn btn--gold" data-lead data-source="ticket" data-ticket="${tk.id}" data-subject="${esc(subject)}">${esc(t('cta.request', lang))}</button>`}
     </div>
   </article>`;
 }
@@ -324,7 +359,7 @@ export async function tickets({ env, lang, site, url }) {
       <label class="tkf__f"><span>${esc(t('tk.date', lang))}</span><input type="date" name="date" value="${esc(f.date)}"></label>
       <div class="tkf__act"><button class="btn btn--gold" type="submit">${icon('search', 16)} ${esc(t('tk.find', lang))}</button>${f.from || f.to || f.date ? `<a class="tkf__reset" href="${L(lang, '/tickets')}">${esc(t('tk.reset', lang))}</a>` : ''}</div>
     </form>
-    ${list.length ? `<div class="tklist">${list.map((x, i) => ticketCard(x, lang, i, site)).join('')}</div>` : `<div class="empty">${icon('plane', 30)}<p>${esc(t('tk.empty', lang))}</p>${leadBtn(lang, { source: 'ticket', subject: [f.from, f.to, f.date].filter(Boolean).join(' → ') || title, cls: 'btn btn--gold' })}</div>`}
+    ${list.length ? `<div class="tklist">${list.map((x, i) => ticketCard(x, lang, i, site)).join('')}</div>` : `<div class="empty">${icon('plane', 30)}<p>${esc(t('tk.empty', lang))}</p>${leadBtn(lang, { source: 'ticket', subject: [f.from, f.to, f.date].filter(Boolean).join(' → ') || title, cls: 'btn btn--gold' })}</div>${f.from && f.to ? `<div class="rt__block rt__alert">${alertForm(lang, f.from, f.to)}</div>` : ''}`}
   </div></section>`;
   return { activeKey: 'tickets', title, description: t('tk.sub', lang), image: null, body };
 }
@@ -525,6 +560,12 @@ export async function routePage({ env, lang, site, from, to, base }) {
   const ticketsBlock = rtTickets.length
     ? `<div class="rt__block">${head(t('tk.hot', lang))}<div class="tklist">${rtTickets.map((x, i) => ticketCard(x, lang, i, site)).join('')}</div></div>`
     : '';
+  const cal = await data.getPriceCalendar(env, lang, from, to).catch(() => []);
+  const calBlock = priceCalendar(cal, lang, from, to);
+  const fillP = (key) => fill(key).replaceAll('{price}', bestPrice ?? '');
+  const faqItems = [1, 2, 3, 4].map((n) => [fillP(`rf.q${n}`), fillP(`rf.a${n}`)]);
+  const faqBlock = `<div class="rt__block">${head(fill('rf.title'))}<div class="faq">${faqItems.map(([q, a]) => `<details class="faq__i"><summary dir="auto">${esc(q)}</summary><p dir="auto">${esc(a)}</p></details>`).join('')}</div></div>`;
+  const alertBlock = `<div class="rt__block rt__alert">${alertForm(lang, from, to)}</div>`;
   const offersBlock = res.offers.length
     ? `<div class="rt__block">${head(t('route.offers', lang))}<div class="grid-pass">${res.offers.map((o, i) => offerCard(o, lang, i, site)).join('')}</div></div>`
     : '';
@@ -546,7 +587,7 @@ export async function routePage({ env, lang, site, from, to, base }) {
         ${scForm(lang, site, { from: d.from_code, to: d.to_code, subject, source: 'direction', cls: 'scwrap--big' })}
       </div>
     </div>
-    ${ticketsBlock}${offersBlock}${flightsBlock}${relatedBlock}
+    ${ticketsBlock}${calBlock}${offersBlock}${flightsBlock}${alertBlock}${faqBlock}${relatedBlock}
   </div></section>
   <section class="cta cta--slim"><div class="cta__pattern" aria-hidden="true"></div><div class="wrap cta__in"><div class="cta__txt"><h2>${esc(t('home.cta_title', lang))}</h2></div>
     <button class="btn btn--gold btn--lg" type="button" data-lead data-source="direction" data-subject="${esc(subject)}">${esc(t('cta.request', lang))}</button></div></section>`;
@@ -556,7 +597,11 @@ export async function routePage({ env, lang, site, from, to, base }) {
     description: fill('route.about'),
     image: d.image,
     body,
-    jsonld: {
+    jsonld: [{
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: faqItems.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    }, {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       itemListElement: [
@@ -564,6 +609,18 @@ export async function routePage({ env, lang, site, from, to, base }) {
         { '@type': 'ListItem', position: 2, name: dirsLabel, item: base + L(lang, '/directions') },
         { '@type': 'ListItem', position: 3, name: `${d.from} → ${d.to}` },
       ],
-    },
+    }],
   };
+}
+
+// ---------- huquqiy sahifalar ----------
+export async function legal({ lang, site, kind }) {
+  const doc = LEGAL[kind]?.[lang] ?? LEGAL[kind]?.ru;
+  if (!doc) return null;
+  const sub = (x) => x.replaceAll('{site}', site.name ?? '').replaceAll('{email}', site.email ?? '').replaceAll('{phone}', site.phones?.[0] ?? '');
+  const body = `${pageHero({ lang, image: null, title: doc.title, subtitle: '', crumbs: [{ label: doc.title }] })}
+  <section class="sec"><div class="wrap wrap--narrow prose">
+    ${doc.sections.map(([h, p]) => `<h2 dir="auto">${esc(h)}</h2><p dir="auto">${esc(sub(p))}</p>`).join('')}
+  </div></section>`;
+  return { activeKey: kind, title: doc.title, description: sub(doc.sections[0][1]).slice(0, 160), image: null, body };
 }

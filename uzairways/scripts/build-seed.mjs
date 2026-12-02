@@ -435,11 +435,27 @@ if (hasLive) {
   writeFileSync(join(root, 'src/lib/cities.js'), `// AVTOMATIK YARATILGAN: node scripts/build-seed.mjs\nexport const CITIES = ${JSON.stringify(list)};\n`);
 }
 
+// ---- Professional funksiyalar: ariza->sotuv, narx kuzatuvi, sharhlar
+const proStmts = [
+  'ALTER TABLE leads ADD COLUMN ticket_id INTEGER',
+  'ALTER TABLE leads ADD COLUMN sale_amount INTEGER',
+  `CREATE TABLE IF NOT EXISTS price_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT NOT NULL,
+    from_code TEXT NOT NULL, to_code TEXT NOT NULL, max_price INTEGER, lang TEXT,
+    is_active INTEGER DEFAULT 1, last_notified TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+  'CREATE INDEX IF NOT EXISTS idx_alerts_route ON price_alerts (from_code, to_code)',
+  `CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, rating INTEGER DEFAULT 5, source TEXT, date TEXT,
+    text_ru TEXT, text_uz TEXT, text_en TEXT, text_ar TEXT, sort INTEGER DEFAULT 0, is_active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+];
+
 const patches = [{ id: 'ar', check: "SELECT 1 AS x FROM pragma_table_info('settings') WHERE name = 'slogan_ar'", stmts: arStmts }];
 if (hasLive) patches.push({ id: 'live1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'live_import_1'", stmts: liveStmts });
 if (hasLive) patches.push({ id: 'cities2', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'city_images_2'", stmts: cityImgStmts });
 if (hasLive) patches.push({ id: 'tr1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'translations_1'", stmts: trStmts });
 if (hasLive) patches.push({ id: 'tickets1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'tickets'", stmts: ticketStmts });
+patches.push({ id: 'pro1', check: "SELECT 1 AS x FROM pragma_table_info('leads') WHERE name = 'ticket_id'", stmts: proStmts });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
 if (hasLive) out.push(...liveStmts.map((x) => x + ';'), ...cityImgStmts.map((x) => x + ';'));

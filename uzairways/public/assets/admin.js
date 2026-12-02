@@ -129,11 +129,11 @@
   let counts = {};
 
   const MENU = [
-    ['Asosiy', [['/', 'Boshqaruv paneli'], ['/leads', 'Arizalar', 'leads']]],
+    ['Asosiy', [['/', 'Boshqaruv paneli'], ['/leads', 'Arizalar', 'leads'], ['/r/price_alerts', 'Narx kuzatuvlari']]],
     ['Bosh sahifa', [['/r/sliders', 'Slayder'], ['/r/features', 'Afzalliklar'], ['/r/stats', 'Raqamlar'], ['/r/partners', 'Hamkorlar'], ['/r/faqs', 'Savol-javob']]],
     ['Aviachiptalar', [['/r/tickets', 'Aviachiptalar (sotuv)'], ['/r/directions', 'Yo‘nalishlar'], ['/r/direction_categories', 'Shaharlar'], ['/r/offers', 'Maxsus takliflar'], ['/r/flights', 'Reyslar jadvali']]],
-    ['Kontent', [['/r/news', 'Yangiliklar'], ['/s/abouts', 'Biz haqimizda'], ['/s/rules', 'Qoidalar'], ['/pages', 'Sahifalar']]],
-    ['Tizim', [['/s/settings', 'Sozlamalar'], ['/users', 'Administratorlar']]],
+    ['Kontent', [['/r/reviews', 'Mijoz sharhlari'], ['/r/news', 'Yangiliklar'], ['/s/abouts', 'Biz haqimizda'], ['/s/rules', 'Qoidalar'], ['/pages', 'Sahifalar']]],
+    ['Tizim', [['/s/settings', 'Sozlamalar'], ['/users', 'Administratorlar'], ['/backup', 'Zaxira nusxa']]],
   ];
 
   function shell() {
@@ -195,6 +195,7 @@
       if (seg[0] === 'pages' && !seg[1]) return await viewPages(view);
       if (seg[0] === 'pages' && seg[1]) return await viewPageForm(view, seg[1]);
       if (seg[0] === 'users') return await viewUsers(view);
+      if (seg[0] === 'backup') return await viewBackup(view);
       if (seg[0] === 'profile') return await viewProfile(view);
       mount(view, h`<div class="card">Sahifa topilmadi.</div>`);
     } catch (err) {
@@ -240,14 +241,14 @@
         <div class="quick">
           <a class="btn btn--primary" href="#/r/tickets/new">+ Aviachipta</a><a class="btn" href="#/r/offers/new">+ Taklif</a><a class="btn" href="#/r/news/new">+ Yangilik</a>
           <a class="btn" href="#/r/flights/new">+ Reys</a><a class="btn" href="#/r/directions/new">+ Yo‘nalish</a>
-          <a class="btn" href="#/s/settings">Sozlamalar</a>
+          <a class="btn" href="#/r/reviews/new">+ Sharh</a><a class="btn" href="#/backup">Zaxira</a><a class="btn" href="#/s/settings">Sozlamalar</a>
         </div></div>`);
     refreshBadge();
   }
 
-  const STATUS_L = { new: 'Yangi', in_progress: 'Jarayonda', done: 'Bajarildi', spam: 'Spam' };
+  const STATUS_L = { new: 'Yangi', in_progress: 'Jarayonda', sold: '✅ Sotildi', done: 'Bajarildi', lost: 'Yo‘qotildi', spam: 'Spam' };
   const statusLabel = (s) => STATUS_L[s] || s;
-  const SRC_L = { contact: 'Kontakt', offer: 'Taklif', direction: 'Yo‘nalish', schedule: 'Jadval', callback: 'Qayta qo‘ng‘iroq', news: 'Yangilik', other: 'Boshqa' };
+  const SRC_L = { contact: 'Kontakt', alert: 'Narx kuzatuvi', ticket: 'Aviachipta', offer: 'Taklif', direction: 'Yo‘nalish', schedule: 'Jadval', callback: 'Qayta qo‘ng‘iroq', news: 'Yangilik', other: 'Boshqa' };
 
   /* ---------- umumiy ro'yxat ---------- */
   const FMT = {
@@ -264,6 +265,8 @@
     },
     flights: (r) => ({ title: `${r.airline || ''}${r.flight_number ? ' ' + r.flight_number : ''} · ${L(r, 'from_city')} → ${L(r, 'to_city')}`, sub: [r.departure_time, r.type === 'lowcost' ? 'Lowcost' : 'Muntazam', (r.days || '').split(',').filter(Boolean).map((d) => ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'][d]).join(' ')].filter(Boolean).join(' · ') }),
     news: (r) => ({ title: L(r, 'name'), sub: r.date, img: r.image }),
+    reviews: (r) => ({ title: `${'★'.repeat(r.rating || 5)} ${r.name}`, sub: L(r, 'text'), tag: r.source }),
+    price_alerts: (r) => ({ title: `${r.from_code} → ${r.to_code}${r.max_price ? ' · ' + r.max_price + ' gacha' : ''}`, sub: `${r.name} · ${r.phone}${r.last_notified ? ' · xabar: ' + r.last_notified.slice(0, 10) : ''}` }),
     tickets: (r) => {
       const today = new Date().toISOString().slice(0, 10);
       const sym = { RUB: '₽', USD: '$', EUR: '€', UZS: 'so‘m' }[r.currency] || r.currency;
@@ -282,7 +285,7 @@
     const { rows } = await api('r/' + key);
     const fmt = FMT[key] || ((r) => ({ title: '#' + r.id }));
     mount(view, h`
-      <div class="bar"><h1>${def.title} <small class="muted">${rows.length}</small></h1><div class="bar__r">${key === 'tickets' ? h`<button class="btn" id="bulkBtn">⚡ Ommaviy qo‘shish</button>` : ''}<a class="btn btn--primary" href="#/r/${key}/new">+ Qo‘shish</a></div></div>
+      <div class="bar"><h1>${def.title} <small class="muted">${rows.length}</small></h1><div class="bar__r">${key === 'tickets' ? h`<button class="btn" id="bulkBtn">⚡ Ommaviy qo‘shish</button><button class="btn" id="impBtn">📋 Matndan import</button>` : ''}<a class="btn btn--primary" href="#/r/${key}/new">+ Qo‘shish</a></div></div>
       ${rows.length > 6 ? h`<input class="search" id="q" type="search" placeholder="Qidirish…" autocomplete="off">` : ''}
       ${rows.length ? h`<div class="list ${def.sortable ? 'sortable' : ''}" id="list">${rows.map((r) => {
         const f = fmt(r);
@@ -299,6 +302,11 @@
         </div>`;
       })}</div>` : h`<div class="empty">Hozircha hech narsa yo‘q. <a href="#/r/${key}/new">Birinchisini qo‘shing</a>.</div>`}`);
 
+    $('#impBtn')?.addEventListener('click', async () => {
+      const text = await askText('Chiptalarni matndan kiritish', 'Har qatorda bitta chipta:\nMOW,TAS,2027-03-10,09:30,13:10,HY 602,21900,RUB,10\n(qayerdan, qayerga, sana, uchish, qo‘nish, reys, narx, valyuta, o‘rinlar)');
+      if (!text) return;
+      try { const d = await api('tickets/import', { method: 'POST', body: { text } }); toast(d.added + ' ta chipta qo‘shildi'); route(); } catch (er) { toast(er.message, 'err'); }
+    });
     $('#bulkBtn')?.addEventListener('click', async () => { if (await bulkTickets()) { toast('Chiptalar qo‘shildi'); route(); } });
     $('#q')?.addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
@@ -620,7 +628,8 @@
         ${r.subject ? h`<p class="lead__subj">✈ ${r.subject}</p>` : ''}
         ${r.comment ? h`<p class="lead__msg">${r.comment}</p>` : ''}
         <div class="lead__meta"><span>${fmtDT(r.created_at)} UTC</span>${r.source ? h`<span class="chip">${SRC_L[r.source] || r.source}</span>` : ''}${r.page ? h`<span class="muted">${r.page}</span>` : ''}</div>
-        <div class="lead__note"><input placeholder="Izoh yozing…" value="${r.admin_note || ''}" data-act="note"><button class="ib ib--danger" data-act="del" aria-label="O‘chirish">🗑</button></div>
+        ${r.ticket_id ? h`<p class="muted lead__tk">🎫 Chipta #${r.ticket_id}</p>` : ''}
+        <div class="lead__note"><input class="sale" type="number" min="0" placeholder="Sotuv summasi" value="${r.sale_amount ?? ''}" data-act="sale" title="Sotuv summasi"><input placeholder="Izoh yozing…" value="${r.admin_note || ''}" data-act="note"><button class="ib ib--danger" data-act="del" aria-label="O‘chirish">🗑</button></div>
       </div>`)}</div>
       ${d.pages > 1 ? h`<div class="pager">${d.page > 1 ? h`<a class="btn" href="${link({ page: d.page - 1 })}">← Oldingi</a>` : h`<span></span>`}<span>${d.page} / ${d.pages}</span>${d.page < d.pages ? h`<a class="btn" href="${link({ page: d.page + 1 })}">Keyingi →</a>` : h`<span></span>`}</div>` : ''}` : h`<div class="empty">Arizalar topilmadi.</div>`}`);
     $('#lq').addEventListener('submit', (e) => { e.preventDefault(); const v = new FormData(e.target).get('q'); go('/leads?' + new URLSearchParams({ ...(status && { status }), ...(v && { q: v }) })); });
@@ -630,6 +639,8 @@
       const el = e.target; const id = el.closest('.lead').dataset.id;
       if (el.dataset.act === 'status') {
         try { await api('leads/' + id, { method: 'PUT', body: { status: el.value } }); el.className = 'st st--' + el.value; toast('Holat o‘zgardi'); refreshBadge(); } catch (er) { toast(er.message, 'err'); }
+      } else if (el.dataset.act === 'sale') {
+        try { await api('leads/' + id, { method: 'PUT', body: { sale_amount: el.value } }); toast('Summa saqlandi'); } catch (er) { toast(er.message, 'err'); }
       } else if (el.dataset.act === 'note') {
         try { await api('leads/' + id, { method: 'PUT', body: { admin_note: el.value } }); toast('Izoh saqlandi'); } catch (er) { toast(er.message, 'err'); }
       }
@@ -645,6 +656,17 @@
   }
 
   /* ---------- administratorlar ---------- */
+  async function viewBackup(view) {
+    setTitle('Zaxira nusxa');
+    const { keys } = await api('backup/list');
+    mount(view, h`<div class="bar"><h1>Zaxira nusxa</h1></div>
+      <div class="card"><p>Barcha ma’lumotlar (chiptalar, arizalar, kontent, sozlamalar) JSON fayl sifatida yuklab olinadi. Parollar va bot tokeni nusxaga kirmaydi.</p>
+        <div class="quick"><a class="btn btn--primary" href="/admin/api/backup" target="_blank">⬇ Hozir yuklab olish</a><button class="btn" id="saveNow">Serverda saqlash</button></div></div>
+      <div class="card"><div class="card__h"><h2>Avtomatik zaxiralar (har kuni, oxirgi 14 kun)</h2></div>
+        ${keys.length ? h`<div class="list">${keys.map((k) => h`<div class="item"><div class="item__main"><b>${k.replace('backup/', '')}</b></div></div>`)}</div>` : h`<p class="muted">Hozircha yo‘q. Birinchisi kechasi yaratiladi yoki “Serverda saqlash” ni bosing.</p>`}</div>`);
+    $('#saveNow').addEventListener('click', async (e) => { try { await busy(e.target, () => api('backup/save', { method: 'POST', body: {} })); toast('Saqlandi'); route(); } catch (er) { toast(er.message, 'err'); } });
+  }
+
   async function viewUsers(view) {
     setTitle('Administratorlar');
     const { rows, me } = await api('users');

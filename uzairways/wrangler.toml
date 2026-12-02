@@ -36,3 +36,7 @@ enabled = true
 # Workers AI: admin avto-tarjima va rasm yaratish
 [ai]
 binding = "AI"
+
+# Har 6 soatda: narx kuzatuvlarini tekshirish; 00:00 UTC da kunlik zaxira nusxa
+[triggers]
+crons = ["0 */6 * * *"]

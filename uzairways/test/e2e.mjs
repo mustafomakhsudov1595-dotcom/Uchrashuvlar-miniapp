@@ -122,6 +122,31 @@ r = await req('/api/v2/tickets?from=MOW&to=TAS&lang=uz'); ok(r.data.data.some((x
 r = await req('/admin/api/ai/translate', { method: 'POST', body: { text: 'Salom', from: 'uz', to: ['ru'] } }); ok([200, 503].includes(r.status), 'ai/translate javob beradi');
 r = await req(`/admin/api/r/tickets/${tid}`, { method: 'DELETE' }); ok(r.status === 200, 'chipta o‘chirildi');
 
+console.log('# Professional funksiyalar');
+r = await req('/privacy'); ok(r.status === 200 && r.text.includes('Политика конфиденциальности'), 'maxfiylik sahifasi');
+r = await req('/ar/terms'); ok(r.status === 200 && r.text.includes('شروط الاستخدام'), 'shartlar (arabcha)');
+r = await req('/manifest.webmanifest'); ok(r.status === 200 && r.data.display === 'standalone', 'PWA manifest');
+r = await req('/sw.js'); ok(r.status === 200 && r.text.includes('fetch'), 'service worker');
+r = await req('/api/v2/alerts', { method: 'POST', body: { name: 'Vali', phone: '+998901234567', from: 'MOW', to: 'TAS', max_price: 20000, lang: 'uz' } }); ok(r.status === 201, 'narx kuzatuvi yaratildi');
+r = await req('/api/v2/alerts', { method: 'POST', body: { name: 'Vali', phone: 'xx', from: 'MOW', to: 'TAS' } }); ok(r.status === 422, 'noto‘g‘ri kuzatuv rad etildi');
+r = await req('/admin/api/r/price_alerts'); ok(r.data.rows.length >= 1, 'adminda kuzatuvlar ko‘rinadi');
+r = await req('/admin/api/r/reviews', { method: 'POST', body: { name: 'Anvar', rating: '5', source: 'yandex', text_ru: 'Отличный сервис, быстро оформили билет!' } }); ok(r.status === 201, 'sharh qo‘shildi');
+r = await req('/api/v2/reviews'); ok(r.data.data.some((x) => x.name === 'Anvar'), 'sharhlar API');
+r = await req('/'); ok(r.text.includes('id="reviews"') && r.text.includes('id="cookie"'), 'bosh sahifada sharhlar va cookie');
+r = await req('/admin/api/tickets/import', { method: 'POST', body: { text: 'MOW,SKD,2027-05-01,08:00,12:30,HY 600,22500,RUB,3' } }); ok(r.status === 201 && r.data.added === 1, 'matndan chipta import');
+r = await req('/admin/api/tickets/import', { method: 'POST', body: { text: 'XXX,SKD,2027-05-01' } }); ok(r.status === 422, 'noto‘g‘ri import rad etildi');
+r = await req('/route/MOW-SKD'); ok(r.status === 200 && r.text.includes('FAQPage') && r.text.includes('class="cal"') && r.text.includes('alertf'), 'yo‘nalish: kalendar, FAQ, kuzatuv');
+r = await req('/admin/api/backup'); ok(r.status === 200 && r.data.tables.tickets.length > 0 && !JSON.stringify(r.data).includes('password_hash'), 'zaxira nusxa (parolsiz)');
+{
+  const tl = (await req('/api/v2/tickets?from=MOW&to=SKD')).data.data.find((x) => x.seats === 3);
+  await req('/api/v2/leads', { method: 'POST', headers: { 'cf-connecting-ip': '9.9.9.9' }, body: { name: 'Sotuv', phone: '+998909999999', source: 'ticket', ticket_id: tl.id } });
+  const lid = (await req('/admin/api/leads?q=Sotuv')).data.rows[0].id;
+  await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { status: 'sold', sale_amount: 22500 } });
+  await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { status: 'sold' } });
+  const after = (await req('/api/v2/tickets?from=MOW&to=SKD')).data.data.find((x) => x.id === tl.id);
+  ok(after.seats === 2, 'sotilganda o‘rin 1 taga kamaydi (faqat bir marta)');
+}
+
 console.log('# Admin: rasm yuklash');
 const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 let fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png');

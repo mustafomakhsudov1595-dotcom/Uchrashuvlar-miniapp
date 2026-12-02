@@ -25,6 +25,14 @@ function withHeaders(res, extra = {}) {
 }
 
 export default {
+  async scheduled(event, rawEnv, ctx) {
+    const env = withDB(rawEnv);
+    const { checkAlerts, saveBackup } = await import('./lib/alerts.js');
+    ctx.waitUntil((async () => {
+      try { await checkAlerts(env); } catch (e) { console.error('alerts', e?.message); }
+      if (new Date().getUTCHours() === 0) { try { await saveBackup(env); } catch (e) { console.error('backup', e?.message); } }
+    })());
+  },
   async fetch(request, rawEnv, ctx) {
     const url = new URL(request.url);
     try {
@@ -54,6 +62,28 @@ async function route(request, env, ctx, url) {
   if (pathname.startsWith('/assets/') && FILES[pathname.slice(8)]) {
     const f = FILES[pathname.slice(8)];
     return new Response(request.method === 'HEAD' ? null : f.body, { headers: { 'content-type': f.type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
+  }
+  if (pathname === '/manifest.webmanifest') {
+    const st = await env.DB.prepare('SELECT site_name FROM settings WHERE id = 1').first().catch(() => null);
+    const name = st?.site_name || 'Uzbekistan Airways';
+    return new Response(JSON.stringify({
+      name, short_name: name.slice(0, 14), description: 'Aviachiptalar: Moskva — O‘zbekiston', start_url: '/?utm_source=pwa', scope: '/', display: 'standalone',
+      background_color: '#ffffff', theme_color: '#0b3c8c', lang: 'ru',
+      icons: [{ src: '/seed/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: '/seed/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
+      shortcuts: [{ name: 'Aviachiptalar', url: '/tickets' }, { name: 'Reyslar jadvali', url: '/schedule' }],
+    }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } });
+  }
+  if (pathname === '/sw.js') {
+    const sw = `const V='ua-v1';const OFF='/offline';
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll([OFF])).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin!==location.origin||u.pathname.startsWith('/admin')||u.pathname.startsWith('/api'))return;
+if(r.mode==='navigate'){e.respondWith(fetch(r).catch(()=>caches.match(OFF)));return}
+if(u.pathname.startsWith('/assets/')||u.pathname.startsWith('/seed/')){e.respondWith(caches.open(V).then(c=>c.match(r).then(h=>h||fetch(r).then(n=>{if(n.ok)c.put(r,n.clone());return n}))))}});`;
+    return new Response(sw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } });
+  }
+  if (pathname === '/offline') {
+    return html('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title><body style="font-family:system-ui;text-align:center;padding:14vh 20px;color:#0b3c8c"><h1 style="font-size:56px;margin:0">✈</h1><h2>Internet yo‘q / Нет интернета / Offline</h2><p><a href="/">↻</a></p>', 200, SEC_HEADERS);
   }
   if (pathname.startsWith('/seed/')) return serveSeed(request, env, url);
   if (pathname.startsWith('/media/')) return serveMedia(request, env, url);
@@ -85,6 +115,7 @@ async function route(request, env, ctx, url) {
   if (path === '/') out = await pages.home(ctxData);
   else if (path === '/directions') out = await pages.directions(ctxData);
   else if (path === '/tickets') out = await pages.tickets(ctxData);
+  else if (path === '/privacy' || path === '/terms') out = await pages.legal({ ...ctxData, kind: path.slice(1) });
   else if (path === '/offers' || path === '/charters') out = await pages.offers(ctxData);
   else if (path === '/schedule') out = await pages.schedule(ctxData);
   else if (path === '/news') out = await pages.newsList(ctxData);
@@ -170,7 +201,7 @@ async function serveMedia(request, env, url) {
 
 async function sitemap(env, url) {
   const origin = url.origin;
-  const staticPaths = ['/', '/directions', '/tickets', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts'];
+  const staticPaths = ['/', '/directions', '/tickets', '/privacy', '/terms', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts'];
   const news = (await env.DB.prepare('SELECT slug, date FROM news WHERE is_active = 1 ORDER BY date DESC').all()).results ?? [];
   const routes = (await getRouteCodes(env)).filter((r) => /^[A-Z]{3}$/.test(r.from_code) && /^[A-Z]{3}$/.test(r.to_code));
   const entry = (p, lastmod) =>

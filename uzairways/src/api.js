@@ -3,6 +3,7 @@ import { DEFAULT_LANG, LANGS } from './lib/i18n.js';
 import { json } from './lib/util.js';
 import * as data from './lib/data.js';
 import { createLead, readBody } from './lib/leads.js';
+import { createAlert } from './lib/alerts.js';
 
 function apiLang(request, url) {
   const pick = (v) => {
@@ -27,6 +28,11 @@ export async function handleApi(request, env, ctx, url) {
   if (request.method === 'POST' && path === 'leads') {
     const res = await createLead(env, ctx, request, await readBody(request));
     if (!res.ok) return json({ message: res.status === 429 ? 'Too many requests' : 'Validation failed', errors: res.errors }, res.status, { 'access-control-allow-origin': '*' });
+    return json({ message: 'ok' }, 201, { 'access-control-allow-origin': '*' });
+  }
+  if (request.method === 'POST' && path === 'alerts') {
+    const res = await createAlert(env, ctx, request, await readBody(request));
+    if (!res.ok) return json({ message: res.status === 429 ? 'Too many requests' : 'Validation failed' }, res.status, { 'access-control-allow-origin': '*' });
     return json({ message: 'ok' }, 201, { 'access-control-allow-origin': '*' });
   }
   if (request.method !== 'GET') return json({ message: 'Method not allowed' }, 405);
@@ -64,6 +70,8 @@ export async function handleApi(request, env, ctx, url) {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date') : null;
       return ok({ data: await data.getTickets(env, lang, { from: iata('from'), to: iata('to'), date, limit: 100 }) });
     }
+    case path === 'reviews':
+      return ok({ data: await data.getReviews(env, lang) });
     case path === 'offers':
       return ok({ data: await data.getOffers(env, lang) });
     case path === 'schedule': {

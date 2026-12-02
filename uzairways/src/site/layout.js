@@ -87,6 +87,10 @@ export function layout({ lang, site, path, activeKey, title, description, image,
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(desc)}">
 <meta name="theme-color" content="#0B3C8C">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/seed/icons/apple-touch.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
 ${canonical ? LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(base + L(l, path))}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${esc(base + L(DEFAULT_LANG, path))}">` : ''}
@@ -104,7 +108,7 @@ ${site.favicon ? `<link rel="icon" href="${esc(site.favicon)}">` : ''}
 <link rel="stylesheet" href="${fonts}">
 <link rel="stylesheet" href="/assets/site.css?v=${ASSET_V}">
 <style>:root{--primary:${primary}}</style>
-${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : ''}
+${(Array.isArray(jsonld) ? jsonld : jsonld ? [jsonld] : []).map((j) => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, '\\u003c')}</script>`).join('')}
 </head>
 <body class="${home ? 'home' : 'inner'}">
 <script>document.documentElement.classList.add('js')</script>
@@ -155,8 +159,10 @@ ${body}
       </ul>
     </div>
   </div>
-  <div class="ftr__bar"><div class="wrap">© ${new Date().getFullYear()} ${esc(siteName)}. ${esc(t('footer.rights', lang))}</div></div>
+  <div class="ftr__bar"><div class="wrap ftr__barin"><span>© ${new Date().getFullYear()} ${esc(siteName)}. ${esc(t('footer.rights', lang))}</span><span class="ftr__legal"><a href="${L(lang, '/privacy')}">${esc(t('nav.privacy', lang))}</a><a href="${L(lang, '/terms')}">${esc(t('nav.terms', lang))}</a></span></div></div>
 </footer>
+
+<div class="cookie" id="cookie" hidden><p>${esc(t('cookie.text', lang))} <a href="${L(lang, '/privacy')}">${esc(t('nav.privacy', lang))}</a></p><button class="btn btn--gold btn--sm" type="button" id="cookieOk">${esc(t('cookie.ok', lang))}</button></div>
 
 <nav class="tabbar" aria-label="${esc(t('nav.menu', lang))}">
   <a href="${L(lang, '/')}" class="${activeKey === 'home' ? 'on' : ''}">${icon('home', 22)}<span>${esc(t('tab.home', lang))}</span></a>
@@ -185,7 +191,7 @@ ${body}
       <label class="fld"><span>${esc(t('form.phone', lang))}</span><input name="phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="+998 90 123 45 67" maxlength="40" required></label>
       <label class="fld"><span>${esc(t('form.message', lang))}</span><textarea name="message" rows="3" maxlength="2000"></textarea></label>
       <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <input type="hidden" name="source" value="other"><input type="hidden" name="subject" value=""><input type="hidden" name="page" value="">
+      <input type="hidden" name="source" value="other"><input type="hidden" name="ticket_id" value=""><input type="hidden" name="subject" value=""><input type="hidden" name="page" value="">
       <p class="form-err" id="leadErr" role="alert" hidden></p>
       <button class="btn btn--gold btn--block btn--lg" type="submit" id="leadSubmit">${esc(t('form.send', lang))}</button>
       <p class="fine">${esc(t('form.privacy', lang))}</p>

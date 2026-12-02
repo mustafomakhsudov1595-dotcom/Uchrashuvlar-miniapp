@@ -150,7 +150,7 @@
     const label = btn?.innerHTML;
     if (btn) { btn.disabled = true; btn.textContent = cfg.t.sending; }
     try {
-      const res = await fetch(cfg.api, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch(form.dataset.api || cfg.api, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
       if (res.status === 429) { setErr(form, cfg.t.rate); return false; }
       if (!res.ok) { setErr(form, cfg.t.error); return false; }
       if (window.ym && cfg.ym) { try { window.ym(cfg.ym, 'reachGoal', 'lead'); } catch {} }
@@ -164,12 +164,13 @@
   }
 
   // modal
-  function openLead({ source = 'other', subject = '', message = '' } = {}) {
+  function openLead({ source = 'other', subject = '', message = '', ticket = '' } = {}) {
     if (!modal || !modalForm) return;
     $('#leadOk').hidden = true;
     $('.modal__form', modalForm).hidden = false;
     modalForm.elements.source.value = source;
     modalForm.elements.subject.value = subject;
+    if (modalForm.elements.ticket_id) modalForm.elements.ticket_id.value = ticket;
     modalForm.elements.page.value = location.pathname + location.search;
     if (message) modalForm.elements.message.value = message;
     const s = $('#leadSubject');
@@ -181,7 +182,7 @@
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-lead]');
-    if (b) { e.preventDefault(); openLead({ source: b.dataset.source, subject: b.dataset.subject }); return; }
+    if (b) { e.preventDefault(); openLead({ source: b.dataset.source, subject: b.dataset.subject, ticket: b.dataset.ticket }); return; }
     if (e.target.closest('[data-close]')) modal?.close();
     else if (e.target === modal) modal.close();
   });
@@ -337,5 +338,43 @@
       }
     };
     document.body.appendChild(sc);
+  }
+
+  /* ---------- Yandex Metrika maqsadlari ---------- */
+  const goal = (n) => { if (window.ym && cfg.ym) { try { window.ym(cfg.ym, 'reachGoal', n); } catch {} } };
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    const h = a.getAttribute('href') || '';
+    if (h.startsWith('tel:')) goal('call');
+    else if (/t\.me|telegram/i.test(h)) goal('telegram');
+    else if (/wa\.me|whatsapp/i.test(h)) goal('whatsapp');
+    else if (a.classList.contains('btn--gold') && a.target === '_blank') goal('buy');
+  });
+
+  /* ---------- cookie xabari ---------- */
+  const ck = $('#cookie');
+  try {
+    if (ck && !localStorage.getItem('ua_cookie')) {
+      ck.hidden = false;
+      $('#cookieOk').addEventListener('click', () => { ck.hidden = true; try { localStorage.setItem('ua_cookie', '1'); } catch {} });
+    }
+  } catch {}
+
+  /* ---------- PWA: service worker ---------- */
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  }
+
+  /* ---------- Telegram Mini App ---------- */
+  if (/tgWebApp/i.test(location.hash + location.search) || /Telegram/i.test(navigator.userAgent)) {
+    const tg = document.createElement('script');
+    tg.src = 'https://telegram.org/js/telegram-web-app.js';
+    tg.onload = () => {
+      const w = window.Telegram && window.Telegram.WebApp;
+      if (!w) return;
+      try { w.ready(); w.expand(); w.setHeaderColor('#0b3c8c'); document.documentElement.classList.add('in-tg'); } catch {}
+    };
+    document.head.appendChild(tg);
   }
 })();

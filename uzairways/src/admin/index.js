@@ -70,6 +70,10 @@ export async function handleAdmin(request, env, ctx, url) {
     if (path === 'ai/translate' && method === 'POST') return aiTranslate(request, env, user);
     if (path === 'ai/image' && method === 'POST') return aiImage(request, env, user);
     if (path === 'tickets/bulk' && method === 'POST') return ticketsBulk(request, env);
+    if (path === 'tickets/import' && method === 'POST') return ticketsImport(request, env);
+    if (path === 'backup' && method === 'GET') return backupDownload(env);
+    if (path === 'backup/list' && method === 'GET') return apiOk({ keys: env.STATIC ? (await env.STATIC.list({ prefix: 'backup/' })).keys.map((k) => k.name).sort().reverse() : [] });
+    if (path === 'backup/save' && method === 'POST') { const { saveBackup } = await import('../lib/alerts.js'); return apiOk({ key: await saveBackup(env) }); }
     if (seg[0] === 'leads') return leads(request, env, url, seg, method);
     if (seg[0] === 'users') return users(request, env, seg, method, user);
     if (seg[0] === 's' && seg[1]) return single(request, env, seg[1], method);
@@ -475,6 +479,12 @@ async function leads(request, env, url, seg, method) {
       if (!STATUSES.includes(b.status)) return apiErr('Status noto‘g‘ri.');
       binds.push(b.status); sets.push(`status = ?${binds.length}`);
     }
+    if (b.sale_amount !== undefined) { const n = parseInt(b.sale_amount, 10); binds.push(Number.isInteger(n) && n >= 0 ? n : null); sets.push(`sale_amount = ?${binds.length}`); }
+    if (b.status === 'sold') {
+      // sotilganda biriktirilgan chiptaning bo'sh o'rinlari 1 taga kamayadi (faqat birinchi marta)
+      const cur = await env.DB.prepare('SELECT status, ticket_id FROM leads WHERE id = ?1').bind(id).first();
+      if (cur && cur.status !== 'sold' && cur.ticket_id) await env.DB.prepare('UPDATE tickets SET seats = MAX(seats - 1, 0) WHERE id = ?1 AND seats IS NOT NULL').bind(cur.ticket_id).run();
+    }
     if (b.admin_note !== undefined) { binds.push(trimOrNull(b.admin_note, 2000)); sets.push(`admin_note = ?${binds.length}`); }
     if (!sets.length) return apiOk({ ok: true });
     binds.push(id);
@@ -552,6 +562,37 @@ export function toBase64(buf) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+async function backupDownload(env) {
+  const { buildBackup } = await import('../lib/alerts.js');
+  const data = await buildBackup(env);
+  return new Response(JSON.stringify(data), { headers: { ...baseHeaders, 'content-type': 'application/json', 'content-disposition': `attachment; filename="backup-${data.created_at.slice(0, 10)}.json"` } });
+}
+
+// CSV/matn orqali chiptalarni kiritish: "MOW,TAS,2027-03-10,09:30,13:10,HY 602,21900,RUB,10"
+async function ticketsImport(request, env) {
+  const b = await body(request);
+  const lines = String(b.text ?? '').split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !/^(from|qayerdan|#)/i.test(x)).slice(0, 500);
+  if (!lines.length) return apiErr('Matn bo‘sh.');
+  const def = RESOURCES.tickets, stmts = [], errors = [];
+  lines.forEach((line, i) => {
+    const c = line.split(/[,;\t]/).map((x) => x.trim());
+    const [from, to, date, dep, arr, fn, price, cur, seats] = c;
+    const { values, missing } = buildValues(def.fields, {
+      from_code: from, to_code: to, depart_date: date, depart_time: dep, arrive_time: arr, flight_number: fn,
+      airline: (fn || '').split(' ')[0].slice(0, 3).toUpperCase() || 'HY', airline_name: 'Uzbekistan Airways',
+      price: String(price ?? '').replace(/\s/g, ''), currency: (cur || 'RUB').toUpperCase(), seats, cabin: 'economy', direct: '1', refundable: '0',
+    });
+    if (missing.length) { errors.push(`${i + 1}-qator: ${missing.join(', ')}`); return; }
+    applyCities(def.fields, values);
+    values.is_active = 1;
+    const cols = Object.keys(values);
+    stmts.push(env.DB.prepare(`INSERT INTO tickets (${cols.join(',')}) VALUES (${cols.map((_, k) => '?' + (k + 1)).join(',')})`).bind(...cols.map((k) => values[k])));
+  });
+  if (errors.length) return apiErr(errors.slice(0, 5).join('; '), 422);
+  for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  return apiOk({ added: stmts.length }, 201);
 }
 
 async function storeMedia(env, buf, kind) {

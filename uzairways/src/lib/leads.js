@@ -1,8 +1,8 @@
 // Arizalar: tekshirish, saqlash va Telegramga xabar yuborish
 import { clientIp, rateLimit, trimOrNull } from './util.js';
 
-export const SOURCES = ['contact', 'offer', 'ticket', 'direction', 'schedule', 'callback', 'news', 'other'];
-export const STATUSES = ['new', 'in_progress', 'done', 'spam'];
+export const SOURCES = ['contact', 'alert', 'offer', 'ticket', 'direction', 'schedule', 'callback', 'news', 'other'];
+export const STATUSES = ['new', 'in_progress', 'sold', 'done', 'lost', 'spam'];
 const PHONE_RE = /^[0-9+()\-\s]{7,40}$/;
 export const HONEYPOT = 'website';
 
@@ -18,7 +18,8 @@ export function validateLead(input) {
   if (!phone || !PHONE_RE.test(phone)) errors.phone = ['phone_invalid'];
   if (source && !SOURCES.includes(source)) errors.source = ['source_invalid'];
   if (Object.keys(errors).length) return { errors };
-  return { data: { name, phone, message, subject, page, source: source || null } };
+  const tid = parseInt(input.ticket_id, 10);
+  return { data: { name, phone, message, subject, page, source: source || null, ticket_id: Number.isInteger(tid) && tid > 0 ? tid : null } };
 }
 
 /** Taqdim etilgan so'rovni (JSON yoki form) oddiy obyektga aylantiradi */
@@ -45,8 +46,8 @@ export async function createLead(env, ctx, request, input) {
   if (errors) return { ok: false, status: 422, errors };
 
   const res = await env.DB.prepare(
-    `INSERT INTO leads (name, phone, comment, source, subject, page, status, ip) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'new', ?7)`
-  ).bind(data.name, data.phone, data.message, data.source, data.subject, data.page, ip).run();
+    `INSERT INTO leads (name, phone, comment, source, subject, page, status, ip, ticket_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'new', ?7, ?8)`
+  ).bind(data.name, data.phone, data.message, data.source, data.subject, data.page, ip, data.ticket_id).run();
 
   const id = res.meta?.last_row_id;
   ctx.waitUntil(notifyTelegram(env, { id, ...data }).catch(() => {}));

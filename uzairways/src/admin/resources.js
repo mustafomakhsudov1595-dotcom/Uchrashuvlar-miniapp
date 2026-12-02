@@ -98,6 +98,26 @@ export const RESOURCES = {
       i18n('note', 'Izoh (ixtiyoriy)', 'textarea', { rows: 2 }), f('image', 'Rasm (ixtiyoriy)', 'image'),
     ],
   },
+  reviews: {
+    table: 'reviews', title: 'Mijoz sharhlari', single: 'sharh', sortable: true, toggle: true, order: 'sort ASC, id DESC',
+    list: ['name', 'text'],
+    fields: [
+      f('name', 'Mijoz ismi', 'text', { req: true, max: 80 }),
+      f('rating', 'Baho (1–5)', 'select', { options: ['5', '4', '3', '2', '1'], req: true }),
+      f('source', 'Manba', 'select', { options: ['yandex', 'google', '2gis', 'telegram', 'site'], labels: { yandex: 'Yandex Xaritalar', google: 'Google Maps', '2gis': '2GIS', telegram: 'Telegram', site: 'Sayt' } }),
+      f('date', 'Sana', 'date'),
+      i18n('text', 'Sharh matni', 'textarea', { req: true, rows: 4 }),
+    ],
+  },
+  price_alerts: {
+    table: 'price_alerts', title: 'Narx kuzatuvlari', single: 'kuzatuv', sortable: false, toggle: true, order: 'id DESC', readonlyList: true,
+    list: ['from_code', 'to_code', 'phone'],
+    fields: [
+      f('name', 'Mijoz ismi', 'text', { req: true, max: 100 }), f('phone', 'Telefon', 'text', { req: true, max: 40 }),
+      f('from_code', 'Qayerdan', 'city', { req: true }), f('to_code', 'Qayerga', 'city', { req: true }),
+      f('max_price', 'Shu narxgacha (ixtiyoriy)', 'number'),
+    ],
+  },
   news: {
     table: 'news', title: 'Yangiliklar', single: 'yangilik', sortable: false, toggle: true, order: 'date DESC, id DESC',
     list: ['image', 'name', 'date'],

@@ -317,3 +317,20 @@ export async function getTicketFilters(env, lang) {
   const arr = (m) => [...m.entries()].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name));
   return { from: arr(f), to: arr(t2) };
 }
+
+// ---------- sharhlar ----------
+export async function getReviews(env, lang, limit = 12) {
+  const rows = await all(env, 'SELECT * FROM reviews WHERE is_active = 1 ORDER BY sort ASC, id DESC LIMIT ?1', limit);
+  return rows.map((r) => ({ id: r.id, name: r.name, rating: Math.min(5, Math.max(1, r.rating || 5)), source: txt(r.source), date: txt(r.date), text: txt(loc(r, 'text', lang)) })).filter((r) => r.text);
+}
+
+/** Yo'nalish bo'yicha kunlar kalendari: har sana uchun eng arzon chipta */
+export async function getPriceCalendar(env, lang, from, to) {
+  const today = todayTashkent();
+  const rows = await all(
+    env,
+    `SELECT depart_date AS d, MIN(price) AS p, currency AS c FROM tickets WHERE is_active = 1 AND from_code = ?1 AND to_code = ?2 AND depart_date >= ?3 GROUP BY depart_date, currency ORDER BY depart_date LIMIT 90`,
+    from, to, today
+  );
+  return rows.map((r) => ({ date: r.d, price: r.p, text: fmtMoney(r.p, r.c, lang) }));
+}
