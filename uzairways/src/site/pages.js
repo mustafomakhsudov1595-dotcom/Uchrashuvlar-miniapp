@@ -141,7 +141,7 @@ export async function home({ env, lang, site, base }) {
     .join('');
 
   const hero = `<section class="hero" id="top">
-    <div class="hero__stage">${slideHtml}</div>
+    <div class="hero__stage">${slideHtml}${heroSlides.length > 1 ? `<div class="dots" role="tablist">${heroSlides.map((_, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-slide="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div>
     <div class="wrap hero__art-wrap">
       <div class="hero__art">
         <div class="mapcard">
@@ -153,7 +153,6 @@ export async function home({ env, lang, site, base }) {
         ${stats[1] ? `<div class="chip chip--b"><b dir="ltr">${esc(stats[1].value)}${esc(stats[1].suffix)}</b><span>${esc(stats[1].label ?? '')}</span></div>` : ''}
       </div>
     </div>
-    ${heroSlides.length > 1 ? `<div class="dots" role="tablist">${heroSlides.map((_, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-slide="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}
     <a class="scrollcue" href="#search" aria-label="${esc(t('home.scroll', lang))}"><span>${esc(t('home.scroll', lang))}</span><i></i></a>
   </section>
   <div class="searchband" id="search"><div class="wrap">
@@ -187,7 +186,7 @@ export async function home({ env, lang, site, base }) {
   const featSec = features.length
     ? `<section class="sec sec--ivory"><div class="wrap">
       ${head(t('home.why', lang))}
-      <div class="grid3">${features
+      <div class="grid3 rail">${features
         .map(
           (f, i) => `<article class="feat reveal"${stagger(i)}><span class="feat__n">0${i + 1}</span><div class="feat__ic">${icon(f.icon ?? 'plane', 26)}</div><h3 dir="auto">${esc(f.title ?? '')}</h3><p dir="auto">${esc(f.text ?? '')}</p></article>`
         )
@@ -205,12 +204,12 @@ export async function home({ env, lang, site, base }) {
   const dirSec = `<section class="sec" id="directions"><div class="wrap">
     ${head(t('home.directions', lang), t('home.directions_sub', lang), L(lang, '/directions'), t('cta.all_directions', lang))}
     ${dirs.categories.length > 1 ? `<div class="pills" role="tablist"><button type="button" class="on" data-filter-cat="">${esc(t('home.all', lang))}</button>${dirs.categories.map((c) => `<button type="button" data-filter-cat="${c.id}">${esc(c.name)}</button>`).join('')}</div>` : ''}
-    ${dirs.directions.length ? `<div class="bento" id="dirGrid">${dirs.directions.map((d, i) => dirCard(d, lang, i)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
+    ${dirs.directions.length ? `<div class="bento rail" id="dirGrid">${dirs.directions.map((d, i) => dirCard(d, lang, i)).join('')}</div>` : emptyBox(t('dir.empty', lang))}
   </div></section>`;
 
   const offerSec = `<section class="sec sec--ivory sec--offers" id="offers"><div class="wrap">
     ${head(t('home.offers', lang), t('home.offers_sub', lang), L(lang, '/offers'), t('cta.all_offers', lang))}
-    ${offers.length ? `<div class="grid-pass">${offers.map((o, i) => offerCard(o, lang, i)).join('')}</div>` : emptyBox(t('offer.empty', lang))}
+    ${offers.length ? `<div class="grid-pass rail">${offers.map((o, i) => offerCard(o, lang, i)).join('')}</div>` : emptyBox(t('offer.empty', lang))}
   </div></section>`;
 
   const introImg = site.intro.image || pages.abouts?.image;
@@ -234,7 +233,7 @@ export async function home({ env, lang, site, base }) {
   const newsSec = news.items.length
     ? `<section class="sec sec--ivory"><div class="wrap">
       ${head(t('home.news', lang), null, L(lang, '/news'), t('cta.all_news', lang))}
-      <div class="news-grid">${news.items.map((n, i) => newsCard(n, lang, i)).join('')}</div>
+      <div class="news-grid rail">${news.items.map((n, i) => newsCard(n, lang, i)).join('')}</div>
     </div></section>`
     : '';
 

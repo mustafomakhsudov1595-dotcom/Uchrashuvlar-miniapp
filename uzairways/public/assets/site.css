@@ -608,3 +608,116 @@ p { margin: 0 0 1em; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .js .reveal, .slide .eyebrow, .slide h1, .slide .lead, .slide .hero__btns { opacity: 1; transform: none; }
 }
+
+/* =====================================================================
+   TELEFON (phone-first) — ilova kabi pastki panel, butun ekranli menyu,
+   surib ko'riladigan kartochkalar, pastdan chiqadigan forma
+   ===================================================================== */
+.hero__stage { position: relative; }
+.progress { inset-block-start: 0; inset-inline-start: 0; inset-inline-end: auto; width: calc(var(--p, 0) * 100%); transform: none !important; }
+.progress::after { content: ''; position: absolute; inset-inline-end: -12px; top: -9px; width: 24px; height: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23F6DFA4'%3E%3Cpath d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E") center / contain no-repeat; transform: rotate(90deg); filter: drop-shadow(0 0 7px rgba(246, 223, 164, .9)); }
+[dir='rtl'] .progress::after { transform: rotate(-90deg); }
+.tabbar { display: none; }
+
+@media (max-width: 1180px) {
+  .hero { display: flex; flex-direction: column; }
+  .hero__stage { min-height: clamp(540px, 82svh, 720px); }
+  .hero__art-wrap { display: block; position: relative; inset: auto; padding: 0 0 64px; margin-top: -140px; z-index: 5; pointer-events: auto; }
+  .hero__art { width: 100%; max-width: 540px; margin-inline: auto; animation: none; }
+  .chip { padding: 9px 15px; }
+  .chip b { font-size: 26px; }
+  .chip--a { inset-inline-end: 14px; bottom: -34px; }
+  .chip--b { inset-inline-end: 14px; top: -24px; }
+  .slide__in { padding-block: calc(var(--hdr) + 36px) 160px; }
+  .searchband { margin-top: 0; padding-bottom: 54px; background: var(--ink-900); }
+  .scrollcue { display: none !important; }
+}
+
+@media (max-width: 960px) {
+  .ftr { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .fab { display: none !important; }
+
+  /* butun ekranli menyu */
+  .brand, .hdr__r { position: relative; z-index: 3; }
+  .nav { position: fixed; top: 0; inset-inline: 0; height: 100dvh; max-height: none; z-index: 2; margin: 0; padding: calc(var(--hdr) + 26px) 28px 48px; align-items: stretch; justify-content: flex-start; gap: 0; counter-reset: nv; overflow: auto; transform: none; opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility .45s; background: radial-gradient(80% 45% at 100% 0, rgba(233, 196, 106, .16), transparent 60%), radial-gradient(70% 40% at 0 100%, rgba(46, 196, 182, .1), transparent 60%), var(--ink-950); }
+  .hdr.open .nav { opacity: 1; visibility: visible; transform: none; }
+  .nav > a { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; font: 600 clamp(32px, 9vw, 46px)/1.1 var(--serif); color: #fff; border-bottom: 1px solid rgba(233, 196, 106, .15); opacity: 0; transform: translateY(24px); }
+  .nav > a::before { content: counter(nv, decimal-leading-zero); counter-increment: nv; order: 2; font: 700 12px var(--font); letter-spacing: .16em; color: var(--gold-500); }
+  .nav > a.on { color: var(--gold-300); }
+  .hdr.open .nav > a { animation: rise .65s var(--ease) forwards; animation-delay: calc(var(--k, 0) * 55ms + 140ms); }
+  .nav > a:nth-child(1) { --k: 0; } .nav > a:nth-child(2) { --k: 1; } .nav > a:nth-child(3) { --k: 2; } .nav > a:nth-child(4) { --k: 3; }
+  .nav > a:nth-child(5) { --k: 4; } .nav > a:nth-child(6) { --k: 5; } .nav > a:nth-child(7) { --k: 6; }
+  .nav__mob { display: grid; gap: 20px; margin-top: 30px; opacity: 0; }
+  .hdr.open .nav__mob { animation: rise .7s var(--ease) .55s forwards; }
+  .nav__mob .lang { justify-self: start; }
+  .nav__mob .lang a { padding: 8px 14px; font-size: 13px; }
+  .nav__mob .socials { margin: 0; }
+
+  /* pastki panel */
+  .tabbar { display: grid; grid-template-columns: 1fr 1fr 74px 1fr 1fr; align-items: center; position: fixed; inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 95; height: 66px; padding: 0 6px; background: rgba(10, 17, 36, .86); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); border-radius: 28px; box-shadow: 0 22px 55px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(233, 196, 106, .28); }
+  .tabbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 66px; font-size: 10.5px; font-weight: 700; color: rgba(255, 255, 255, .62); letter-spacing: .01em; text-align: center; line-height: 1.1; transition: color .25s; -webkit-tap-highlight-color: transparent; }
+  .tabbar a span { max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabbar a.on { color: var(--gold-300); }
+  .tabbar a.on::before { content: ''; position: absolute; top: 0; width: 26px; height: 3px; border-radius: 0 0 5px 5px; background: var(--gold-400); box-shadow: 0 0 12px var(--gold-400); }
+  .tabbar .tab--main { justify-self: center; width: 62px; height: 62px; margin-top: -30px; border: 0; border-radius: 50%; display: grid; place-items: center; color: #2a1c00; background: linear-gradient(135deg, var(--gold-300), var(--gold-400) 50%, var(--gold-600)); box-shadow: 0 14px 30px rgba(212, 162, 76, .55), 0 0 0 7px rgba(10, 17, 36, .86), inset 0 1px 0 rgba(255, 255, 255, .6); animation: ring 3.2s infinite; -webkit-tap-highlight-color: transparent; }
+  .tabbar .tab--main:active { transform: scale(.94); }
+}
+
+@media (max-width: 760px) {
+  /* surib ko'riladigan kartochkalar */
+  .rail { display: flex !important; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; margin-inline: -18px; padding: 8px 18px 28px; scroll-padding-inline: 18px; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail > * { scroll-snap-align: start; flex: 0 0 80%; }
+  .bento.rail > .dir { flex-basis: 76%; min-height: 420px !important; }
+  .grid-pass.rail > .pass { flex-basis: 88%; }
+  .news-grid.rail > .news { flex-basis: 80%; grid-column: auto !important; }
+  .news-grid.rail > .news:first-child .news__img { height: 220px; }
+  .grid3.rail > .feat { flex-basis: 78%; }
+  .rail > .reveal { transition-delay: 0s; }
+}
+
+@media (max-width: 640px) {
+  .sec { padding: 64px 0; }
+  .shead { margin-bottom: 30px; }
+  .shead h2 { font-size: clamp(34px, 9.5vw, 44px); }
+  .shead p { font-size: 15.5px; }
+  .pills { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding-inline: 18px; scrollbar-width: none; }
+  .pills::-webkit-scrollbar { display: none; }
+  .pills button { flex: none; }
+  .slide h1 { font-size: clamp(46px, 13.4vw, 66px); line-height: 1; }
+  [dir='rtl'] .slide h1 { font-size: clamp(40px, 11.5vw, 58px); line-height: 1.2; }
+  .slide .lead { font-size: 16.5px; margin-bottom: 26px; }
+  .hero__btns { flex-direction: column; gap: 12px; }
+  .hero__btns .btn { width: 100%; }
+  .eyebrow { font-size: 11px; letter-spacing: .16em; margin-bottom: 16px; }
+  .eyebrow i { width: 26px; }
+  .mapcard { padding: 16px 16px 18px; border-radius: 26px; }
+  .mapcard p { padding-inline-end: 118px; font-size: 13px; }
+  .searchband { margin-top: 0; }
+  .search { grid-template-columns: 1fr 1fr; gap: 10px; padding: 24px 16px 18px; border-radius: 26px; }
+  .search .sf:nth-of-type(3) { grid-column: 1 / -1; }
+  .search__title b { font-size: 24px; }
+  .sf input { height: 54px; padding-inline-start: 40px; font-size: 16px; }
+  .sf > .ic { inset-inline-start: 13px; bottom: 17px; }
+  .ticker__track { font-size: clamp(48px, 15vw, 70px); }
+  .stats { padding: 64px 0; }
+  .stats__in { grid-template-columns: 1fr 1fr; gap: 28px 0; }
+  .stat__n { font-size: clamp(46px, 14vw, 64px); }
+  .stat + .stat::before { top: 10%; bottom: 10%; }
+  .feat { padding: 30px 24px; }
+  .intro__in { gap: 44px; }
+  .intro h2 { font-size: clamp(34px, 9.4vw, 44px); }
+  .news__img { height: 190px; }
+  .pass__route b { font-size: clamp(34px, 10vw, 44px); }
+  .phero { padding: calc(var(--hdr) + 44px) 0 60px; }
+  .phero h1 { font-size: clamp(38px, 11vw, 54px); }
+  .phero p { font-size: 16.5px; }
+  .modal[open] { place-items: end center; padding: 0; }
+  .modal__box { width: 100%; border-radius: 30px 30px 0 0; padding: 46px 22px calc(26px + env(safe-area-inset-bottom)); animation: sheet .5s var(--ease); max-height: 94dvh; overflow: auto; }
+  .modal__box::after { content: ''; position: absolute; top: 12px; inset-inline-start: 50%; width: 46px; height: 5px; border-radius: 5px; background: var(--line); transform: translateX(-50%); }
+  .modal__box h2 { font-size: 32px; }
+  .btn--lg { padding: 17px 26px; }
+  .contacts__form h2 { font-size: 32px; }
+  .map { height: 320px; }
+}
+@keyframes sheet { from { transform: translateY(100%); } }

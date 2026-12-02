@@ -112,7 +112,8 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
       ${NAV.map(([key, label, p]) => `<a href="${L(lang, p)}" class="${activeKey === key ? 'on' : ''}">${esc(t(label, lang))}</a>`).join('')}
       <div class="nav__mob">
         ${langSwitch(lang, path)}
-        ${phone ? `<a class="btn btn--gold btn--block" href="${telHref(phone)}">${icon('phone', 18)} ${esc(phone)}</a>` : ''}
+        ${phone ? `<a class="btn btn--gold btn--block btn--lg" href="${telHref(phone)}">${icon('phone', 18)} <span dir="ltr">${esc(phone)}</span></a>` : ''}
+        <div class="socials">${socialLinks(site)}</div>
       </div>
     </nav>
     <div class="hdr__r">
@@ -150,6 +151,14 @@ ${body}
   </div>
   <div class="ftr__bar"><div class="wrap">© ${new Date().getFullYear()} ${esc(siteName)}. ${esc(t('footer.rights', lang))}</div></div>
 </footer>
+
+<nav class="tabbar" aria-label="${esc(t('nav.menu', lang))}">
+  <a href="${L(lang, '/')}" class="${activeKey === 'home' ? 'on' : ''}">${icon('home', 22)}<span>${esc(t('nav.home', lang))}</span></a>
+  <a href="${L(lang, '/directions')}" class="${activeKey === 'directions' ? 'on' : ''}">${icon('compass', 22)}<span>${esc(t('nav.directions', lang))}</span></a>
+  <button class="tab tab--main" type="button" data-lead data-source="other" aria-label="${esc(t('cta.request', lang))}">${icon('plane', 26, 'rot')}</button>
+  <a href="${L(lang, '/schedule')}" class="${activeKey === 'schedule' ? 'on' : ''}">${icon('clock', 22)}<span>${esc(t('nav.schedule', lang))}</span></a>
+  ${phone ? `<a href="${telHref(phone)}">${icon('phone', 22)}<span>${esc(t('cta.call', lang))}</span></a>` : `<a href="${L(lang, '/contacts')}" class="${activeKey === 'contacts' ? 'on' : ''}">${icon('mail', 22)}<span>${esc(t('nav.contacts', lang))}</span></a>`}
+</nav>
 
 <div class="fab" aria-label="${esc(t('footer.contacts', lang))}">
   ${safeUrl(site.social.telegram) ? `<a class="fab__b fab__tg" href="${esc(safeUrl(site.social.telegram))}" target="_blank" rel="noopener" aria-label="Telegram">${icon('telegram', 24)}</a>` : ''}
