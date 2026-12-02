@@ -1,4 +1,4 @@
-// build: 1796236470 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796236596 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings, runOnce } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -63,6 +63,33 @@ export class Core extends DurableObject {
   // Vaqtinchalik tekshiruv yo'li: guruhlar holati va tahlil natijasi. DIAG_KEY sirri o'chirilsa ishlamaydi.
   async diag(url, request) {
     const rows = (sql, ...a) => this.db.prepare(sql).all(...a);
+    // Bir martalik ma'lumot ko'chirish (eski hisobdan yangisiga): faqat ro'yxatdagi jadvallar; o'qish /diag/dump, yozish /diag/load. DIAG_KEY bilan; ish tugagach sir o'chiriladi
+    const MOVE = ['users', 'vehicles', 'listings', 'favorites', 'messages', 'subscriptions', 'receipts', 'groups', 'saved_filters', 'listing_events', 'settings', 'places'];
+    if (url.pathname === '/diag/dump') {
+      const t = url.searchParams.get('table');
+      if (!MOVE.includes(t)) return Response.json({ error: 'jadval ruxsat etilmagan' }, { status: 400 });
+      const after = Number(url.searchParams.get('after')) || 0, limit = Math.min(Number(url.searchParams.get('limit')) || 200, 500);
+      return Response.json({ rows: rows(`SELECT rowid AS _r, * FROM ${t} WHERE rowid > ? ORDER BY rowid LIMIT ${limit}`, after), cols: rows(`PRAGMA table_info(${t})`).map((c) => c.name), fks: rows(`PRAGMA foreign_key_list(${t})`).map((f) => ({ from: f.from, table: f.table })) });
+    }
+    if (url.pathname === '/diag/load' && request.method === 'POST') {
+      const { table: t, rows: data } = await request.json();
+      if (!MOVE.includes(t) || !Array.isArray(data)) return Response.json({ error: 'jadval ruxsat etilmagan' }, { status: 400 });
+      const cols = new Set(rows(`PRAGMA table_info(${t})`).map((c) => c.name));
+      let n = 0;
+      for (const r of data) {
+        const ks = Object.keys(r).filter((k) => cols.has(k));
+        if (!ks.length) continue;
+        const cur = this.db.prepare(`INSERT OR IGNORE INTO ${t} (${ks.join(',')}) VALUES (${ks.map(() => '?').join(',')})`).run(...ks.map((k) => r[k]));
+        n += cur.changes || 0;
+      }
+      return Response.json({ ok: true, inserted: n });
+    }
+    if (url.pathname === '/diag/fill-user' && request.method === 'POST') { // mavjud foydalanuvchining bo'sh maydonlarini to'ldiradi
+      const { id, fields } = await request.json();
+      const OK = ['phone', 'email', 'password_hash', 'name', 'surname', 'role', 'inn', 'org', 'onboarded', 'is_admin', 'referral_code'];
+      for (const k of Object.keys(fields || {}).filter((x) => OK.includes(x))) this.db.prepare(k === 'onboarded' || k === 'is_admin' ? `UPDATE users SET ${k} = MAX(${k}, ?) WHERE id = ?` : `UPDATE users SET ${k} = COALESCE(${k}, ?) WHERE id = ?`).run(fields[k], id);
+      return Response.json({ ok: true });
+    }
     if (url.pathname === '/diag/state') {
       return Response.json({
         groups: rows('SELECT chat_id, title, owner_id, ingest, autopost, created_at FROM groups'),
