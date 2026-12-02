@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import data from './products.json';
+import { calcInstallment } from './installment.js';
 import { MAP_URL, PHONE, PHONE_VIEW, SELLER, SHOP_NAME } from './config.js';
 
-const { brands, products } = data;
+const { brands, products, installment } = data;
+const plan = (p, m) => calcInstallment(p.price, m, installment.monthlyRate);
 const tg = window.Telegram?.WebApp;
 const usd = (n) => '$' + n.toLocaleString('en-US').replace(/,/g, ' ');
 const img = (f) => `./img/${f}`;
@@ -28,11 +30,37 @@ function Specs({ p }) {
     p.color && ['Rangi', p.color],
     p.cond && ['Holati', p.cond],
     p.tag && ['Versiya', p.tag],
+    ...Object.entries(p.specs || {}),
   ].filter(Boolean);
-  if (!rows.length) return null;
   return (
-    <div className="specs">
-      {rows.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
+    <>
+      <h3 className="sh">Xususiyatlari</h3>
+      <div className="specs">
+        {rows.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
+      </div>
+      {!p.specs && <p className="hint left">Batafsil xususiyatlarni sotuvchidan so‘rang: {PHONE_VIEW}</p>}
+    </>
+  );
+}
+
+function Installment({ p, term, setTerm }) {
+  const cur = term ? plan(p, term) : null;
+  return (
+    <div className="inst">
+      <h3 className="sh">💳 Muddatli to‘lov</h3>
+      <p className="docs">📄 {installment.docs}</p>
+      <div className="terms">
+        <button className={!term ? 'on' : ''} onClick={() => setTerm(null)}>Naqd</button>
+        {installment.terms.map((m) => (
+          <button key={m} className={term === m ? 'on' : ''} onClick={() => setTerm(m)}>{m} oy</button>
+        ))}
+      </div>
+      {cur ? (
+        <div className="calc">
+          <div><span>Oyiga</span><b>{usd(cur.monthly)}</b></div>
+          <div><span>Jami ({cur.months} oy)</span><b>{usd(cur.total)}</b></div>
+        </div>
+      ) : <p className="hint left">Muddatni tanlang — oylik to‘lov hisoblanadi.</p>}
     </div>
   );
 }
@@ -57,7 +85,8 @@ function Card({ p, onOpen }) {
   );
 }
 
-function Order({ p, onClose }) {
+function Order({ p, term: t0, onClose }) {
+  const [term, setTerm] = useState(t0);
   const u = tg?.initDataUnsafe?.user;
   const [f, setF] = useState({ name: [u?.first_name, u?.last_name].filter(Boolean).join(' '), phone: '', note: '' });
   const [done, setDone] = useState(false);
@@ -65,7 +94,7 @@ function Order({ p, onClose }) {
 
   const submit = () => {
     haptic('medium');
-    const payload = JSON.stringify({ id: p.id, name: f.name.trim(), phone: f.phone.trim(), note: f.note.trim() });
+    const payload = JSON.stringify({ id: p.id, term, name: f.name.trim(), phone: f.phone.trim(), note: f.note.trim() });
     try {
       if (tg?.sendData) { tg.sendData(payload); return; } // buyurtmani botga yuboradi va ilovani yopadi
     } catch {}
@@ -89,6 +118,7 @@ function Order({ p, onClose }) {
     <Sheet onClose={onClose}>
       <h2>📋 Buyurtma</h2>
       <div className="order-p"><img src={img(p.img)} alt="" /><div><div className="name">{p.name}</div><b>{usd(p.price)}</b></div></div>
+      <Installment p={p} term={term} setTerm={setTerm} />
       <label>Ismingiz<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ism familiya" /></label>
       <label>Telefon<input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="+998 90 123 45 67" /></label>
       <label>Izoh (ixtiyoriy)<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Masalan: ertaga olib ketaman" /></label>
@@ -99,14 +129,16 @@ function Order({ p, onClose }) {
 }
 
 function Detail({ p, onClose, onOrder }) {
+  const [term, setTerm] = useState(null);
   return (
     <Sheet onClose={onClose}>
       <div className="dimg"><img src={img(p.img)} alt={p.name} /></div>
       <h2>{p.name}</h2>
       <b className="bigprice">{usd(p.price)}</b>
+      <Installment p={p} term={term} setTerm={setTerm} />
       <Specs p={p} />
       <div className="btns">
-        <button className="add big" onClick={() => onOrder(p)}>Buyurtma berish</button>
+        <button className="add big" onClick={() => onOrder(p, term)}>Buyurtma berish</button>
         <a className="add big ghost" href={`tel:${PHONE}`}>📞 Qo‘ng‘iroq</a>
       </div>
     </Sheet>
@@ -131,6 +163,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(null);
   const [order, setOrder] = useState(null);
+  const [orderTerm, setOrderTerm] = useState(null);
 
   const list = useMemo(
     () => products.filter((p) => (brand === 'all' || p.brand === brand) && p.name.toLowerCase().includes(query.trim().toLowerCase())),
@@ -160,8 +193,8 @@ export default function App() {
         <p className="demo">Narxlar dollarda ($). Rasmlar — namuna (Wikimedia Commons).</p>
       </main>
 
-      {open && !order && <Detail p={open} onClose={() => setOpen(null)} onOrder={(p) => setOrder(p)} />}
-      {order && <Order p={order} onClose={() => { setOrder(null); setOpen(null); }} />}
+      {open && !order && <Detail p={open} onClose={() => setOpen(null)} onOrder={(p, t) => { setOrderTerm(t); setOrder(p); }} />}
+      {order && <Order p={order} term={orderTerm} onClose={() => { setOrder(null); setOpen(null); }} />}
     </div>
   );
 }

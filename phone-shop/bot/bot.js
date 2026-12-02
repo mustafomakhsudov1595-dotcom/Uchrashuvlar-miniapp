@@ -2,6 +2,7 @@
 // .env fayl bo'lsa, o'qiladi (.env gitga yuklanmaydi).
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { calcInstallment } from '../src/installment.js';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 try {
@@ -15,7 +16,7 @@ const { BOT_TOKEN, ADMIN_CHAT_ID, WEBAPP_URL } = process.env;
 if (!BOT_TOKEN) { console.error('BOT_TOKEN topilmadi. .env.example ga qarang.'); process.exit(1); }
 if (!WEBAPP_URL) console.warn('Diqqat: WEBAPP_URL berilmagan — Do‘kon tugmasi ishlamaydi.');
 
-const { products } = JSON.parse(fs.readFileSync(dir + 'src/products.json', 'utf8'));
+const { products, installment } = JSON.parse(fs.readFileSync(dir + 'src/products.json', 'utf8'));
 const API = `https://api.telegram.org/bot${BOT_TOKEN}/`;
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const usd = (n) => '$' + n.toLocaleString('en-US').replace(/,/g, ' ');
@@ -40,8 +41,12 @@ async function onMessage(m) {
     const p = products.find((x) => x.id === Number(o.id)); // narxni serverda qayta aniqlaymiz
     if (!p) return;
     const u = m.from;
+    const months = installment.terms.includes(Number(o.term)) ? Number(o.term) : null; // faqat ruxsat etilgan muddat
+    const pay = months
+      ? (({ monthly, total }) => `💳 Muddatli to‘lov: <b>${months} oy</b> · oyiga <b>${usd(monthly)}</b> (jami ${usd(total)})\n📄 ${installment.docs}`)(calcInstallment(p.price, months, installment.monthlyRate))
+      : '💵 To‘lov: naqd';
     const text =
-      `🛒 <b>Yangi buyurtma</b>\n\n📱 <b>${esc(p.name)}</b>${p.mem ? ' · ' + esc(p.mem) : ''}${p.color ? ' · ' + esc(p.color) : ''}\n💰 ${usd(p.price)}\n\n` +
+      `🛒 <b>Yangi buyurtma</b>\n\n📱 <b>${esc(p.name)}</b>${p.mem ? ' · ' + esc(p.mem) : ''}${p.color ? ' · ' + esc(p.color) : ''}\n💰 ${usd(p.price)}\n${pay}\n\n` +
       `👤 ${esc(String(o.name).slice(0, 100))}\n📞 ${esc(String(o.phone).slice(0, 30))}` +
       (o.note ? `\n💬 ${esc(String(o.note).slice(0, 300))}` : '') +
       `\n\n🔗 Telegram: ${u.username ? '@' + esc(u.username) : `<a href="tg://user?id=${u.id}">${esc(u.first_name)}</a>`} (id ${u.id})`;

@@ -36,7 +36,20 @@
    "cond": "Yangi",
    "tag": "CH/A",
    "img": "iphone-17-pro.jpg",
-   "hit": true
+   "hit": true,
+   "specs": {
+    "Ekran": "6.3″ OLED (2622×1206), ProMotion 120 Hz, Always-On",
+    "Protsessor": "Apple A19 Pro",
+    "Asosiy kamera": "48 MP Fusion + 48 MP keng burchak + 48 MP teleobyektiv (8x optik sifatli zoom)",
+    "Old kamera": "18 MP Center Stage",
+    "Aloqa": "5G, Wi-Fi 7, Bluetooth 6",
+    "Himoya": "IP68 (suv va changdan)"
+   },
+   "hl": [
+    "A19 Pro",
+    "48 MP",
+    "120 Hz OLED"
+   ]
   },
   {
    "id": 2,
@@ -47,7 +60,20 @@
    "cond": "Yangi",
    "tag": "CH/A",
    "img": "iphone-17-pro-max.jpg",
-   "hit": true
+   "hit": true,
+   "specs": {
+    "Ekran": "6.9″ OLED (2868×1320), ProMotion 120 Hz, Always-On",
+    "Protsessor": "Apple A19 Pro",
+    "Asosiy kamera": "48 MP Fusion + 48 MP keng burchak + 48 MP teleobyektiv (8x optik sifatli zoom)",
+    "Old kamera": "18 MP Center Stage",
+    "Aloqa": "5G, Wi-Fi 7, Bluetooth 6",
+    "Himoya": "IP68 (suv va changdan)"
+   },
+   "hl": [
+    "A19 Pro",
+    "6.9″ OLED",
+    "48 MP"
+   ]
   },
   {
    "id": 3,
@@ -55,14 +81,30 @@
    "name": "X9 E Pro",
    "price": 520,
    "mem": "8/256 GB",
-   "img": "x9-e-pro.jpg"
+   "img": "x9-e-pro.jpg",
+   "hl": [
+    "8/256 GB"
+   ]
   },
   {
    "id": 4,
    "brand": "honor",
    "name": "Honor 600 Lite",
    "price": 400,
-   "img": "honor-600-lite.jpg"
+   "img": "honor-600-lite.jpg",
+   "specs": {
+    "Ekran": "6.6″ AMOLED (1200×2600), 120 Hz",
+    "Protsessor": "MediaTek Dimensity 7100 Elite",
+    "Asosiy kamera": "108 MP + 5 MP keng burchak",
+    "Old kamera": "16 MP",
+    "Batareya": "6520 mAh",
+    "Zaryad": "45 W tez zaryad"
+   },
+   "hl": [
+    "108 MP",
+    "6520 mAh",
+    "120 Hz"
+   ]
   },
   {
    "id": 5,
@@ -71,7 +113,22 @@
    "price": 470,
    "mem": "8/256 GB",
    "cond": "Yangi",
-   "img": "galaxy-a57.jpg"
+   "img": "galaxy-a57.jpg",
+   "specs": {
+    "Ekran": "6.7″ Super AMOLED Plus (1080×2340)",
+    "Protsessor": "Exynos 1680 (4 nm)",
+    "Asosiy kamera": "50 MP (OIS) + 12 MP keng burchak + 5 MP makro",
+    "Old kamera": "12 MP",
+    "Batareya": "5000 mAh",
+    "Zaryad": "45 W tez zaryad",
+    "Himoya": "IP68",
+    "Tizim": "Android 16, One UI 8"
+   },
+   "hl": [
+    "50 MP",
+    "5000 mAh",
+    "45 W"
+   ]
   },
   {
    "id": 6,
@@ -79,7 +136,22 @@
    "name": "Samsung Galaxy A27",
    "price": 350,
    "mem": "8/256 GB",
-   "img": "galaxy-a27.jpg"
+   "img": "galaxy-a27.jpg",
+   "specs": {
+    "Ekran": "6.7″ Super AMOLED (1080×2340), 120 Hz",
+    "Protsessor": "Snapdragon 6 Gen 3 (4 nm)",
+    "Asosiy kamera": "50 MP (OIS) + 5 MP keng burchak + 2 MP makro",
+    "Old kamera": "12 MP",
+    "Batareya": "5000 mAh",
+    "Zaryad": "25 W",
+    "Himoya": "IP64",
+    "Boshqa": "microSD slot, eSIM"
+   },
+   "hl": [
+    "50 MP OIS",
+    "5000 mAh",
+    "120 Hz"
+   ]
   },
   {
    "id": 7,
@@ -87,7 +159,33 @@
    "name": "Samsung Galaxy A18",
    "price": 220,
    "mem": "4/128 GB",
-   "img": "galaxy-a18.jpg"
+   "img": "galaxy-a18.jpg",
+   "specs": {
+    "Ekran": "6.7″ Super AMOLED (1080×2340), 90 Hz",
+    "Protsessor": "Exynos 1610",
+    "Asosiy kamera": "50 MP + 5 MP keng burchak + 2 MP makro",
+    "Old kamera": "13 MP",
+    "Batareya": "5000 mAh",
+    "Zaryad": "25 W",
+    "Boshqa": "4G, microSD slot"
+   },
+   "hl": [
+    "50 MP",
+    "5000 mAh",
+    "microSD"
+   ]
   }
- ]
+ ],
+ "installment": {
+  "terms": [
+   3,
+   6,
+   9,
+   12,
+   18,
+   24
+  ],
+  "monthlyRate": 0.02,
+  "docs": "Faqat 1 ta pasport"
+ }
 }
