@@ -35,7 +35,7 @@
    "color": "Silver",
    "cond": "Yangi",
    "tag": "CH/A",
-   "img": "iphone-17-pro.jpg",
+   "img": "iphone-17-pro.webp",
    "hit": true,
    "specs": {
     "Ekran": "6.3″ OLED (2622×1206), ProMotion 120 Hz, Always-On",
@@ -49,7 +49,8 @@
     "A19 Pro",
     "48 MP",
     "120 Hz OLED"
-   ]
+   ],
+   "glow": "#c9d1e4"
   },
   {
    "id": 2,
@@ -59,7 +60,7 @@
    "color": "Silver",
    "cond": "Yangi",
    "tag": "CH/A",
-   "img": "iphone-17-pro-max.jpg",
+   "img": "iphone-17-pro-max.webp",
    "hit": true,
    "specs": {
     "Ekran": "6.9″ OLED (2868×1320), ProMotion 120 Hz, Always-On",
@@ -73,7 +74,8 @@
     "A19 Pro",
     "6.9″ OLED",
     "48 MP"
-   ]
+   ],
+   "glow": "#d6d3c8"
   },
   {
    "id": 3,
@@ -81,17 +83,18 @@
    "name": "X9 E Pro",
    "price": 520,
    "mem": "8/256 GB",
-   "img": "x9-e-pro.jpg",
+   "img": "x9-e-pro.webp",
    "hl": [
-    "8/256 GB"
-   ]
+    "Yangi model"
+   ],
+   "glow": "#e0b9b0"
   },
   {
    "id": 4,
    "brand": "honor",
    "name": "Honor 600 Lite",
    "price": 400,
-   "img": "honor-600-lite.jpg",
+   "img": "honor-600-lite.webp",
    "specs": {
     "Ekran": "6.6″ AMOLED (1200×2600), 120 Hz",
     "Protsessor": "MediaTek Dimensity 7100 Elite",
@@ -104,7 +107,8 @@
     "108 MP",
     "6520 mAh",
     "120 Hz"
-   ]
+   ],
+   "glow": "#aab6e0"
   },
   {
    "id": 5,
@@ -113,7 +117,7 @@
    "price": 470,
    "mem": "8/256 GB",
    "cond": "Yangi",
-   "img": "galaxy-a57.jpg",
+   "img": "galaxy-a57.webp",
    "specs": {
     "Ekran": "6.7″ Super AMOLED Plus (1080×2340)",
     "Protsessor": "Exynos 1680 (4 nm)",
@@ -128,7 +132,8 @@
     "50 MP",
     "5000 mAh",
     "45 W"
-   ]
+   ],
+   "glow": "#5f7bd6"
   },
   {
    "id": 6,
@@ -136,7 +141,7 @@
    "name": "Samsung Galaxy A27",
    "price": 350,
    "mem": "8/256 GB",
-   "img": "galaxy-a27.jpg",
+   "img": "galaxy-a27.webp",
    "specs": {
     "Ekran": "6.7″ Super AMOLED (1080×2340), 120 Hz",
     "Protsessor": "Snapdragon 6 Gen 3 (4 nm)",
@@ -151,7 +156,8 @@
     "50 MP OIS",
     "5000 mAh",
     "120 Hz"
-   ]
+   ],
+   "glow": "#6f86c9"
   },
   {
    "id": 7,
@@ -159,7 +165,7 @@
    "name": "Samsung Galaxy A18",
    "price": 220,
    "mem": "4/128 GB",
-   "img": "galaxy-a18.jpg",
+   "img": "galaxy-a18.webp",
    "specs": {
     "Ekran": "6.7″ Super AMOLED (1080×2340), 90 Hz",
     "Protsessor": "Exynos 1610",
@@ -173,7 +179,8 @@
     "50 MP",
     "5000 mAh",
     "microSD"
-   ]
+   ],
+   "glow": "#6fd0c4"
   }
  ],
  "installment": {
