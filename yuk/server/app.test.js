@@ -263,7 +263,7 @@ test("guruhdagi yuk xabari avtomatik e'longa saqlanadi", async () => {
 
     // Ro'yxatdan o'tmagan odam botni qo'shsa — ulanmaydi, yo'l-yo'riq beriladi
     await bot.handleUpdate({ my_chat_member: { chat, from: { id: 555 }, old_chat_member: { status: 'left' }, new_chat_member: { status: 'administrator' } } });
-    assert.match(lastSay().text, /ro'yxatdan o'ting/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM groups').get().n, 1);          // ro'yxatdan o'tmagan odam qo'shsa ham guruh o'zi ulanadi (tizim egasi bilan)
     assert.equal((await call(1, 'GET', '/groups')).body.length, 0);
 
     // Ro'yxatdan o'tgan foydalanuvchi botni admin qilsa — guruh o'zi ulanadi
@@ -1292,5 +1292,24 @@ test("e'lon vaqti: guruhga yozilgan aniq vaqt va botga tushgan vaqt, nechi minut
     const l = db.prepare("SELECT posted_at, created_at FROM listings WHERE source = 'group'").get();
     assert.equal(new Date(l.posted_at).getTime(), date * 1000);                      // guruhga yozilgan vaqt
     assert.ok(new Date(l.created_at + 'Z').getTime() - date * 1000 > 3000000);       // bot keyinroq qabul qilgan
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("ulanmagan guruhdagi yuk xabari ham o'zi ulanib e'longa saqlanadi (turli yuk turlari)", async () => {
+  const { createBot } = await import('./telegram.js');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ json: async () => ({ ok: true, result: {} }) });
+  try {
+    const db = openDb(':memory:');
+    const bot = createBot('t', '', db, { distance: false });
+    const chat = { id: -4242, type: 'supergroup', title: 'Yangi guruh' };
+    let id = 0;
+    const say = (text) => bot.handleUpdate({ message: { message_id: ++id, date: Math.floor(Date.now() / 1000), from: { id: 900 + id, first_name: 'Odam' }, chat, text } });
+    await say('Buxoro Saraxs yuk bor 22 tonna tent +998901112233');
+    await say('Toshkent Moskva mebel 20 tonna ref kerak +998935551122');
+    await say('Samarqand dan Termizga 3 tonna un, gazel kerak, +998941112233');
+    await say('Assalomu alaykum hammaga');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM groups').get().n, 1);                // guruh o'zi ulandi
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM listings WHERE source = 'group'").get().n, 3);   // 3 ta yuk saqlandi, salomlashuv emas
   } finally { globalThis.fetch = realFetch; }
 });

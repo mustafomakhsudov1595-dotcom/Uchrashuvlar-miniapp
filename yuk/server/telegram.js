@@ -891,9 +891,19 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     return rule;
   }
 
+  // Guruhni avtomatik ulash: egasi — xabar yozgan ro'yxatdan o'tgan odam, bo'lmasa umumiy tizim akkaunti (e'lonlar baribir guruhdan olinadi)
+  function autoConnect(chat, from) {
+    let owner = from && !from.is_bot ? db.prepare('SELECT id FROM users WHERE tg_id = ?').get(from.id) : null;
+    if (!owner) {
+      owner = db.prepare("SELECT id FROM users WHERE email = 'guruhlar@yukfargo.local'").get();
+      if (!owner) { db.prepare("INSERT INTO users (email, name, role, onboarded, lang) VALUES ('guruhlar@yukfargo.local', 'Guruhlar', 'dispatcher', 1, 'uz')").run(); owner = db.prepare("SELECT id FROM users WHERE email = 'guruhlar@yukfargo.local'").get(); }
+    }
+    db.prepare('INSERT OR IGNORE INTO groups (chat_id, title, owner_id) VALUES (?,?,?)').run(chat.id, chat.title || null, owner.id);
+  }
   async function ingest(m, body, edited = false, force = false) {
     const isAnon = m.from?.username === 'GroupAnonymousBot';
     if (!m.from || (m.from.is_bot && !isAnon)) return; // botlarning (shu jumladan o'z) xabarlari e'lon emas
+    if (!db.prepare('SELECT 1 FROM groups WHERE chat_id = ?').get(m.chat.id)) autoConnect(m.chat, m.from); // bot xabarni ko'rayotgan ekan, guruh o'zi ulanadi
     const g = db.prepare('SELECT * FROM groups WHERE chat_id = ? AND ingest = 1').get(m.chat.id);
     if (!g) { opts.onSkip?.(m.chat.id, body, 'group-not-connected'); return; }
     expireGroupListings(db); // eskirgan guruh e'lonlarini yopish (10 daqiqada bir marta)
@@ -1000,11 +1010,9 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (['left', 'kicked'].includes(now)) { db.prepare('DELETE FROM groups WHERE chat_id = ?').run(ev.chat.id); return; }
     if (!['member', 'administrator'].includes(now)) return;
     const owner = db.prepare('SELECT id FROM users WHERE tg_id = ?').get(ev.from.id);
-    const existing = db.prepare('SELECT 1 FROM groups WHERE chat_id = ?').get(ev.chat.id);
-    if (!existing) {
-      if (!owner) return say("Guruhni ulash uchun avval botda ro'yxatdan o'ting (/start), so'ng ilovadagi <b>Menyu → Guruhlar</b> bo'limidan kod olib, shu yerda <b>/connect KOD</b> yozing.");
-      db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (?,?,?)').run(ev.chat.id, ev.chat.title || null, owner.id);
-    }
+    const existing = db.prepare('SELECT owner_id FROM groups WHERE chat_id = ?').get(ev.chat.id);
+    if (!existing) autoConnect(ev.chat, ev.from);
+    else if (owner && db.prepare("SELECT 1 FROM users WHERE id = ? AND email = 'guruhlar@yukfargo.local'").get(existing.owner_id)) db.prepare('UPDATE groups SET owner_id = ? WHERE chat_id = ?').run(owner.id, ev.chat.id); // tizim egasidan haqiqiy foydalanuvchiga o'tadi // ro'yxatdan o'tmagan bo'lsa ham ulanadi: yuklar o'zi saqlanaveradi
     if (now === 'administrator') {
       if (existing && was === 'administrator') return;
       return say("✅ <b>Guruh ulandi.</b>\nEndi guruhga tashlangan yuk va transport xabarlari avtomatik <b>e'lonlarga</b> saqlanadi, ilovadagi e'lonlaringiz esa shu guruhga yuboriladi.");
