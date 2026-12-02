@@ -28,6 +28,11 @@ export const L = (lang, path = '/') => {
 
 const D = {
   // navigatsiya
+  'tab.home': { ru: 'Главная', uz: 'Asosiy', en: 'Home' },
+  'tab.dirs': { ru: 'Города', uz: 'Shaharlar', en: 'Cities' },
+  'tab.schedule': { ru: 'Рейсы', uz: 'Reyslar', en: 'Flights' },
+  'tab.call': { ru: 'Звонок', uz: "Qo'ng'iroq", en: 'Call' },
+  'tab.contacts': { ru: 'Контакты', uz: 'Aloqa', en: 'Contacts' },
   'nav.home': { ru: 'Главная', uz: 'Bosh sahifa', en: 'Home' },
   'nav.directions': { ru: 'Направления', uz: "Yo'nalishlar", en: 'Destinations' },
   'nav.offers': { ru: 'Спецпредложения', uz: 'Maxsus takliflar', en: 'Special offers' },

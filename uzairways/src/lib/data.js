@@ -105,7 +105,7 @@ export async function getPartners(env) {
 export async function getDirections(env, lang, { limit, categoryId } = {}) {
   const rows = await all(
     env,
-    `SELECT d.*, c.name_ru AS c_ru, c.name_uz AS c_uz, c.name_en AS c_en, c.sort AS c_sort
+    `SELECT d.*, c.name_ru AS c_ru, c.name_uz AS c_uz, c.name_en AS c_en, c.name_ar AS c_ar, c.sort AS c_sort
        FROM directions d LEFT JOIN direction_categories c ON c.id = d.category_id
       WHERE d.is_active = 1 ORDER BY d.sort ASC, d.id DESC`
   );
@@ -118,7 +118,7 @@ export async function getDirections(env, lang, { limit, categoryId } = {}) {
     to_code: txt(r.to_code),
     image: txt(r.image),
     price_from: txt(r.price_from),
-    _cat: r.category_id ? { id: r.category_id, name: txt(loc({ name_ru: r.c_ru, name_uz: r.c_uz, name_en: r.c_en }, 'name', lang)), sort: r.c_sort ?? 0 } : null,
+    _cat: r.category_id ? { id: r.category_id, name: txt(loc({ name_ru: r.c_ru, name_uz: r.c_uz, name_en: r.c_en, name_ar: r.c_ar }, 'name', lang)), sort: r.c_sort ?? 0 } : null,
   }));
   const categories = [];
   for (const d of mapped) if (d._cat && !categories.some((c) => c.id === d._cat.id)) categories.push(d._cat);

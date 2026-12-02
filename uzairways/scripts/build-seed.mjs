@@ -270,7 +270,7 @@ if (hasLive) {
     const cols = Object.keys(row);
     liveStmts.push(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((c) => q(row[c])).join(', ')})`);
   };
-  const price = (p) => { const t = String(p ?? '').trim(); if (!t) return null; return /^[\d\s]+$/.test(t) ? `${t} руб` : t; };
+  const price = (p) => { const t = String(p ?? '').trim(); if (!t) return null; return /^[\d\s]+$/.test(t) ? `${t} ₽` : t; };
   const fmtRub = (p) => { const m = String(p ?? '').match(/^\s*(\d[\d\s]*)/); return m ? m[1].replace(/\s/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽' : null; };
 
   for (const t of ['directions', 'direction_categories', 'offers', 'flights', 'news']) liveStmts.push(`DELETE FROM ${t}`);
@@ -368,9 +368,41 @@ if (hasLive) {
   cityImgStmts.push('CREATE TABLE IF NOT EXISTS city_images_1 (x INTEGER)');
 }
 
+// ---- Jonli kontentning 4 tilga tarjimasi (yangiliklar, biz haqimizda, qoidalar, FAQ) + valyuta belgisi
+const trStmts = [];
+if (hasLive) {
+  const T = data('translations.json');
+  const ruNews = JSON.parse(readFileSync(join(liveDir, 'live_newsfull_ru.json'), 'utf8'));
+  ruNews.forEach((n, i) => {
+    const tr = T.news[i];
+    if (!tr) return;
+    const set = [];
+    for (const l of ['uz', 'en', 'ar']) if (tr[l]) set.push(`name_${l} = ${q(tr[l].title)}`, `description_${l} = ${q(tr[l].body)}`);
+    trStmts.push(`UPDATE news SET ${set.join(', ')} WHERE name_ru = ${q(n.title)}`);
+  });
+  for (const [tbl, key] of [['abouts', 'about'], ['rules', 'rules']]) {
+    const set = [];
+    for (const l of ['uz', 'en', 'ar']) set.push(`content_${l} = ${q(T[key][l].content)}`, `content2_${l} = ${q(T[key][l].content2)}`);
+    trStmts.push(`UPDATE ${tbl} SET ${set.join(', ')} WHERE id = 1`);
+  }
+  const liveFaqs = JSON.parse(readFileSync(join(liveDir, 'live_faqs_ru.json'), 'utf8')).data;
+  liveFaqs.forEach((f, i) => {
+    const tr = T.faqs[i];
+    if (!tr) return;
+    const set = [];
+    for (const l of ['uz', 'en', 'ar']) set.push(`question_${l} = ${q(tr[l].q)}`, `answer_${l} = ${q(tr[l].a)}`);
+    trStmts.push(`UPDATE faqs SET ${set.join(', ')} WHERE question_ru = ${q(f.question)}`);
+  });
+  trStmts.push("UPDATE offers SET price = REPLACE(price, ' руб', ' ₽') WHERE price LIKE '% руб'");
+  trStmts.push("UPDATE directions SET price_from = REPLACE(price_from, ' руб', ' ₽') WHERE price_from LIKE '% руб'");
+  trStmts.push("UPDATE faqs SET answer_ru = REPLACE(answer_ru, 'руб.', '₽') WHERE answer_ru LIKE '%руб.%'");
+  trStmts.push('CREATE TABLE IF NOT EXISTS translations_1 (x INTEGER)');
+}
+
 const patches = [{ id: 'ar', check: "SELECT 1 AS x FROM pragma_table_info('settings') WHERE name = 'slogan_ar'", stmts: arStmts }];
 if (hasLive) patches.push({ id: 'live1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'live_import_1'", stmts: liveStmts });
 if (hasLive) patches.push({ id: 'cities1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'city_images_1'", stmts: cityImgStmts });
+if (hasLive) patches.push({ id: 'tr1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'translations_1'", stmts: trStmts });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
 if (hasLive) out.push(...liveStmts.map((x) => x + ';'), ...cityImgStmts.map((x) => x + ';'));

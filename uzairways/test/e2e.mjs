@@ -20,7 +20,7 @@ const req = async (path, { method = 'GET', body, headers = {}, raw } = {}) => {
 console.log('# Ommaviy API');
 let r = await req('/api/v2/home');
 ok(r.status === 200 && r.data.data.directions.length > 0, 'home: yo‘nalishlar bor');
-ok(r.data.data.offers.length >= 3 && r.data.data.offers.some((o) => o.price === '26700 руб' && o.to_code === 'TAS'), 'home: jonli takliflar narxlari bilan');
+ok(r.data.data.offers.length >= 3 && r.data.data.offers.some((o) => o.price === '26700 ₽' && o.to_code === 'TAS'), 'home: jonli takliflar narxlari bilan');
 ok(r.data.data.directions.length >= 7, 'home: yo‘nalishlar');
 r = await req('/api/v2/home?lang=uz');
 ok(r.data.data.directions.some((d) => d.from === 'Moskva' && d.to === 'Toshkent'), 'uz tarjimasi ishlaydi');

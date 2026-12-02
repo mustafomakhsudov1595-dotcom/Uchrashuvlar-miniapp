@@ -295,6 +295,41 @@
         nemo.removeAttribute('aria-busy');
       };
       try { W.init({ nemoURL: nemo.dataset.base, rootElement: mount, locale: nemo.dataset.locale }); } catch { clearTimeout(timer); return fallback(); }
+
+      /* vidjet faqat ru/en/kk biladi: uz/ar uchun matnlarni DOM darajasida tarjima qilamiz */
+      const NTR = (cfg && cfg.ntr) || null;
+      if (NTR) {
+        const rePax = cfg.lang === 'uz'
+          ? [[/^(\d+)\s*пассажир\S*,?\s*(эконом|бизнес)\s*класс$/i, (m) => `${m[1]} yo‘lovchi, ${/эконом/i.test(m[2]) ? 'ekonom' : 'biznes'} klass`],
+             [/^Искать\s*±\s*(\d+)\s*\S+$/i, (m) => `± ${m[1]} kun qidirish`]]
+          : [[/^(\d+)\s*Passengers?,?\s*(economy|business)\s*class$/i, (m) => `${m[1]} ${Number(m[1]) === 1 ? 'راكب' : 'ركاب'}، ${/economy/i.test(m[2]) ? 'الدرجة السياحية' : 'درجة الأعمال'}`],
+             [/^Flexible\s*(\d+)\s*\S+$/i, (m) => `مرونة ± ${m[1]} أيام`]];
+        const tx = (str) => {
+          const raw = String(str), core = raw.trim();
+          if (!core) return raw;
+          let out = NTR[core];
+          if (out == null) for (const [re, fn] of rePax) { const m = core.match(re); if (m) { out = fn(m); break; } }
+          if (out == null) { // "Mon, 15 ..." kabi aralash matn: so'zma-so'z
+            const w = core.replace(/[A-Za-zА-Яа-яЁё]+/g, (x) => NTR[x] ?? x);
+            if (w !== core) out = w;
+          }
+          return out == null ? raw : raw.replace(core, out);
+        };
+        let busy = false;
+        const walk = (root) => {
+          const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = it.nextNode())) { const v = tx(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+          root.querySelectorAll('[placeholder],[aria-label],[title],[alt]').forEach((el) => {
+            for (const a of ['placeholder', 'aria-label', 'title', 'alt']) { const v = el.getAttribute(a); if (v) { const t2 = tx(v); if (t2 !== v) el.setAttribute(a, t2); } }
+          });
+          root.querySelectorAll('input[type=button],input[type=submit]').forEach((el) => { const t2 = tx(el.value); if (t2 !== el.value) el.value = t2; });
+        };
+        const run = () => { if (busy) return; busy = true; try { walk(mount); } finally { busy = false; } };
+        new MutationObserver(run).observe(mount, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'aria-label', 'title', 'value'] });
+        run();
+        if (cfg.lang === 'ar') mount.setAttribute("dir", "ltr");
+      }
       if (mount.childNodes.length) ready();
       else {
         const mo = new MutationObserver(() => { if (mount.childNodes.length) { mo.disconnect(); ready(); } });

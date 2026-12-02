@@ -1,4 +1,5 @@
 // Ommaviy sayt uchun umumiy HTML shablon: <head>, header, footer, so'rov oynasi
+import { NEMO_TR } from '../lib/nemo-tr.js';
 import { esc } from '../lib/util.js';
 import { LANGS, HTML_LANG, OG_LOCALE, DEFAULT_LANG, L, t, isRtl } from '../lib/i18n.js';
 import { icon } from './icons.js';
@@ -67,6 +68,7 @@ export function layout({ lang, site, path, activeKey, title, description, image,
     lang,
     api: '/api/v2/leads',
     booking: bk,
+    ntr: NEMO_TR[lang] ?? null,
     ym: /^\d{4,12}$/.test(site.yandex_metrika_id ?? '') ? Number(site.yandex_metrika_id) : null,
     t: {
       sending: t('form.sending', lang), send: t('form.send', lang), okTitle: t('form.ok_title', lang), okText: t('form.ok_text', lang),
@@ -156,11 +158,11 @@ ${body}
 </footer>
 
 <nav class="tabbar" aria-label="${esc(t('nav.menu', lang))}">
-  <a href="${L(lang, '/')}" class="${activeKey === 'home' ? 'on' : ''}">${icon('home', 22)}<span>${esc(t('nav.home', lang))}</span></a>
-  <a href="${L(lang, '/directions')}" class="${activeKey === 'directions' ? 'on' : ''}">${icon('compass', 22)}<span>${esc(t('nav.directions', lang))}</span></a>
+  <a href="${L(lang, '/')}" class="${activeKey === 'home' ? 'on' : ''}">${icon('home', 22)}<span>${esc(t('tab.home', lang))}</span></a>
+  <a href="${L(lang, '/directions')}" class="${activeKey === 'directions' ? 'on' : ''}">${icon('compass', 22)}<span>${esc(t('tab.dirs', lang))}</span></a>
   <button class="tab tab--main" type="button" data-lead data-source="other" aria-label="${esc(t('cta.request', lang))}">${icon('plane', 26, 'rot')}</button>
-  <a href="${L(lang, '/schedule')}" class="${activeKey === 'schedule' ? 'on' : ''}">${icon('clock', 22)}<span>${esc(t('nav.schedule', lang))}</span></a>
-  ${phone ? `<a href="${telHref(phone)}">${icon('phone', 22)}<span>${esc(t('cta.call', lang))}</span></a>` : `<a href="${L(lang, '/contacts')}" class="${activeKey === 'contacts' ? 'on' : ''}">${icon('mail', 22)}<span>${esc(t('nav.contacts', lang))}</span></a>`}
+  <a href="${L(lang, '/schedule')}" class="${activeKey === 'schedule' ? 'on' : ''}">${icon('clock', 22)}<span>${esc(t('tab.schedule', lang))}</span></a>
+  ${phone ? `<a href="${telHref(phone)}">${icon('phone', 22)}<span>${esc(t('tab.call', lang))}</span></a>` : `<a href="${L(lang, '/contacts')}" class="${activeKey === 'contacts' ? 'on' : ''}">${icon('mail', 22)}<span>${esc(t('tab.contacts', lang))}</span></a>`}
 </nav>
 
 <div class="fab" aria-label="${esc(t('footer.contacts', lang))}">

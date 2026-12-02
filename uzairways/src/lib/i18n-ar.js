@@ -1,5 +1,10 @@
 // Arabcha interfeys matnlari (RTL). Kalitlar i18n.js dagi bilan bir xil.
 export const AR = {
+  'tab.home': 'الرئيسية',
+  'tab.dirs': 'المدن',
+  'tab.schedule': 'الرحلات',
+  'tab.call': 'اتصال',
+  'tab.contacts': 'تواصل',
   'nav.home': 'الرئيسية',
   'nav.directions': 'الوجهات',
   'nav.offers': 'العروض الخاصة',
