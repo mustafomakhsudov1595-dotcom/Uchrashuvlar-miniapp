@@ -1,0 +1,54 @@
+{
+  "_comment": "Shahar (rus nomi) -> yo'nalish kartochkasi rasmi. 'live:<id>' = agentlikning jonli saytidagi yo'nalish rasmi, 'art:<nom>' = illyustratsiya.",
+  "Москва": [
+    "live:24",
+    "live:31",
+    "live:39",
+    "live:43",
+    "live:45"
+  ],
+  "Санкт-Петербург": "live:32",
+  "Казань": [
+    "live:30",
+    "live:40"
+  ],
+  "Дубай": "live:36",
+  "Стамбул": "live:34",
+  "Гоа": "live:26",
+  "Сеул": "live:27",
+  "Душанбе": "live:38",
+  "Худжанд": "live:42",
+  "Куляб": "live:44",
+  "Куля": "live:44",
+  "Бишкек": "live:46",
+  "Ош": "live:48",
+  "Ташкент": [
+    "art:tashkent",
+    "art:tashkent-b",
+    "art:tashkent-c"
+  ],
+  "Самарканд": [
+    "art:samarkand",
+    "art:samarkand-b",
+    "art:samarkand-c"
+  ],
+  "Бухара": [
+    "art:bukhara",
+    "art:bukhara-b",
+    "art:bukhara-c"
+  ],
+  "Ургенч": [
+    "art:khiva",
+    "art:khiva-b",
+    "art:khiva-c"
+  ],
+  "Фергана": "art:uzbek-day",
+  "Наманган": "art:uzbek-sunset",
+  "Андижан": "art:uzbek-teal",
+  "Карши": "art:uzbek-sunset",
+  "Навои": "art:uzbek-day",
+  "Термез": "art:uzbek-teal",
+  "Нукус": "art:uzbek-sunset",
+  "Бангкок": "art:bangkok",
+  "Новосибирск": "art:city"
+}

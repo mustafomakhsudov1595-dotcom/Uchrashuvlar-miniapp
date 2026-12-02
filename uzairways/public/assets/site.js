@@ -50,33 +50,6 @@
     play();
   }
 
-  /* ---------- hero: sichqoncha nuri va parallaks; kartalar uchun 3D qiya ---------- */
-  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const hero = $('.hero');
-  if (hero && fine) {
-    hero.addEventListener('pointermove', (e) => {
-      const r = hero.getBoundingClientRect();
-      hero.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
-      hero.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
-    });
-    const media = $('.hero__stage');
-    window.addEventListener('scroll', () => {
-      const y = window.scrollY;
-      if (media && y < window.innerHeight * 1.2) media.style.transform = 'translateY(' + (y * 0.18).toFixed(1) + 'px)';
-    }, { passive: true });
-  }
-  if (fine) {
-    $$('.tilt').forEach((el) => {
-      el.addEventListener('pointermove', (e) => {
-        const r = el.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5;
-        const y = (e.clientY - r.top) / r.height - 0.5;
-        el.style.transform = 'perspective(1000px) rotateX(' + (-y * 5).toFixed(2) + 'deg) rotateY(' + (x * 6).toFixed(2) + 'deg)';
-      });
-      el.addEventListener('pointerleave', () => { el.style.transform = ''; });
-    });
-  }
-
   /* ---------- paydo bo'lish animatsiyasi + hisoblagichlar ---------- */
   const reveal = $$('.reveal');
   const counters = $$('[data-count]');

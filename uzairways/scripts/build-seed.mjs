@@ -340,11 +340,40 @@ if (hasLive) {
   console.log(`jonli import: ${dirs.data.length} yo'nalish, ${offers.length} taklif, ${newsFull[0].length} yangilik`);
 }
 
+
+// ---- Shahar rasmlari: yo'nalish va takliflar kartochkalari uchun (jonli saytdagi haqiqiy suratlar + illyustratsiyalar)
+const cityImgStmts = [];
+if (hasLive) {
+  const cmap = data('city-images.json');
+  const liveDirs = JSON.parse(readFileSync(join(liveDir, 'live_directions_ru.json'), 'utf8')).data;
+  const byId = new Map(liveDirs.map((d) => [String(d.id), d.image]));
+  const resolve = (v) => {
+    if (v.startsWith('art:')) return `/seed/art/${v.slice(4)}.svg`;
+    if (v.startsWith('live:')) {
+      const m = String(byId.get(v.slice(5)) ?? '').match(/storage\/([^/]+)\/([^/?#]+)$/);
+      if (!m) return null;
+      for (const f of [m[2], m[2].replace(/\.[a-z0-9]+$/i, '.jpg')]) if (existsSync(join(root, 'public/seed/live', m[1], f))) return `/seed/live/${m[1]}/${f}`;
+    }
+    return null;
+  };
+  for (const [city, v] of Object.entries(cmap)) {
+    if (city.startsWith('_')) continue;
+    const imgs = (Array.isArray(v) ? v : [v]).map(resolve).filter(Boolean);
+    if (!imgs.length) continue;
+    // bir nechta variant bo'lsa — yo'nalish id si bo'yicha navbatma-navbat (kartochkalar bir xil ko'rinmasin)
+    const pick = (idExpr) => (imgs.length === 1 ? q(imgs[0]) : `CASE (${idExpr} % ${imgs.length}) ${imgs.map((im, i) => `WHEN ${i} THEN ${q(im)}`).join(' ')} END`);
+    cityImgStmts.push(`UPDATE directions SET image = ${pick('id')} WHERE to_name_ru = ${q(city)}`);
+    cityImgStmts.push(`UPDATE offers SET image = ${pick('id')} WHERE to_ru = ${q(city)}`);
+  }
+  cityImgStmts.push('CREATE TABLE IF NOT EXISTS city_images_1 (x INTEGER)');
+}
+
 const patches = [{ id: 'ar', check: "SELECT 1 AS x FROM pragma_table_info('settings') WHERE name = 'slogan_ar'", stmts: arStmts }];
 if (hasLive) patches.push({ id: 'live1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'live_import_1'", stmts: liveStmts });
+if (hasLive) patches.push({ id: 'cities1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'city_images_1'", stmts: cityImgStmts });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
-if (hasLive) out.push(...liveStmts.map((x) => x + ';'));
+if (hasLive) out.push(...liveStmts.map((x) => x + ';'), ...cityImgStmts.map((x) => x + ';'));
 writeFileSync(join(root, 'seed/seed.sql'), out.join('\n') + '\n');
 mkdirSync(join(root, 'src/generated'), { recursive: true });
 

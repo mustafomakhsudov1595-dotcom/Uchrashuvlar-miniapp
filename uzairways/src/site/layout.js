@@ -74,7 +74,7 @@ export function layout({ lang, site, path, activeKey, title, description, image,
     },
   };
 
-  const fonts = `https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700${rtl ? '&family=Cairo:wght@400;600;700;800' : ''}&display=swap`;
+  const fonts = `https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800${rtl ? '&family=Cairo:wght@400;600;700;800' : ''}&display=swap`;
 
   return `<!doctype html>
 <html lang="${HTML_LANG[lang]}" dir="${rtl ? 'rtl' : 'ltr'}">
@@ -83,7 +83,7 @@ export function layout({ lang, site, path, activeKey, title, description, image,
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#0A1124">
+<meta name="theme-color" content="#0B3C8C">
 ${noindex ? '<meta name="robots" content="noindex">' : ''}
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
 ${canonical ? LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(base + L(l, path))}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${esc(base + L(DEFAULT_LANG, path))}">` : ''}
@@ -106,7 +106,6 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 <body class="${home ? 'home' : 'inner'}">
 <script>document.documentElement.classList.add('js')</script>
 <a class="skip" href="#main">${esc(t('nav.skip', lang))}</a>
-<div class="progress" id="progress" aria-hidden="true"></div>
 <header class="hdr" id="hdr">
   <div class="wrap hdr__in">
     <a class="brand" href="${L(lang, '/')}" aria-label="${esc(siteName)}">
@@ -133,7 +132,6 @@ ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(
 ${body}
 </main>
 <footer class="ftr">
-  <div class="ftr__mark" aria-hidden="true">${esc(siteName)}</div>
   <div class="wrap ftr__grid">
     <div class="ftr__about">
       <a class="ftr__logo" href="${L(lang, '/')}">${site.logo_footer ? `<img src="${esc(site.logo_footer)}" alt="${esc(siteName)}" height="38">` : esc(siteName)}</a>
