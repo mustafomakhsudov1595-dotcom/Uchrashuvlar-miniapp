@@ -75,18 +75,22 @@ async function dropImages(env, urls) {
 
 // ---------- statistika ----------
 async function stats(env, days) {
-  const now = Date.now(); const from = now - days * 86400000;
-  const { results } = await env.DB.prepare('SELECT * FROM orders WHERE created_at>=? ORDER BY created_at').bind(from).all();
-  return computeStats(results, days, now);
+  const now = Date.now(); const D = days * 86400000;
+  const { results } = await env.DB.prepare('SELECT * FROM orders WHERE created_at>=? ORDER BY created_at').bind(now - 2 * D).all();
+  const cur = computeStats(results.filter((o) => o.created_at >= now - D), days, now);
+  const prev = computeStats(results.filter((o) => o.created_at < now - D), days, now - D);
+  return { ...cur, prev: { orders: prev.orders, revenue: prev.revenue, avg: prev.avg, customers: prev.customers } };
 }
 function computeStats(rows, days, now) {
   const live = rows.filter((o) => o.status !== 'cancelled');
   const revenue = live.reduce((s, o) => s + o.total, 0);
   const byDay = {}; for (let i = days - 1; i >= 0; i--) byDay[new Date(now - i * 86400000 + TZ).toISOString().slice(0, 10)] = { orders: 0, revenue: 0 };
+  const wd = Array.from({ length: 7 }, () => ({ orders: 0, revenue: 0 }));
   const prod = {}, cat = {}, status = { new: 0, confirmed: 0, done: 0, cancelled: 0 }; let inst = 0; const people = new Set();
   for (const o of rows) status[o.status] = (status[o.status] || 0) + 1;
   for (const o of live) {
     const d = new Date(o.created_at + TZ).toISOString().slice(0, 10); if (byDay[d]) { byDay[d].orders++; byDay[d].revenue += o.total; }
+    const w = (new Date(o.created_at + TZ).getUTCDay() + 6) % 7; wd[w].orders++; wd[w].revenue += o.total;
     if (o.pay === 'installment') inst++; people.add(o.tg_id || o.phone);
     for (const it of parse(o.items, [])) {
       const p = (prod[it.id] ||= { id: it.id, name: it.name, qty: 0, revenue: 0 }); p.qty += it.qty; p.revenue += it.qty * it.price;
@@ -95,6 +99,7 @@ function computeStats(rows, days, now) {
   }
   return {
     days, orders: live.length, revenue, avg: live.length ? revenue / live.length : 0, installment: inst, cash: live.length - inst, customers: people.size, status,
+    weekday: wd,
     byDay: Object.entries(byDay).map(([date, v]) => ({ date, ...v })),
     topProducts: Object.values(prod).sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 10),
     categories: Object.values(cat).sort((a, b) => b.revenue - a.revenue),
@@ -286,7 +291,8 @@ async function adminApi(req, env, url, path, origin) {
   if (method === 'GET' && path === '/me') return J({ ok: true, next_report: (await ensureSchedule(env))?.next, admins: (await env.DB.prepare('SELECT * FROM admins').all()).results });
   if (method === 'GET' && path === '/data') {
     const [c, p, S] = await Promise.all([env.DB.prepare('SELECT * FROM categories ORDER BY sort,id').all(), env.DB.prepare('SELECT * FROM products ORDER BY id DESC').all(), getSettings(env)]);
-    return J({ categories: c.results, products: p.results.map(rowToProduct), settings: S });
+    const n = await env.DB.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").first();
+    return J({ categories: c.results, products: p.results.map(rowToProduct), settings: S, new_orders: n.c });
   }
   if (method === 'POST' && path === '/upload') {
     const type = (req.headers.get('content-type') || '').split(';')[0];
