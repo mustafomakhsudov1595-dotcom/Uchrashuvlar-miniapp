@@ -212,7 +212,7 @@ async function fillTranslations(env, fields, values, existing, input) {
     const filled = LANGS.filter((l) => cur(l));
     if (!filled.length) continue;
     // faqat bitta til tahrirlangan bo'lsa — boshqalar qayta tarjima qilinadi; aks holda faqat bo'shlari to'ldiriladi
-    const src = edited.length === 1 ? edited[0] : ['ru', 'uz', 'en', 'ar'].find((l) => filled.includes(l));
+    const src = edited.length === 1 ? edited[0] : ['uz', 'ru', 'en', 'ar'].find((l) => filled.includes(l));
     const targets = edited.length === 1 ? LANGS.filter((l) => l !== src) : LANGS.filter((l) => !cur(l));
     if (!targets.length) continue;
     const text = cur(src);
@@ -652,7 +652,7 @@ async function ticketsBulk(request, env) {
   if (!dates.length) return apiErr('Tanlangan kunlarda sana topilmadi.');
   const first = buildValues(def.fields, { ...b, depart_date: dates[0] });
   if (first.missing.filter((m) => m !== 'Uchish sanasi').length) return apiErr(`To‘ldiring: ${first.missing.filter((m) => m !== 'Uchish sanasi').join(', ')}`, 422);
-  applyCities(def.fields, first.values);
+  await finalize(env, def.fields, first.values, null, b);
   const stmts = dates.map((date) => {
     const v = { ...first.values, depart_date: date, is_active: 1 };
     const cols = Object.keys(v);

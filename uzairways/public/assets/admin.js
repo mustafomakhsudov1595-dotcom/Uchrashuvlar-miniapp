@@ -541,7 +541,7 @@ const IC = {
   function langBar(fields) {
     const has = fields.some((f) => f.i18n);
     if (!has) return '';
-    return h`<div class="langbar" id="langbar"><span>Til:</span>${META.langs.map((l, i) => h`<button type="button" class="${i === 0 ? 'on' : ''}" data-lang="${l}">${{ ru: 'RU Русский', uz: 'UZ O‘zbek', en: 'EN English', ar: 'AR العربية' }[l]}</button>`)}
+    return h`<div class="langbar" id="langbar"><span>Til:</span>${META.langs.map((l) => h`<button type="button" class="${l === 'uz' ? 'on' : ''}" data-lang="${l}">${{ ru: 'RU Русский', uz: 'UZ O‘zbek', en: 'EN English', ar: 'AR العربية' }[l]}</button>`)}
       ${META.ai ? h`<label class="aitoggle" title="Bitta tilda yozsangiz, qolganlari avtomatik to‘ldiriladi"><input type="checkbox" name="__tr" checked><span>✨ Avto-tarjima</span></label><button type="button" class="btn btn--sm btn--ai" id="trAll">Hammasini tarjima qilish</button>` : h`<small class="muted">Bo‘sh tillar uchun ruscha ko‘rsatiladi</small>`}</div>`;
   }
 
@@ -550,10 +550,10 @@ const IC = {
       $$('[data-lp]', form).forEach((p) => { p.hidden = p.dataset.lp !== lang; });
       $$('#langbar [data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
     };
-    apply('ru');
+    apply('uz');
     $('#langbar')?.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (b) apply(b.dataset.lang); });
     const fieldInputs = (base) => Object.fromEntries(META.langs.map((l) => [l, $(`[name="${base}_${l}"]`, form)]).filter(([, el]) => el));
-    const curLang = () => $('#langbar [data-lang].on')?.dataset.lang || 'ru';
+    const curLang = () => $('#langbar [data-lang].on')?.dataset.lang || 'uz';
     const translateFields = async (bases, btn) => {
       const from = curLang();
       const items = [];
