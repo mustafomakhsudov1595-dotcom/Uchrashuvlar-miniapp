@@ -1411,3 +1411,59 @@ test("majburiy guruh: mini ilova API'si ham a'zo bo'lmaganga yopiq (profil ochiq
     assert.equal((await call(8, 'GET', '/me')).body.must_join, undefined);
   } finally { server.close(); }
 });
+
+test("admin xabari bot admin bo'lgan hamma guruhga bittada yuboriladi; qidiruv bilan aralashmaydi; ikki marta yuborilmaydi", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  const botStatus = { '-101': 'administrator', '-102': 'administrator', '-103': 'member', '-104': 'administrator' };
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop(), body = JSON.parse(init.body);
+    calls.push({ method, ...body });
+    if (method === 'getChatMember') return { status: 200, json: async () => ({ ok: true, result: { status: botStatus[body.chat_id] || 'left' } }) };
+    if (method === 'copyMessage' && body.chat_id === -104) return { status: 400, json: async () => ({ ok: false, description: 'Forbidden: bot was kicked' }) };
+    return { status: 200, json: async () => ({ ok: true, result: {} }) };
+  };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, is_admin, phone) VALUES (1, 'Adm', 'uz', 'dispatcher', 1, 1, '+998900000001')").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, phone) VALUES (2, 'Odam', 'uz', 'carrier', 1, '+998900000002')").run();
+    for (const [id, t] of [[-101, 'Guruh 1'], [-102, 'Guruh 2'], [-103, 'Guruh 3 (admin emas)'], [-104, 'Guruh 4']]) db.prepare('INSERT INTO groups (chat_id, title, owner_id) VALUES (?, ?, 1)').run(id, t);
+    const bot = createBot('999:t', '', db, { distance: false });
+    const msg = (uid, extra) => bot.handleUpdate({ message: { message_id: 5, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, ...extra } });
+    const press = (uid, data) => bot.handleUpdate({ callback_query: { id: 'c' + Math.random(), from: { id: uid }, data, message: { message_id: 9, chat: { id: uid } } } });
+    const sends = () => calls.filter((c) => c.method === 'copyMessage' && c.chat_id < 0);
+
+    // oddiy odam tugmani ishlata olmaydi
+    await msg(2, { text: '📣 Guruhlarga yuborish' });
+    assert.equal(calls.filter((c) => c.method === 'sendMessage' && /Guruhlarga yuborish<\/b>/.test(c.text || '')).length, 0);
+
+    // admin: avval oddiy qidiruv matni qidiruv bo'lib qoladi (guruhlarga ketmaydi)
+    await msg(1, { text: 'Buxoro Eron' });
+    assert.equal(sends().length, 0);
+
+    // admin rejimni yoqadi, xabar yozadi (rasm ham bo'lishi mumkin) — hali yuborilmaydi
+    await msg(1, { text: '📣 Guruhlarga yuborish' });
+    assert.match(calls.filter((c) => c.method === 'sendMessage').at(-1).text, /hamma guruhga/);
+    calls.length = 0;
+    await msg(1, { message_id: 33, photo: [{ file_id: 'x' }], caption: "Hamma uchun e'lon" });
+    assert.equal(sends().length, 0);
+    const conf = calls.filter((c) => c.method === 'sendMessage').at(-1);
+    assert.match(conf.text, /3 ta guruhga/); assert.match(conf.text, /1 ta guruhda bot administrator emas/);
+    assert.equal(conf.reply_markup.inline_keyboard[0][0].callback_data, 'bc:go:33');
+
+    // tasdiq: faqat bot admin bo'lgan 3 ta guruhga (copyMessage), bittasi xato bersa ham hisobot to'g'ri
+    calls.length = 0; await press(1, 'bc:go:33');
+    assert.deepEqual(sends().map((c) => c.chat_id).sort(), [-104, -102, -101].sort());
+    assert.ok(sends().every((c) => c.from_chat_id === 1 && c.message_id === 33));
+    const report = calls.filter((c) => c.method === 'editMessageText').at(-1).text;
+    assert.match(report, /Yuborildi: 2 \/ 3/); assert.match(report, /Guruh 4/);
+
+    // ikkinchi marta bosilsa takror yuborilmaydi
+    calls.length = 0; await press(1, 'bc:go:33');
+    assert.equal(sends().length, 0);
+
+    // rejim tugagach admin yana oddiy foydalanadi (qidiruv)
+    await msg(1, { text: 'Buxoro Eron' });
+    assert.equal(sends().length, 0);
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -262,6 +262,7 @@ const sectionOfLabel = (text) => { for (const x of Object.values(FLOW)) for (con
 const TRUCK_LIST = ['Tent', 'Ref', 'Izoterm', 'Konteyner', 'Platforma', 'Samosval', 'Sisterna', 'Labo', 'Gazel', 'Kia Bongo', 'Sprinter', 'Kichkina Isuzu'];
 const PAGE = 5;
 const ADMIN_LABEL = '🛠 Admin panel';
+const BROADCAST_LABEL = '📣 Guruhlarga yuborish';
 const isAiLabel = (text) => Object.values(AI_TEXT).some((x) => x.label === text);
 // Oddiy yo'nalish so'rovi (tez qidiruv, AI xarajatisiz) yoki savol/amal (AI agent)?
 const AGENT_INTENT = /[?？؟]|(necha|qancha|km|masofa|narx|qanday|nima|kim\b|qaysi|nega|maslahat|bojxona|hujjat|e'lon\s*(qo'sh|ber|joyla)|joylamoq|qo'shmoq|chiqarmoq|publish|post|how|what|price|cost|distance|why|can you|help|customs|сколько|как|что|почему|цена|стоимость|расстояни|разместить|добавить|помог|хочу|таможн|документ|rahmat|salom|assalom|привет|hello|hi\b|thanks)/iu;
@@ -331,7 +332,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const web = (label, go) => (origin ? { text: label, web_app: { url: appUrl(go) } } : { text: label });
     return {
       keyboard: [[{ text: m.search }], [{ text: m.mine }, { text: m.add }], [{ text: at(lang).label }, { text: m.help }], [{ text: m.settings }],
-        [{ text: ADMIN_LABEL }]],
+        ...(admin ? [[{ text: BROADCAST_LABEL }]] : []), [{ text: ADMIN_LABEL }]],
       resize_keyboard: true, is_persistent: true,
     };
   };
@@ -439,6 +440,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (!m) return;
     if (m.chat.type !== 'private') return handleGroup(m);
     if (m.contact) return handleContact(m);
+    if (await broadcastMessage(m)) return; // admin guruhlarga yuboriladigan xabarni yozmoqda
     if (!m.text) return;
     const lang = getUser(m.from.id)?.lang || 'uz';
     if (m.text.startsWith('/start')) {
@@ -558,6 +560,68 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     const keep = { from: q.from || null, to: q.to || null, any: q.any || null, rest: q.rest || [], truck: q.truck || null };
     setState(chatId, { mode: 'results', kind: q.kind || null, truck: q.truck || null, q: JSON.stringify(keep) });
     return showResults(chatId, lang, chatId, 0);
+  }
+
+  // ================= Adminning xabarini bot admin bo'lgan HAMMA guruhga yuborish =================
+  // Qidiruv bilan adashmaslik uchun faqat aniq tugma/komanda bilan yoqiladi ("📣 Guruhlarga yuborish" yoki /send); keyin yozilgan xabar tasdiqlangandan so'ng yuboriladi.
+  const botId = Number(String(token).split(':')[0]);
+  async function adminGroups() {
+    const out = [], skipped = [];
+    for (const g of db.prepare('SELECT chat_id, title FROM groups').all()) {
+      const r = await api('getChatMember', { chat_id: g.chat_id, user_id: botId }, 1);
+      const st = r.result?.status;
+      if (r.ok && ['administrator', 'creator'].includes(st)) out.push(g); else skipped.push({ ...g, why: r.ok ? st : String(r.description || '').slice(0, 50) });
+    }
+    return { out, skipped };
+  }
+  const MENU_TEXTS = () => [...Object.values(TEXT).flatMap((x) => Object.values(x.menu)), ADMIN_LABEL, BROADCAST_LABEL, ...Object.values(FLOW).map((x) => x.back)];
+  async function broadcastMessage(m) {
+    if (m.chat.type !== 'private' || !m.from || !isAdminTg(m.from.id)) return false;
+    const text = m.text || '';
+    if (text === BROADCAST_LABEL || /^\/send(@\w+)?$/.test(text)) {
+      setState(m.from.id, { mode: 'broadcast', kind: null, truck: null, q: null });
+      const n = db.prepare('SELECT COUNT(*) AS n FROM groups').get().n;
+      await say(m.chat.id, `📣 <b>Guruhlarga yuborish</b>\n\nBot administrator bo'lgan <b>hamma guruhga</b> bittada yuboriladigan xabarni yozing (matn, rasm, video, fayl — istalgani). Ulangan guruhlar: <b>${n}</b>.\n\nBekor qilish: /cancel`);
+      return true;
+    }
+    const st = getState(m.from.id);
+    if (st?.mode !== 'broadcast') return false;
+    if (/^\/cancel/.test(text)) { setState(m.from.id, { mode: null, q: null }); await say(m.chat.id, '✖ Bekor qilindi.'); return true; }
+    if (text && (MENU_TEXTS().includes(text) || text.startsWith('/'))) { setState(m.from.id, { mode: null, q: null }); return false; } // menyu tugmasi bosildi: rejimdan chiqamiz, oddiy ishlaydi
+    // xabar qabul qilindi: oldindan ko'rsatamiz va tasdiq so'raymiz (hali yuborilmaydi)
+    setState(m.from.id, { mode: 'broadcast', q: JSON.stringify({ msg: m.message_id }) });
+    await api('copyMessage', { chat_id: m.chat.id, from_chat_id: m.chat.id, message_id: m.message_id });
+    const { out, skipped } = await adminGroups();
+    await say(m.chat.id, `👆 Shu xabar <b>${out.length} ta guruhga</b> yuboriladi${skipped.length ? `\n(${skipped.length} ta guruhda bot administrator emas — o'tkazib yuboriladi)` : ''}.\nYuboraymi?`, { inline_keyboard: [[{ text: `✅ Yuborish (${out.length})`, callback_data: `bc:go:${m.message_id}` }, { text: '✖ Bekor', callback_data: 'bc:no' }]] });
+    return true;
+  }
+  async function broadcastCallback(cb) {
+    const ack = (text, alert = false) => api('answerCallbackQuery', { callback_query_id: cb.id, ...(text && { text, show_alert: alert }) });
+    if (!isAdminTg(cb.from.id) || !cb.message) return ack();
+    const [, what, id] = String(cb.data).split(':');
+    const chatId = cb.message.chat.id, msgId = cb.message.message_id;
+    const edit = (text) => api('editMessageText', { chat_id: chatId, message_id: msgId, text, parse_mode: 'HTML' });
+    if (what === 'no') { setState(cb.from.id, { mode: null, q: null }); await ack(); return edit('✖ Bekor qilindi.'); }
+    const st = getState(cb.from.id);
+    let draft = null; try { draft = st?.q ? JSON.parse(st.q) : null; } catch { /* */ }
+    if (st?.mode !== 'broadcast' || !draft || String(draft.msg) !== String(id)) { await ack('Bu xabar allaqachon yuborilgan yoki eskirgan', true); return edit('Bu yuborish allaqachon bajarilgan yoki eskirgan.'); }
+    setState(cb.from.id, { mode: null, q: null }); // ikki marta bosilsa takror yuborilmaydi
+    await ack('Yuborilmoqda…');
+    await edit('⏳ Yuborilmoqda…');
+    const { out, skipped } = await adminGroups();
+    const failed = [];
+    let ok = 0;
+    for (let i = 0; i < out.length; i += 5) { // 5 tadan parallel, Telegram chegarasiga zid kelmaslik uchun oraliq bilan
+      await Promise.all(out.slice(i, i + 5).map(async (g) => {
+        const r = await api('copyMessage', { chat_id: g.chat_id, from_chat_id: chatId, message_id: Number(id) });
+        if (r.ok) ok++; else failed.push(`${g.title || g.chat_id}: ${String(r.description || '').slice(0, 60)}`);
+      }));
+      if (i + 5 < out.length) await new Promise((res) => setTimeout(res, 400));
+    }
+    const lines = [`✅ <b>Yuborildi: ${ok} / ${out.length} ta guruh</b>`];
+    if (failed.length) lines.push(`\n⚠️ Yuborilmadi (${failed.length}):\n${failed.slice(0, 10).map((x) => `• ${esc(x)}`).join('\n')}`);
+    if (skipped.length) lines.push(`\nBot administrator emas (${skipped.length}): ${skipped.slice(0, 8).map((g) => esc(g.title || g.chat_id)).join(', ')}`);
+    return edit(lines.join('\n'));
   }
 
   // ================= Bot ichidagi bo'limlar: e'lonlarim, e'lon qo'shish, sozlamalar =================
@@ -864,6 +928,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   async function handleCallback(cb) {
+    if (String(cb.data || '').startsWith('bc:')) return broadcastCallback(cb);
     if (cb.data === 'chk' && cb.message) { // "Tekshirish": guruhga qo'shilganmi
       const gu = getUser(cb.from.id), lang = gu?.lang || 'uz';
       if (!(await isMember(cb.from.id, true))) return api('answerCallbackQuery', { callback_query_id: cb.id, text: bx(lang).notYet, show_alert: true });

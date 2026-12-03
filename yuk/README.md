@@ -121,3 +121,6 @@ Savol yoki muammo bo'lsa: @YukFarGo_Admin, +998953332380 (`wrangler.toml`: `SUPP
 
 ## Hisob almashtirish
 Loyiha 2026-12-02 da Cloudflare'ning to'lov tarifi yoqilgan hisobiga ko'chirildi: https://yuk-logistika.impro-6c9a2d.workers.dev (`CLOUDFLARE_API_TOKEN` va `CLOUDFLARE_ACCOUNT_ID` ni buyruq oldidan beriladi, fayllarga yozilmaydi). Sirlar: `BOT_TOKEN`, `WEBHOOK_SECRET`, `ADMIN_PASSWORD`.
+
+## Adminning xabarini hamma guruhga yuborish
+Admin botda «📣 Guruhlarga yuborish» tugmasini (yoki /send) bosadi → xabarni yozadi (matn/rasm/video/fayl) → bot ko'rsatib «Yuborish (N)» deb tasdiq so'raydi → bot **administrator bo'lgan hamma guruhga** nusxa yuboriladi, natija hisoboti beriladi. Qidiruv bilan aralashmaydi: faqat shu tugma bilan yoqiladi, ikki marta yuborilmaydi, /cancel bilan bekor qilinadi.
