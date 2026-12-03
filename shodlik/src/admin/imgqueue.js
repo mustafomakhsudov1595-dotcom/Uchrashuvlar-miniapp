@@ -44,3 +44,8 @@ async function pump() {
     }
   } finally { running = false; }
 }
+
+// Tayyor JPEG (masalan, ilova ichidagi kameradan) — dekodlashsiz to'g'ridan-to'g'ri qo'shiladi
+export function addReady(dataUrl, name = 'kamera') {
+  const id = ++seq; jobs.set(id, { id, file: null, name, size: dataUrl.length, state: 'ready', stage: '', data: dataUrl, why: '', target: null, ctl: {}, t0: Date.now() }); order.push(id); emit(); return id;
+}

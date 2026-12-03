@@ -118,6 +118,39 @@ const DEFART = { oil: ['bottle', '#ffd84d'], drink: ['bottle', '#ff9a3c'], sweet
 const defArt = (cat, name, size) => { const [t, c1 = catOf(cat)?.c?.[0] || '#c9ad6a', , l] = DEFART[cat] || ['box']; return [t, c1, darken(c1), l || name.slice(0, 10), size || '']; };
 const lastCat = () => { try { return localStorage.getItem('adm-cat') || ''; } catch { return ''; } };
 
+const camMsg = (e) => ({ NotAllowedError: 'Kameraga ruxsat berilmadi. Telefon sozlamalari → Ilovalar → Telegram → Ruxsatlar → Kamera.', SecurityError: 'Kameraga ruxsat berilmadi. Telefon sozlamalari → Ilovalar → Telegram → Ruxsatlar → Kamera.', NotFoundError: 'Kamera topilmadi.', NotReadableError: 'Kamera band — boshqa ilova ishlatyapti. Uni yopib qayta urinib ko‘ring.', OverconstrainedError: 'Kamera sozlamalari mos kelmadi.', Unsupported: 'Telegram ilovangiz ilova ichidagi kamerani qo‘llamaydi.' }[e?.name] || `Kamerani ochib bo'lmadi (${String(e?.name || e).slice(0, 30)}).`);
+function CameraSheet({ room, onShot, onClose, onBot }) {
+  const vref = useRef(null); const sref = useRef(null); const [err, setErr] = useState(''); const [ready, setReady] = useState(false); const [n, setN] = useState(0); const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    document.body.style.overflow = 'hidden'; let dead = false;
+    (async () => {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { const u = new Error('qo‘llab-quvvatlanmaydi'); u.name = 'Unsupported'; throw u; }
+        let s; try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); } catch (e1) { if (e1 && e1.name === 'OverconstrainedError') s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e1; }
+        if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
+        sref.current = s; const v = vref.current; v.srcObject = s; v.muted = true; v.setAttribute('playsinline', ''); await v.play().catch(() => {}); setReady(true); dlog('cam', `tayyor ${v.videoWidth || 0}x${v.videoHeight || 0}`);
+      } catch (e) { dlog('camfail', `${e?.name}: ${e?.message}`, true); if (!dead) setErr(camMsg(e)); }
+    })();
+    return () => { dead = true; document.body.style.overflow = ''; try { sref.current?.getTracks().forEach((t) => t.stop()); } catch { /* */ } };
+  }, []);
+  const shoot = () => {
+    const v = vref.current; if (!v || !v.videoWidth) return;
+    const s = Math.min(1, 1000 / Math.max(v.videoWidth, v.videoHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(v.videoWidth * s)); c.height = Math.max(1, Math.round(v.videoHeight * s));
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', 0.85); if (d.length < 500) return;
+    onShot(d); setN((x) => x + 1); setFlash(true); setTimeout(() => setFlash(false), 140); haptic('medium'); dlog('shot', `${c.width}x${c.height}`);
+    if (room - 1 <= 0) setTimeout(onClose, 350);
+  };
+  return createPortal(
+    <div className="camov">
+      <video ref={vref} className="camvid" autoPlay playsInline muted />
+      {flash && <div className="camflash" />}
+      {err ? <div className="camerr"><div className="lockic">📷</div><b>{err}</b><button className="cta" onClick={onBot}>📨 Telegram orqali yuborish</button><button className="cta ghost" onClick={onClose}>Yopish</button></div>
+        : <>
+          <div className="camtop"><button onClick={onClose} aria-label="Yopish">✕</button><span>{ready ? (n ? `${n} ta olindi` : 'Mahsulotni ramkaga oling') : 'Kamera ochilmoqda…'}</span></div>
+          <div className="cambot"><span className="camcnt">{room} ta joy qoldi</span><button className="shutter" disabled={!ready} onClick={shoot} aria-label="Suratga olish"><i /></button><button className="camdone" onClick={onClose}>{n ? 'Tayyor ✓' : 'Yopish'}</button></div></>}
+    </div>, document.body);
+}
+
 const DRAFT_KEY = 'adm-draft';
 const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d && Date.now() - d.t < 2 * 3600e3 && d.f) return d.f; } catch { /* */ } return null; };
 const saveDraft = (f) => { try { if (f.name || f.price) localStorage.setItem(DRAFT_KEY, JSON.stringify({ t: Date.now(), f })); } catch { /* */ } };
@@ -130,6 +163,7 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const [f, setF] = useState(() => (isNew ? { ...blank([initCat, lastCat()].find((x) => x && catOf(x)) || CATS[0].id), ...(restored || {}) } : { name: p.name || '', cat: p.cat || 'grocery', size: p.size || '', price: p.price || '', oldPrice: p.oldPrice || '', desc: p.desc || '', hidden: !!p.hidden, stock: p.stock ?? '' }));
   const [imgs, setImgs] = useState(() => (p?.images || []).map((u) => ({ url: u, src: imgSrc(u) })));
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [flash, setFlash] = useState(''); const nameRef = useRef(null);
+  const [silent, setSilent] = useState(false); const [cam, setCam] = useState(false); const gotRef = useRef(false);
   useQueue(); const [pend, setPend] = useState([]); // shu muharrir yaratgan rasm vazifalari (fon navbati)
   useEffect(() => { if (isNew) saveDraft(f); }, [f]); // eslint-disable-line
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -141,8 +175,13 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
     const items = rdy.map((j) => ({ url: j.data, src: j.data })); setImgs((l) => [...l, ...items].slice(0, MAXIMG)); rdy.forEach((j) => IQ.consume(j.id)); setPend((ids) => ids.filter((id) => !rdy.some((j) => j.id === id))); haptic();
   });
   const addFiles = (e) => {
-    clearPick(); const fl = [...(e.target.files || [])].slice(0, Math.max(0, room)); dlog('picked', fl.map((x) => `${x.type || '?'}/${x.size}B`).join(', ') || 'bo‘sh'); e.target.value = ''; if (!fl.length) return;
+    gotRef.current = true; setSilent(false); clearPick(); const fl = [...(e.target.files || [])].slice(0, Math.max(0, room)); dlog('picked', fl.map((x) => `${x.type || '?'}/${x.size}B`).join(', ') || 'bo‘sh'); e.target.value = ''; if (!fl.length) return;
     setErr(''); setPend((ids) => [...ids, ...IQ.addFiles(fl)]);
+  };
+  const pickTap = () => { // tanlash oynasi ochilmasa (ba'zi Telegram versiyalarida) 6 soniyadan keyin boshqa yo'llar taklif qilinadi
+    markPick(); gotRef.current = false; let alive = false; const mark = () => { alive = true; };
+    window.addEventListener('blur', mark, { once: true }); document.addEventListener('visibilitychange', mark, { once: true });
+    setTimeout(() => { window.removeEventListener('blur', mark); document.removeEventListener('visibilitychange', mark); if (!alive && !gotRef.current) { setSilent(true); dlog('silent', 'fayl oynasi 6s ichida ochilmadi', true); } }, 6000 * ((window.__imgDebug && window.__imgDebug.timeScale) || 1));
   };
   const dropJob = (j) => { IQ.cancel(j.id); setPend((ids) => ids.filter((id) => id !== j.id)); };
   const closeIt = () => { pend.forEach((id) => IQ.cancel(id)); clearDraft(); onClose(); };
@@ -180,10 +219,9 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
   const Photos = (
     <>
       <div className="igrid">
-        {room > 0 && <label className="iadd">📷<small>Galereya</small>
-          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple onClick={markPick} onChange={addFiles} /></label>}
-        {room > 0 && <label className="iadd cam">📸<small>Kamera</small>
-          <input className="fileover" type="file" accept="image/*" capture="environment" onClick={markPick} onChange={addFiles} /></label>}
+        {room > 0 && <label className="iadd">🖼<small>Galereya</small>
+          <input className="fileover" type="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.gif,.tif,.tiff,.jfif,.svg" multiple onClick={pickTap} onChange={addFiles} /></label>}
+        {room > 0 && <button type="button" className="iadd cam" onClick={() => { dlog('cam', 'tugma bosildi'); setCam(true); }}>📸<small>Kamera</small></button>}
         <button type="button" className="iadd bot" onClick={viaBot}>📨<small>Telegram orqali</small></button>
         {imgs.map((im, i) => (
           <div className={'islot' + (i === 0 ? ' main' : '')} key={i + im.url.slice(-12)}>
@@ -197,6 +235,8 @@ function ProductEditor({ p, initCat, onClose, onSaved, onAdded }) {
             <button className="ix" onClick={() => dropJob(j)} aria-label="Bekor qilish">✕</button>
           </div>))}
       </div>
+      {silent && <div className="silenthint"><b>⚠️ Fayl tanlash oynasi ochilmadi</b><small>Telegram ilovangiz bu funksiyani qo'llamasligi mumkin. Quyidagi usullar fayl tanlashsiz ishlaydi:</small><div><button onClick={() => setCam(true)}>📸 Ilova kamerasi</button><button onClick={viaBot}>📨 Telegram orqali</button></div></div>}
+      {cam && <CameraSheet room={room} onShot={(d) => { setErr(''); setPend((ids) => [...ids, IQ.addReady(d)]); }} onClose={() => setCam(false)} onBot={() => { setCam(false); viaBot(); }} />}
       <p className="muted small left">20 MB gacha · har qanday format (HEIC ham){working.length ? ` · ${working.length} ta rasm fonda tayyorlanmoqda — kutmasdan «Saqlash» ni bosing, rasm o'zi qo'shiladi` : ''}</p>
       {bad.map((j) => <div className="err" key={j.id}>«{j.name}» o'qilmadi: {j.why}. Boshqa rasm yoki «📸 Kamera» ni sinang.</div>)}
     </>
