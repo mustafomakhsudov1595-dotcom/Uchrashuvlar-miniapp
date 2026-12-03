@@ -689,7 +689,7 @@ test("botga yo'nalish yozilsa e'lon topib beradi (har qanday tilda), aloqa obuna
     calls.length = 0; await msg(2, 'Buxoro eron');
     let r = sent();                                                          // sarlavha + har bir e'lon alohida kartochka
     assert.equal(r.length, 2); assert.match(r[0].text, /1 ta e'lon topildi/);
-    assert.match(r[1].text, /Buxoro → .*Mashhad/); assert.match(r[1].text, /1\s426 km/); assert.match(r[1].text, /Yuk guruhi &lt;b&gt;/);
+    assert.match(r[1].text, /Buxoro → .*Mashhad/); assert.match(r[1].text, /1\s426 km/); assert.doesNotMatch(r[1].text, /Yuk guruhi/); assert.match(r[1].text, /🔵 Telegram/);   // guruh nomi ko'rsatilmaydi
     assert.doesNotMatch(JSON.stringify(r), /998935551122|web_app/);          // aloqa yopiq, saytga yo'naltirilmaydi
     assert.match(r[1].reply_markup.inline_keyboard[0][0].callback_data, /^d:1:1$/);
 

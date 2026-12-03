@@ -161,7 +161,7 @@ export function formatItem(l, i, showContact) {
   const head = noRoute ? `📝 <b>${esc((l.description || '').replace(/\s+/g, ' ').slice(0, 90))}</b>` : `<b>${esc(l.from_city)} → ${esc(l.to_city)}</b>${countries}`;
   const meta = [l.weight && `${l.weight} t`, l.truck_type, l.distance_km && `📏 ${Number(l.distance_km).toLocaleString('ru')} km`, `🕒 ${agoText(l.posted_at || l.created_at)}`].filter(Boolean).join(' · ');
   const contact = showContact ? (l.contact || l.owner_phone) : null;
-  const src = l.source === 'group' && l.source_title ? `\n    👥 ${esc(l.source_title)}` : '';
+  const src = ''; // guruh nomi ko'rsatilmaydi
   return `${i + 1}. ${l.kind === 'cargo' ? '📦' : l.is_trailer ? '🚛' : '🚚'} ${head}\n    ${esc(meta)}${contact ? `\n    📞 ${esc(contact)}` : ''}${src}`;
 }
 
@@ -181,7 +181,7 @@ export function formatCard(l, i) {
   const hours = l.distance_km ? ` · ${(l.distance_km / 58).toFixed(1)} soat` : '';
   const lines = [
     `<b>${i}. ${head}</b>`,
-    l.source === 'group' ? `🔵 Telegram${l.source_title ? ` · ${esc(l.source_title)}` : ''}` : '📱 Ilova',
+    l.source === 'group' ? '🔵 Telegram' : '📱 Ilova',
     fmtWeight(l.weight) && `⚖ ${fmtWeight(l.weight)}`,
     l.kind === 'transport' && l.is_trailer ? `🚛 Prisep${l.trailer_type ? `: ${esc(l.trailer_type)}` : ''}${l.trailer_capacity ? ` · ${l.trailer_capacity} t` : ''}` : l.truck_type && `🚚 ${esc(l.truck_type)}`,
     l.title && `📦 ${esc(l.title)}`,

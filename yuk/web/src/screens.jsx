@@ -132,7 +132,7 @@ function Card({ l, onOpen, onFav }) {
       <hr /><div>{kindOf(l) === 'trailer' && '🚛 '}{[l.title, l.weight && `${l.weight} t`, l.truck_type].filter(Boolean).join(' · ') || '—'}</div>
       {trailerText(l) && <div className="muted">🚛 {trailerText(l)}</div>}
       {l.distance_km != null && <div className="muted">📏 {km(l)}</div>}
-      {l.source === 'group' && <div className="srcbadge">👥 {l.source_title || 'Guruh'}{l.author ? ` · ${l.author}` : ''}</div>}
+      {l.source === 'group' && <div className="srcbadge">🔵 Telegram</div>}
     </div>
   );
 }
@@ -209,7 +209,7 @@ function Detail({ id, user, go, back }) {
         {l.distance_km != null && <p>📏 Masofa: <b>{km(l)}</b></p>}
         <p><b>{money(l.price, l.currency)}</b> {l.payment && <span className={`chip ${l.payment}`}>🛡 {PAYMENT[l.payment]}</span>}</p>
         {l.description && <p>{l.description}</p>}
-        <p className="muted">{l.source === 'group' ? `👥 ${l.source_title || 'Guruh'} · ${l.author || ''}` : (l.owner_org || l.owner_name)}</p>
+        <p className="muted">{l.source === 'group' ? '🔵 Telegram' : (l.owner_org || l.owner_name)}</p>
         {l.source === 'group' && l.posted_at && <p className="muted">📅 Guruhga yozilgan: <b>{clock(l.posted_at)}</b> · {ago(l.posted_at)}</p>}
         <p className="muted">{l.source === 'group' ? '📥 Botga tushgan' : "📅 E'lon qilingan"}: <b>{clock(l.created_at)}</b> · {ago(l.created_at)}</p>
       </div>
