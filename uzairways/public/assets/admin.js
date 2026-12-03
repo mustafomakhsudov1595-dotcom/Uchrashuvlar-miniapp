@@ -123,43 +123,147 @@
     });
   }
 
+
+  const uzDate = () => { const d = new Date(); return ['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'][d.getDay()] + ', ' + d.getDate() + ' ' + ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'][d.getMonth()]; };
+const IC = {
+    home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+    ticket: '<path d="M3 9a2 2 0 0 0 0 6v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a2 2 0 0 1 0-6V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1z"/><path d="M13 5v14" stroke-dasharray="2 3"/>',
+    plane: '<path d="M17.8 19.2 16 11l3.5-3.5a2.1 2.1 0 0 0-3-3L13 8 4.8 6.2 3 8l6.5 3.5-3 3-3-.5L2 15.5l4 1 1 4 1.5-1.5-.5-3 3-3L14.5 19z"/>',
+    map: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+    tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    news: '<path d="M4 5h13a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2z"/><path d="M19 9h2v8a2 2 0 0 1-2 2"/><path d="M8 9h7M8 13h7M8 16h4"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    sparkle: '<path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15v4M17 17h4"/>',
+    hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.5 3.5 5.5"/>',
+    db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+    cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+    out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v.1M18 14.5v.1"/>',
+    trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    check: '<path d="m5 12 5 5L20 7"/>',
+  };
+  const ico = (n, cls = '') => raw(`<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.hash}</svg>`);
+
+  /* ---------- mavzu ---------- */
+  const THEME_KEY = 'ua_admin_theme';
+  const applyTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem(THEME_KEY, t); } catch {} const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#080d1c' : '#0a1530'; };
+  (() => { let t = null; try { t = localStorage.getItem(THEME_KEY); } catch {} applyTheme(t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); })();
+
   /* ---------- asosiy holat ---------- */
   let META = null;
   let ME = null;
   let counts = {};
 
   const MENU = [
-    ['Asosiy', [['/', 'Boshqaruv paneli'], ['/leads', 'Arizalar', 'leads'], ['/r/price_alerts', 'Narx kuzatuvlari']]],
-    ['Bosh sahifa', [['/r/sliders', 'Slayder'], ['/r/features', 'Afzalliklar'], ['/r/stats', 'Raqamlar'], ['/r/partners', 'Hamkorlar'], ['/r/faqs', 'Savol-javob']]],
-    ['Aviachiptalar', [['/r/tickets', 'Aviachiptalar (sotuv)'], ['/r/directions', 'Yo‘nalishlar'], ['/r/direction_categories', 'Shaharlar'], ['/r/offers', 'Maxsus takliflar'], ['/r/flights', 'Reyslar jadvali']]],
-    ['Kontent', [['/r/reviews', 'Mijoz sharhlari'], ['/r/news', 'Yangiliklar'], ['/s/abouts', 'Biz haqimizda'], ['/s/rules', 'Qoidalar'], ['/pages', 'Sahifalar']]],
-    ['Tizim', [['/s/settings', 'Sozlamalar'], ['/users', 'Administratorlar'], ['/backup', 'Zaxira nusxa']]],
+    ['Asosiy', [['/', 'Boshqaruv paneli', null, 'home'], ['/leads', 'Arizalar', 'leads', 'inbox'], ['/r/price_alerts', 'Narx kuzatuvlari', null, 'bell']]],
+    ['Aviachiptalar', [['/r/tickets', 'Aviachiptalar (sotuv)', null, 'ticket'], ['/r/directions', 'Yo‘nalishlar', null, 'plane'], ['/r/direction_categories', 'Shaharlar', null, 'map'], ['/r/offers', 'Maxsus takliflar', null, 'tag'], ['/r/flights', 'Reyslar jadvali', null, 'clock']]],
+    ['Bosh sahifa', [['/r/sliders', 'Slayder', null, 'layout'], ['/r/features', 'Afzalliklar', null, 'shield'], ['/r/stats', 'Raqamlar', null, 'hash'], ['/r/partners', 'Hamkorlar', null, 'users'], ['/r/faqs', 'Savol-javob', null, 'info']]],
+    ['Kontent', [['/r/reviews', 'Mijoz sharhlari', null, 'star'], ['/r/news', 'Yangiliklar', null, 'news'], ['/s/abouts', 'Biz haqimizda', null, 'info'], ['/s/rules', 'Qoidalar', null, 'shield'], ['/pages', 'Sahifalar', null, 'layout']]],
+    ['Tizim', [['/s/settings', 'Sozlamalar', null, 'cog'], ['/users', 'Administratorlar', null, 'users'], ['/backup', 'Zaxira nusxa', null, 'db']]],
+  ];
+  const PAL_ACTIONS = [
+    ['/r/tickets/new', '+ Yangi aviachipta', 'ticket'], ['/r/offers/new', '+ Yangi taklif', 'tag'], ['/r/news/new', '+ Yangi yangilik', 'news'],
+    ['/r/reviews/new', '+ Yangi sharh', 'star'], ['/r/flights/new', '+ Yangi reys', 'clock'], ['/r/directions/new', '+ Yangi yo‘nalish', 'plane'], ['/r/faqs/new', '+ Yangi savol', 'info'],
   ];
 
   function shell() {
+    const initials = String(ME.name || 'A').trim().slice(0, 1);
     mount(app, h`<div class="shell" id="shell">
       <aside class="side" id="side">
-        <div class="side__brand"><span>✈</span> Uzbekistan Airways</div>
-        <nav>${MENU.map(([group, items]) => h`<div class="side__grp">${group}</div>${items.map(([p, label, badge]) => h`<a href="#${p}" data-path="${p}">${label}${badge === 'leads' ? h`<b class="badge" id="leadBadge" hidden></b>` : ''}</a>`)}`)}</nav>
-        <div class="side__foot"><a href="/" target="_blank" rel="noopener">Saytni ochish ↗</a></div>
+        <div class="side__brand"><span class="mark">✈</span><div><b>Uzbekistan Airways</b><small>Boshqaruv</small></div></div>
+        <button class="side__search" id="palOpen" type="button">${ico('search')} Qidirish va o‘tish <kbd>Ctrl K</kbd></button>
+        <nav>${MENU.map(([group, items]) => h`<div class="side__grp">${group}</div>${items.map(([p, label, badge, ic]) => h`<a href="#${p}" data-path="${p}">${ico(ic)}<span>${label}</span>${badge === 'leads' ? h`<b class="badge" id="leadBadge" hidden></b>` : ''}</a>`)}`)}</nav>
+        <div class="side__foot">
+          <a class="me" href="#/profile"><span class="avatar">${initials}</span><span><b>${ME.name}</b><small>Administrator</small></span></a>
+          <a class="side__site" href="/" target="_blank" rel="noopener">${ico('ext')} Saytni ochish</a>
+        </div>
       </aside>
       <div class="side__veil" id="veil"></div>
       <div class="main">
         <header class="top">
-          <button class="top__burger" id="burger" aria-label="Menyu">☰</button>
+          <button class="top__burger" id="burger" aria-label="Menyu">${ico('menu')}</button>
           <div class="top__title" id="topTitle"></div>
-          <div class="top__user"><a href="#/profile">${ME.name}</a><button class="btn btn--sm" id="logout">Chiqish</button></div>
+          <div class="top__act">
+            <button class="top__search" id="palOpen2" type="button" aria-label="Qidirish">${ico('search')}<span>Qidirish…</span><kbd>Ctrl K</kbd></button>
+            <button class="ib" id="themeBtn" type="button" aria-label="Mavzu" title="Yorug‘ / qorong‘i"></button>
+            <a class="ib" href="#/leads?status=new" aria-label="Yangi arizalar" title="Yangi arizalar">${ico('bell')}<b class="dot" id="bellDot" hidden></b></a>
+            <button class="ib" id="logout" type="button" aria-label="Chiqish" title="Chiqish">${ico('out')}</button>
+          </div>
         </header>
         <div class="content" id="view"></div>
       </div>
+      <nav class="bnav" aria-label="Tezkor menyu">
+        <a href="#/" data-path="/">${ico('home')}Bosh</a>
+        <a href="#/leads" data-path="/leads">${ico('inbox')}Arizalar<b class="dot" id="bnavDot" hidden></b></a>
+        <a class="plus" href="#/r/tickets/new" aria-label="Yangi chipta">${ico('plus')}</a>
+        <a href="#/r/tickets" data-path="/r/tickets">${ico('ticket')}Chiptalar</a>
+        <button type="button" id="bnavMenu">${ico('menu')}Menyu</button>
+      </nav>
     </div>`);
+    const setThemeIcon = () => { $('#themeBtn').innerHTML = ''; $('#themeBtn').appendChild(Object.assign(document.createElement('span'), { innerHTML: ico(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon').s })); };
+    setThemeIcon();
+    $('#themeBtn').addEventListener('click', () => { applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); setThemeIcon(); });
     $('#burger').addEventListener('click', () => $('#shell').classList.toggle('menu'));
+    $('#bnavMenu').addEventListener('click', () => $('#shell').classList.toggle('menu'));
     $('#veil').addEventListener('click', () => $('#shell').classList.remove('menu'));
     $('#logout').addEventListener('click', async () => { await api('logout', { method: 'POST' }); location.href = '/login'; });
+    $('#palOpen').addEventListener('click', () => { $('#shell').classList.remove('menu'); openPalette(); });
+    $('#palOpen2').addEventListener('click', openPalette);
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+      else if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !$('.pal')) { e.preventDefault(); openPalette(); }
+    });
+  }
+
+  /* ---------- buyruqlar palitrasi ---------- */
+  function openPalette() {
+    if ($('.pal')) return;
+    const items = [
+      ...PAL_ACTIONS.map(([p, label, ic]) => ({ p, label, ic, g: 'Tezkor qo‘shish' })),
+      ...MENU.flatMap(([g, list]) => list.map(([p, label, , ic]) => ({ p, label, ic, g }))),
+    ];
+    const el = document.createElement('div');
+    el.className = 'pal';
+    el.innerHTML = `<div class="pal__box" role="dialog" aria-label="Qidirish"><div class="pal__in">${ico('search').s}<input id="palQ" placeholder="Bo‘lim yoki amalni yozing…" autocomplete="off"></div><div class="pal__list" id="palList"></div><div class="pal__foot"><span><kbd>↑↓</kbd>tanlash</span><span><kbd>Enter</kbd>ochish</span><span><kbd>Esc</kbd>yopish</span></div></div>`;
+    document.body.appendChild(el);
+    let idx = 0, shown = [];
+    const render = () => {
+      const q = $('#palQ').value.trim().toLowerCase();
+      shown = items.filter((i) => !q || i.label.toLowerCase().includes(q) || i.g.toLowerCase().includes(q));
+      idx = Math.min(idx, Math.max(0, shown.length - 1));
+      let g = '';
+      $('#palList').innerHTML = shown.length ? shown.map((i, n) => `${i.g !== g ? `<div class="pal__g">${esc((g = i.g))}</div>` : ''}<button class="pal__i ${n === idx ? 'on' : ''}" data-n="${n}">${ico(i.ic).s}<span>${esc(i.label)}</span></button>`).join('') : '<div class="pal__empty">Hech narsa topilmadi</div>';
+      $('.pal__i.on')?.scrollIntoView({ block: 'nearest' });
+    };
+    const close = () => el.remove();
+    const go2 = (n) => { const i = shown[n]; if (!i) return; close(); go(i.p); };
+    el.addEventListener('click', (e) => { if (e.target === el) close(); const b = e.target.closest('.pal__i'); if (b) go2(+b.dataset.n); });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(shown.length - 1, idx + 1); render(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); idx = Math.max(0, idx - 1); render(); }
+      else if (e.key === 'Enter') { e.preventDefault(); go2(idx); }
+    });
+    $('#palQ').addEventListener('input', () => { idx = 0; render(); });
+    render(); $('#palQ').focus();
   }
 
   function setActive(path) {
-    $$('#side a[data-path]').forEach((a) => {
+    $$('#side a[data-path], .bnav a[data-path]').forEach((a) => {
       const p = a.dataset.path;
       a.classList.toggle('on', p === '/' ? path === '/' : path === p || path.startsWith(p + '/'));
     });
@@ -173,6 +277,7 @@
       const d = await api('leads?status=new&page=1');
       const b = $('#leadBadge');
       if (b) { b.textContent = d.total; b.hidden = !d.total; }
+      for (const id of ['bellDot', 'bnavDot']) { const x = $('#' + id); if (x) { x.textContent = d.total > 99 ? '99+' : d.total; x.hidden = !d.total; } }
     } catch {}
   }
 
@@ -215,34 +320,59 @@
     setTitle('Boshqaruv paneli');
     const d = await api('dashboard');
     const c = d.counts;
-    const tile = (n, label, href, cls = '') => h`<a class="tile ${cls}" href="#${href}"><b>${n}</b><span>${label}</span></a>`;
+    const hr = new Date().getHours();
+    const hello = hr < 5 ? 'Xayrli tun' : hr < 12 ? 'Xayrli tong' : hr < 18 ? 'Xayrli kun' : 'Xayrli kech';
+    const money = (n) => Number(n || 0).toLocaleString('ru-RU');
+    const tile = (n, label, href, ic, cls = '') => h`<a class="tile ${cls}" href="#${href}"><span class="ti">${ico(ic)}</span><b>${n}</b><span>${label}</span></a>`;
+    const sc = d.statusCounts || {};
+    const total = Object.values(sc).reduce((a, b) => a + b, 0) || 1;
+    const row = (key, label, cls = '') => h`<div class="funnel__r ${cls}"><div><span>${label}</span><em>${sc[key] || 0} · ${Math.round(((sc[key] || 0) / total) * 100)}%</em></div><div class="funnel__bar"><i style="width:${Math.round(((sc[key] || 0) / total) * 100)}%"></i></div></div>`;
     mount(view, h`
+      <section class="hero">
+        <small>${uzDate()}</small>
+        <h1>${hello}, ${ME.name}! 👋</h1>
+        <p>${c.newLeads ? h`Sizni <b>${c.newLeads} ta yangi ariza</b> kutmoqda — tezroq javob bering, sotuv shunda oshadi.` : 'Hozircha yangi ariza yo‘q. Chiptalar va narxlarni yangilab turing.'}</p>
+        <div class="hero__act">
+          <a class="btn btn--gold" href="#/r/tickets/new">${ico('plus')} Aviachipta qo‘shish</a>
+          <a class="btn" href="#/leads?status=new">${ico('inbox')} Arizalar${c.newLeads ? ' (' + c.newLeads + ')' : ''}</a>
+          <button class="btn" type="button" id="heroSearch">${ico('search')} Tez qidiruv</button>
+        </div>
+      </section>
       <div class="tiles">
-        ${tile(c.newLeads, 'Yangi arizalar', '/leads?status=new', c.newLeads ? 'tile--hot' : '')}
-        ${tile(c.todayLeads, 'Bugungi arizalar', '/leads')}
-        ${tile(c.ticketsUpcoming, 'Faol aviachiptalar', '/r/tickets')}
-        ${tile(c.offers, 'Faol takliflar', '/r/offers')}
-        ${tile(c.news, 'Yangiliklar', '/r/news')}
-        ${tile(c.directions, 'Yo‘nalishlar', '/r/directions')}
-        ${tile(c.flights, 'Reyslar', '/r/flights')}
+        ${tile(c.newLeads, 'Yangi arizalar', '/leads?status=new', 'inbox', c.newLeads ? 'tile--hot' : '')}
+        ${tile(c.todayLeads, 'Bugungi arizalar', '/leads', 'trend', 'tile--violet')}
+        ${tile(c.ticketsUpcoming, 'Faol aviachiptalar', '/r/tickets', 'ticket', 'tile--ok')}
+        ${tile(c.offers, 'Faol takliflar', '/r/offers', 'tag', 'tile--gold')}
+        ${tile(c.directions, 'Yo‘nalishlar', '/r/directions', 'plane')}
+        ${tile(c.flights, 'Reyslar jadvalda', '/r/flights', 'clock')}
       </div>
-      <div class="card">
-        <div class="card__h"><h2>Arizalar — so‘nggi 14 kun</h2></div>
-        ${chart(d.byDay)}
-        ${d.topRoutes.length ? h`<div class="top5"><b>Eng ko‘p so‘ralgan:</b> ${d.topRoutes.map((x) => h`<span class="chip">${x.s} · ${x.n}</span>`)}</div>` : ''}
+      <div class="dgrid">
+        <div class="card">
+          <div class="card__h"><h2>Arizalar — so‘nggi 14 kun</h2><a class="more" href="#/leads">Barchasi →</a></div>
+          ${chart(d.byDay)}
+          ${d.topRoutes.length ? h`<div class="top5"><b>Eng ko‘p so‘ralgan:</b> ${d.topRoutes.map((x) => h`<span class="chip">${x.s} · ${x.n}</span>`)}</div>` : ''}
+        </div>
+        <div class="card">
+          <div class="card__h"><h2>Sotuv voronkasi</h2></div>
+          <div class="rev"><b>${money(d.revenue)}</b><span>jami sotuv summasi</span></div>
+          <div class="funnel">${row('new', 'Yangi')}${row('in_progress', 'Jarayonda')}${row('sold', '✅ Sotildi', 'funnel__r--ok')}${row('lost', 'Yo‘qotildi', 'funnel__r--lost')}</div>
+        </div>
       </div>
-      <div class="card">
-        <div class="card__h"><h2>So‘nggi arizalar</h2><a class="more" href="#/leads">Barchasi →</a></div>
-        ${d.latest.length ? h`<div class="list">${d.latest.map((r) => h`<a class="item" href="#/leads?q=${encodeURIComponent(r.phone)}">
-          <div class="item__main"><b>${r.name}</b><small>${r.phone}${r.subject ? ' · ' + r.subject : ''}</small></div>
-          <span class="st st--${r.status}">${statusLabel(r.status)}</span><small class="muted">${fmtDT(r.created_at)}</small></a>`)}</div>` : h`<p class="muted">Hozircha arizalar yo‘q.</p>`}
-      </div>
-      <div class="card"><div class="card__h"><h2>Tezkor tugmalar</h2></div>
-        <div class="quick">
-          <a class="btn btn--primary" href="#/r/tickets/new">+ Aviachipta</a><a class="btn" href="#/r/offers/new">+ Taklif</a><a class="btn" href="#/r/news/new">+ Yangilik</a>
-          <a class="btn" href="#/r/flights/new">+ Reys</a><a class="btn" href="#/r/directions/new">+ Yo‘nalish</a>
-          <a class="btn" href="#/r/reviews/new">+ Sharh</a><a class="btn" href="#/backup">Zaxira</a><a class="btn" href="#/s/settings">Sozlamalar</a>
-        </div></div>`);
+      <div class="dgrid">
+        <div class="card">
+          <div class="card__h"><h2>So‘nggi arizalar</h2><a class="more" href="#/leads">Barchasi →</a></div>
+          ${d.latest.length ? h`<div class="list">${d.latest.map((r) => h`<a class="item" href="#/leads?q=${encodeURIComponent(r.phone)}"><span class="avatar">${String(r.name).slice(0, 1)}</span>
+            <div class="item__main"><b>${r.name}</b><small>${r.phone}${r.subject ? ' · ' + r.subject : ''}</small></div>
+            <span class="st st--${r.status}">${statusLabel(r.status)}</span></a>`)}</div>` : h`<p class="muted">Hozircha arizalar yo‘q.</p>`}
+        </div>
+        <div class="card">
+          <div class="card__h"><h2>Yaqin reyslar</h2><a class="more" href="#/r/tickets">Chiptalar →</a></div>
+          ${d.upcoming.length ? h`<div class="list">${d.upcoming.map((r) => h`<a class="item" href="#/r/tickets/${r.id}"><span class="avatar" style="background:linear-gradient(135deg,#34d399,#16a34a)">${ico('plane')}</span>
+            <div class="item__main"><b>${r.from_code} → ${r.to_code}</b><small>${r.depart_date}${r.depart_time ? ' ' + r.depart_time : ''} · ${money(r.price)} ${r.currency}</small></div>
+            ${r.seats != null ? h`<span class="chip">${r.seats} o‘rin</span>` : ''}</a>`)}</div>` : h`<p class="muted">Faol chipta yo‘q. <a class="more" href="#/r/tickets/new">Qo‘shing →</a></p>`}
+        </div>
+      </div>`);
+    $('#heroSearch')?.addEventListener('click', openPalette);
     refreshBadge();
   }
 

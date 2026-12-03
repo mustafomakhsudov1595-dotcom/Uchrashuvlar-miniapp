@@ -7,12 +7,12 @@ import { CITIES } from '../lib/cities.js';
 import { translateMany, generateImage, hasAI } from '../lib/ai.js';
 import { RESOURCES, SINGLES, PAGE_FIELDS, PAGE_KEYS, PAGE_LABELS, columnsOf, LANGS } from './resources.js';
 
-const ADMIN_CSP = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const ADMIN_CSP = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const baseHeaders = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'content-security-policy': ADMIN_CSP };
 
 const page = (mode) =>
   html(
-    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0a1530"><title>Admin — Uzbekistan Airways</title><link rel="stylesheet" href="/assets/admin.css?v=${ASSET_V}"></head><body><div id="app" data-mode="${esc(mode)}"></div><script src="/assets/admin.js?v=${ASSET_V}"></script></body></html>`,
+    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0a1530"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"><title>Admin — Uzbekistan Airways</title><link rel="stylesheet" href="/assets/admin.css?v=${ASSET_V}"></head><body><div id="app" data-mode="${esc(mode)}"></div><script src="/assets/admin.js?v=${ASSET_V}"></script></body></html>`,
     200,
     baseHeaders
   );
@@ -180,9 +180,12 @@ async function dashboard(env) {
     one("SELECT COUNT(*) AS n FROM tickets WHERE is_active = 1 AND depart_date >= date('now', '+5 hours')"),
   ]);
   const byDay = (await env.DB.prepare("SELECT date(created_at) AS d, COUNT(*) AS n FROM leads WHERE created_at >= datetime('now', '-13 days') GROUP BY date(created_at)").all()).results ?? [];
+  const statusCounts = Object.fromEntries(((await env.DB.prepare('SELECT status, COUNT(*) AS n FROM leads GROUP BY status').all()).results ?? []).map((r) => [r.status, r.n]));
+  const revenue = await one("SELECT COALESCE(SUM(sale_amount), 0) AS n FROM leads WHERE status = 'sold'");
+  const upcoming = (await env.DB.prepare("SELECT id, from_code, to_code, depart_date, depart_time, price, currency, seats FROM tickets WHERE is_active = 1 AND depart_date >= date('now', '+5 hours') ORDER BY depart_date, depart_time LIMIT 5").all()).results ?? [];
   const topRoutes = (await env.DB.prepare("SELECT subject AS s, COUNT(*) AS n FROM leads WHERE subject IS NOT NULL AND subject <> '' GROUP BY subject ORDER BY n DESC LIMIT 5").all()).results ?? [];
   const latest = (await env.DB.prepare('SELECT id, name, phone, subject, source, status, created_at FROM leads ORDER BY id DESC LIMIT 6').all()).results ?? [];
-  return { counts: { newLeads, todayLeads, totalLeads, offers, news, directions, flights, tickets, ticketsUpcoming }, latest, byDay, topRoutes };
+  return { counts: { newLeads, todayLeads, totalLeads, offers, news, directions, flights, tickets, ticketsUpcoming }, latest, byDay, topRoutes, statusCounts, revenue, upcoming };
 }
 
 // ---------------- shahar lug'ati + avto-tarjima ----------------
