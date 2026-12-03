@@ -124,3 +124,9 @@ Loyiha 2026-12-02 da Cloudflare'ning to'lov tarifi yoqilgan hisobiga ko'chirildi
 
 ## Adminning xabarini hamma guruhga yuborish
 Admin botda «📣 Guruhlarga yuborish» tugmasini (yoki /send) bosadi → xabarni yozadi (matn/rasm/video/fayl) → bot ko'rsatib «Yuborish (N)» deb tasdiq so'raydi → bot **administrator bo'lgan hamma guruhga** nusxa yuboriladi, natija hisoboti beriladi. Qidiruv bilan aralashmaydi: faqat shu tugma bilan yoqiladi, ikki marta yuborilmaydi, /cancel bilan bekor qilinadi.
+
+## Yo'nalishni tushunish (guruh xabarlari)
+- Lug'at 184 ta joyga kengaytirildi (`server/geo-extra.js`): chegara punktlari (Lutfobod, Saraxs, Turgundi, Hayraton, Ulug'chat...), viloyat tumanlari, Eron/Turkmaniston/Afg'oniston shaharlari; lotin va kirill imlolari.
+- Joylar turli qatorda yozilgan, `➜` kabi o'qlar, bir xabarda bir nechta manzil (`Buxoro.Olot Toshkent Eron`, `Buhoro-Lotfabod/Sarakhs`) tushuniladi; "Eron Lutfobod"dagi davlat izoh deb olinadi.
+- Soxta yo'nalishlar rad etiladi: so'z ichidagi tire (`ФЛЕШ-БАНКИ`), `Coca-Cola`, "через Туркменистан" (o'tish yo'li), tasodifiy so'zlar (`UZBEK TURKMAN`).
+- Eski e'lonlar bir marta tuzatildi: soxtalari o'chirildi, imlolar yagona nomga keltirildi.

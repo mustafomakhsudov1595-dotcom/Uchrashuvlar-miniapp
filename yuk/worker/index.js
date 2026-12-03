@@ -1,4 +1,4 @@
-// build: 1796292628 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796293789 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings, runOnce } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -6,7 +6,7 @@ import { createBot } from '../server/telegram.js';
 import { makeAiParser, makeAiQuery } from '../server/ai.js';
 import { createRunner } from '../server/aibudget.js';
 import { runAgent } from '../server/agent.js';
-import { renormalize } from '../server/parser.js';
+import { renormalize, reparseSuspect, canonicalizeCities } from '../server/parser.js';
 
 // node:sqlite o'rniga Durable Object ichidagi SQLite (bir xil sinxron interfeys)
 function doDb(sql) {
@@ -33,6 +33,8 @@ export class Core extends DurableObject {
       safe('migrate', () => migrate(this.db));
       // Faqat bir marta (versiya o'zgarganda qayta): ular butun e'lonlar jadvalini o'qiydi
       safe('renormalize', () => runOnce(this.db, 'fix_renormalize_v6', () => renormalize(this.db)));
+      safe('reparse', () => runOnce(this.db, 'fix_reparse_v7', () => console.log('reparse', JSON.stringify(reparseSuspect(this.db)))));
+      safe('canon', () => runOnce(this.db, 'fix_canon_v7', () => console.log('canon', canonicalizeCities(this.db))));
       safe('dedupe', () => runOnce(this.db, 'fix_dedupe_v6', () => dedupeGroupListings(this.db)));
     });
     const defer = (p) => ctx.waitUntil(p);

@@ -1467,3 +1467,45 @@ test("admin xabari bot admin bo'lgan hamma guruhga bittada yuboriladi; qidiruv b
     assert.equal(sends().length, 0);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("haqiqiy guruh xabarlari (Lutfobod/Saraxs/Turgundi, ➜, ko'p qatorli, ko'p manzilli): to'g'ri yo'nalish, soxta yo'nalish yo'q", async () => {
+  const { parseMessage } = await import('./parser.js');
+  const R = (t) => parseMessage(t, { explicit: true }).map((x) => `${x.from_city}>${x.to_city}`);
+  assert.deepEqual(R('🇺🇿 ТАШКЕНТ ➡️ 🇮🇷 САРАХС\n📦 ГРУЗ: ГРАНУЛА — 3300$\n━━━━\n🇺🇿 ТАШКЕНТ ➡️ 🇮🇷 ЛУТФОБОД\n📦 ГРУЗ: ГРАНУЛА — 3300$\n☎️ +998901112233'), ['Toshkent>Saraxs', 'Toshkent>Lutfobod']);
+  assert.deepEqual(R('Бухоро дан\nЕрон Лутфобод и\nЕрон Саракс га юклар бор\n2 тент керак\nПули 3000$\n+998901112233'), ['Buxoro>Lutfobod', 'Buxoro>Saraxs']);   // davlat nomi izoh, ikki manzil
+  assert.deepEqual(R('🇺🇿Коракул\n🇮🇷Эрон Сараксга\nЮк: запчас 24 тонна 1 та мошин\n+998936568636'), ["Qorako'l>Saraxs"]);                  // joylar turli qatorda
+  assert.deepEqual(R('TOSHKEND\n\n\nLUTFOBOTGA\n\nTent KK\n21 TONA\n907619794'), ['Toshkent>Lutfobod']);
+  assert.deepEqual(R('SIRDARYO SARAKS PAXTA 24 TONNA MASHINA KERAK SROCHNA UZBEK TURKMAN PRETSEP TENT REF\n+998948721828'), ['Sirdaryo>Saraxs']);   // "UZBEK TURKMAN" — haydovchi, manzil emas
+  assert.deepEqual(R('📦 ПУСТЫЕ ФЛЕШ-БАНКИ — 3 ТОННЫ\n🚛 ТЕНТ — 2 ШТ.\n💰 1900$\n+998901112233'), []);                       // "ФЛЕШ-БАНКИ" — yo'nalish emas
+  assert.deepEqual(R('📦 Coca-Cola\n🚛 Реф без режима | 4 шт.'), []);
+  assert.deepEqual(R('🌍 Маршрут: Через Туркменистан или Иран\n🇬🇪 ПОТИ ➡️ 🇺🇿 ТАШКЕНТ\n🚛 Реф\n📞 935061229'), ['Poti>Toshkent']);        // o'tish yo'li alohida yo'nalish emas
+  assert.deepEqual(R('🇷🇺 УМЕТ, МОРДОВИЯ ➜ 🇺🇿 САМАРКАНД\n📦 Груз: Фанера ⚖️ Вес: 18 тонн').map((x) => x.split('>')[1]), ['Samarqand']);
+  assert.deepEqual(R('Buhoro-Lotfabod/Sarakhs\nKonteyner yuk bilan\n20 talik - 17,3 tonna\n+998948196861'), ['Buxoro>Lutfobod', 'Buxoro>Saraxs']);
+  assert.deepEqual(R('Toshkent Ashqabod yuk bor +998933649330'), ['Toshkent>Ashxobod']);
+});
+
+test("eski xato tahlillar tuzatiladi: soxta yo'nalish o'chadi, noma'lum joy topilsa to'g'rilanadi", async () => {
+  const { reparseSuspect } = await import('./parser.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (tg_id, name) VALUES (1, 'E')").run();
+  const add = (f, t, d) => db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, description, source) VALUES ('cargo', 1, ?, '—', ?, '—', ?, 'group')").run(f, t, d);
+  add('Coca', 'Cola', '📦 Coca-Cola\n🚛 Реф без режима | 4 шт.');
+  add('ChINOZ', 'DENOV', 'ЧИНОЗ ➡️ДЕНОВ ГАЗАБЛОК 🚛ТЕНТ ПЛОЩАДКА');
+  const r = reparseSuspect(db);
+  assert.deepEqual(r, { fixed: 1, removed: 1 });
+  const l = db.prepare('SELECT from_city, to_city, from_country FROM listings').all();
+  assert.equal(l.length, 1); assert.equal(l[0].from_city, 'Chinoz'); assert.equal(l[0].to_city, 'Denov'); assert.equal(l[0].from_country, "O'zbekiston");
+});
+
+test("shahar imolari yagona nomga keltiriladi (Lutfobot → Lutfobod), qidiruv hammasini topadi", async () => {
+  const { canonicalizeCities } = await import('./parser.js');
+  const { searchListings, parseQuery } = await import('./search.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (tg_id, name) VALUES (1, 'E')").run();
+  const add = (f, t) => db.prepare("INSERT INTO listings (kind, owner_id, from_city, from_country, to_city, to_country, source) VALUES ('cargo', 1, ?, 'O''zbekiston', ?, 'Eron', 'group')").run(f, t);
+  add('Buxoro', 'Lutfobot'); add('Toshkent', 'Lutfiobod'); add('Buxoro', 'Lutfobod'); add('Buxoro', 'Sarakis');
+  canonicalizeCities(db);
+  assert.deepEqual(db.prepare('SELECT DISTINCT to_city FROM listings ORDER BY 1').all().map((r) => r.to_city), ['Lutfobod', 'Saraxs']);
+  assert.equal(searchListings(db, parseQuery('Buxoro Lutfobod')).total, 2);
+  assert.equal(searchListings(db, parseQuery('Lutfobod')).total, 3);
+});

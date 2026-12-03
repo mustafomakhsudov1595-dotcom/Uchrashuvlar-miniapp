@@ -1,3 +1,4 @@
+import { EXTRA_ROWS, ALIAS_PATCH } from './geo-extra.js';
 // Shaharlar lug'ati, masofa (km) hisoblash va kirill -> lotin o'giruvchi.
 // Lug'atdagi shaharlar tarmoqsiz ham aniqlanadi; qolganlari Open-Meteo orqali topilib bazada saqlanadi.
 
@@ -108,6 +109,16 @@ export const CITIES = CITY_ROWS.map(([name, country, iso, lat, lon, aliases]) =>
   for (const k of [name, ...aliases]) INDEX.set(key(k), c);
   return c;
 });
+// Qo'shimcha joylar va imlolar (geo-extra.js): mavjud nomlarni bosmaydi, faqat yetishmaganini qo'shadi
+for (const [name, country, iso, lat, lon, aliases] of EXTRA_ROWS) {
+  let c = INDEX.get(key(name));
+  if (!c) { c = { name, country, iso, lat, lon }; CITIES.push(c); INDEX.set(key(name), c); }
+  for (const a of aliases) { const k = key(a); if (k && !INDEX.has(k)) INDEX.set(k, c); }
+}
+for (const [name, aliases] of Object.entries(ALIAS_PATCH)) {
+  const c = INDEX.get(key(name));
+  if (c) for (const a of aliases) { const k = key(a); if (k && !INDEX.has(k)) INDEX.set(k, c); }
+}
 
 // Ruscha/turkcha kelishik qo'shimchalarini ham hisobga olib shaharni topadi: Ташкента, Москву, Taşkent'ten
 export function findCity(word, { exact = false } = {}) {
@@ -117,6 +128,7 @@ export function findCity(word, { exact = false } = {}) {
   for (const v of variants) {
     const k = key(v);
     if (INDEX.has(k)) return INDEX.get(k);
+    if (/\p{Script=Cyrillic}/u.test(v)) { const kt = key(translit(v)); if (INDEX.has(kt)) return INDEX.get(kt); } // kirillcha yozilgan: lotincha nomga o'giramiz (ДЕНОВ → Denov)
     if (exact) continue; // ikki so'zli nomlarda qo'shimcha qirqilmaydi
     for (const cut of [1, 2, 3, 4, 5]) {
       if (k.length - cut < (cut > 3 ? 4 : 3)) break;

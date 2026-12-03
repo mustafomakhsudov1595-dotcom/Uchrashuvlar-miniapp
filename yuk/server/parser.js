@@ -37,12 +37,24 @@ const plausible = (f, t) => (knownPlace(f) && knownPlace(t)) || ((knownPlace(f) 
 
 function findRoute(text) {
   const pair = (a, b) => { const f = clean(a), t = clean(b); return okCity(f) && okCity(t) && plausible(f, t) ? [f, t] : null; };
-  const lines = text.split('\n').map((l) => l.replace(/[➡⏩▶🔜⏭⇒➔⟶🔄↔]\uFE0F?/gu, ' → ').replace(/[🚚🚛📦📍🏁✅🔥❗️🛣🚩⭐️⚡️📞☎️📲🔹🔸▪️▫️💰]/gu, ' ').trim()).filter(Boolean);
-  const arrow = new RegExp(`(${L}[\\p{L}'’ʻ\`. -]{0,28}?)\\s*(?:→|⟶|➔|=>|->|—|–|-|>|⇒|<->|<-->)\\s*(${L}[\\p{L}'’ʻ\`. -]{0,28})`, 'u');
+  const lines = text.split('\n').map((l) => l.replace(/[➡⏩▶🔜⏭⇒➔⟶🔄↔➜➝➞➠⮕🡒➤➥]\uFE0F?/gu, ' → ').replace(/[🚚🚛📦📍🏁✅🔥❗️🛣🚩⭐️⚡️📞☎️📲🔹🔸▪️▫️💰\u{1F1E6}-\u{1F1FF}]/gu, ' ').trim()).filter(Boolean);
+  const arrow = new RegExp(`(${L}[\\p{L}'’ʻ\`. -]{0,28}?)\\s*(→|⟶|➔|=>|->|—|–|-|>|⇒|<->|<-->)\\s*(${L}[\\p{L}'’ʻ\`. -]{0,28})`, 'u');
   for (const line of lines) {
     const m = line.match(/^(?:yo['’ʻ]?nalish|маршрут|route|rota|direction)?\s*[:\-]?\s*(.*)$/iu);
     const a = (m ? m[1] : line).match(arrow);
-    if (a) { const r = pair(a[1].split(/\s{2,}/).pop(), a[2]); if (r) return r; }
+    if (a) {
+      const r = pair(a[1].split(/\s{2,}/).pop(), a[3]);
+      const dash = /^[-–—]$/.test(a[2]);
+      // tire/chiziq bilan yozilganda ikki tomon ham noma'lum bo'lsa (masalan "ФЛЕШ-БАНКИ"), bu yo'nalish emas
+      if (r && !(dash && !knownPlace(r[0]) && !knownPlace(r[1]))) {
+        // "Buhoro-Lotfabod/Sarakhs": manzil tomonida bir nechta joy (/ , va) bo'lsa — har biri alohida yo'nalish
+        const src = (m ? m[1] : line), tail = src.slice(src.indexOf(a[3]) + a[3].length);
+        const more = /^\s*([\/,;&+]|(va|и|and|yoki)\s)/iu.test(tail) || /^\s+(va|и|and|yoki)\s/iu.test(tail)
+          ? tail.split(/[\/,;&+]|\s(?:va|и|and|yoki)\s/iu).map((x) => scanLine(x.trim(), { chain: false })[0]).filter((x) => x && x !== r[1]) : [];
+        if (more.length) r.fan = [...new Set(more)].slice(0, 3);
+        return r;
+      }
+    }
   }
   const tries = [
     [/(?<![\p{L}])(?:from|from:)\s+(\p{L}+(?:\s\p{L}+)?)\s+to\s+(\p{L}+(?:\s\p{L}+)?)/iu, 1, 2],                                    // English
@@ -55,6 +67,8 @@ function findRoute(text) {
   for (const [re, i, j] of tries) { const m = text.match(re); if (m) { const r = pair(m[i], m[j]); if (r) return r; } }
   const adj = adjacentPlaces(lines);
   if (adj) return adj;
+  const cross = crossLinePlaces(lines);
+  if (cross) return cross;
   const from = text.match(/(?<![\p{L}])(?:qayerdan|қаердан|откуда|from|nereden|çıkış|yuklash|юклаш|zagruzka|загрузка|погрузка|pogruzka|olib\s*ketish|jo'natish)\s*[:\-]\s*([^\n]+)/iu), to = text.match(/(?<![\p{L}])(?:qayerga|қаерга|куда|to|nereye|varış|tushirish|тушириш|razgruzka|разгрузка|выгрузка|vygruzka|yetkazish|manzil)\s*[:\-]\s*([^\n]+)/iu);
   if (from && to) { const r = pair(from[1], to[1]); if (r) return r; }
   return null;
@@ -70,26 +84,6 @@ function placeOf(word, exact = false) {
 }
 // Ikki joy bitta viloyatdami ("Buxoro" va "Olot")
 const sameRegion = (a, b) => REGIONS.some((r) => { const ks = [geoKey(r.name.replace(/ viloyati$/, '')), ...r.cities.map(geoKey)]; return ks.includes(geoKey(a)) && ks.includes(geoKey(b)); });
-function adjacentPlaces(lines) {
-  for (const line of lines) {
-    if (line.length > 110) continue;
-    const found = [];
-    const words = line.split(/[\s,;:()«»"./|•]+/u).filter(Boolean); // "Buxoro.Olot" ham ikki joy
-    for (let i = 0; i < words.length; i++) {
-      const two = i + 1 < words.length ? (placeOf(`${words[i]} ${words[i + 1]}`, true) || twoWordWithSuffix(words[i], words[i + 1])) : null;
-      const one = two ? null : placeOf(words[i]);
-      const hit = two || one;
-      if (hit && !found.includes(hit)) { found.push(hit); if (two) i++; }
-    }
-    if (found.length >= 2) {
-      // "Buxoro.Olot Toshkent Eron": birinchisi — qayerdan (Olot shu viloyatdagi joy), qolganlari — bir nechta manzil: har biri alohida e'lon
-      const dests = found.slice(1).filter((x) => !sameRegion(found[0], x));
-      if (found.length >= 3 && dests.length >= 1) { const r = [found[0], dests[0]]; r.fan = dests.slice(1, 4); return r; }
-      return [found[0], found[1]];
-    }
-  }
-  return null;
-}
 // Ikki so'zli nom oxirida qo'shimcha bilan: "Mozori Sharifga", "Nijniy Novgoroddan" (aniq lug'at mosligi, qirqilgan qo'shimcha bilan)
 function twoWordWithSuffix(w1, w2) {
   const b = w2.replace(/[^\p{L}'’]+$/u, '');
@@ -98,7 +92,58 @@ function twoWordWithSuffix(w1, w2) {
   }
   return null;
 }
-// Faqat bir tomon yozilgan ("Moskvaga yuk kerak 20t", "Toshkentdan mashina bor"): [from, '—'] yoki ['—', to]
+// Bir qatordagi tanish joylar (tartib bilan)
+const TRANSIT = /(?<![\p{L}])(через|орқали|orqali|via|транзит|tranzit|транзитом)(?![\p{L}])/iu;
+function scanLine(line, { chain = true } = {}) {
+  if (TRANSIT.test(line)) return []; // "Маршрут: через Туркменистан или Иран" — yo'nalish emas, o'tish yo'li
+  const found = [];
+  const words = line.split(/[\s,;:()«»"./|•]+/u).filter(Boolean); // "Buxoro.Olot" ham ikki joy
+  let last = -9;
+  for (let i = 0; i < words.length; i++) {
+    const two = i + 1 < words.length ? (placeOf(`${words[i]} ${words[i + 1]}`, true) || twoWordWithSuffix(words[i], words[i + 1])) : null;
+    const one = two ? null : placeOf(words[i]);
+    const hit = two || one;
+    if (hit) {
+      if (chain && found.length && i - last > 2) break; // zanjir uzildi: nariroqdagi so'zlar yo'nalishga kirmaydi
+      if (!found.includes(hit)) found.push(hit);
+      last = two ? i + 1 : i;
+      if (two) i++;
+    }
+  }
+  return found;
+}
+// "Eron Lutfobod": davlat nomi shahar oldidagi izoh bo'lsa, alohida joy emas (Lutfobod Eronda)
+function dropQualifiers(found) {
+  return found.filter((x) => !(!findCity(x) && findCountry(x) && found.some((y) => y !== x && findCity(y)?.country === x)));
+}
+// Joylar ro'yxatidan yo'nalish: birinchisi — qayerdan, qolganlari — manzillar (bir viloyatdagi joylar manzil emas)
+function routeFromPlaces(found) {
+  if (found.length < 2) return null;
+  const dests = found.slice(1).filter((x) => !sameRegion(found[0], x));
+  if (found.length >= 3 && dests.length >= 1) { const r = [found[0], dests[0]]; r.fan = dests.slice(1, 4); return r; }
+  return [found[0], found[1]];
+}
+function adjacentPlaces(lines) {
+  for (const line of lines) {
+    if (line.length > 110) continue;
+    const found = dropQualifiers(scanLine(line));
+    if (found.length >= 2) return routeFromPlaces(found);
+  }
+  return null;
+}
+// Joylar turli qatorlarda yozilgan ("TOSHKENT ⏎ LUTFOBOTGA", "🇺🇿Коракул ⏎ 🇮🇷Эрон Сараксга"): birinchi qatorlardagi joylar yig'iladi
+function crossLinePlaces(lines) {
+  const found = [];
+  let n = 0;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    if (++n > 8) break;
+    if (line.length > 110) continue;
+    for (const p of scanLine(line)) if (!found.includes(p)) found.push(p);
+  }
+  return routeFromPlaces(dropQualifiers(found));
+}
+
 function partialRoute(text) {
   const t = text.replace(/#[\p{L}\p{N}_]+/gu, ' ');
   const words = t.split(/[\s,;:()«»"]+/u).filter(Boolean);
@@ -258,6 +303,35 @@ export function renormalize(db) {
     db.prepare('UPDATE listings SET from_city = ?, from_country = ?, to_city = ?, to_country = ?, distance_km = NULL, distance_src = NULL, distance_try = 0 WHERE id = ?')
       .run(a.city, a.country, b.city, b.country, r.id);
   }
+}
+
+// Eski xato tahlillarni tuzatadi: ikkala joyi ham noma'lum (davlat '—') guruh e'lonlarini yangi qoidalar bilan qayta o'qiydi:
+// yo'nalish topilmasa (soxta e'lon: "Coca-Cola", "ФРАХТ — ДОGOVORNOY") o'chiriladi, topilsa to'g'rilanadi. Bir martalik.
+export function reparseSuspect(db) {
+  const rows = db.prepare("SELECT id, description FROM listings WHERE source = 'group' AND from_country = '—' AND to_country = '—' AND from_city != '—' AND to_city != '—'").all();
+  let fixed = 0, removed = 0;
+  for (const r of rows) {
+    const out = parseMessage(r.description || '', { explicit: true });
+    if (!out.length) { db.prepare('DELETE FROM favorites WHERE listing_id = ?').run(r.id); db.prepare('DELETE FROM listings WHERE id = ?').run(r.id); removed++; continue; }
+    const x = out[0];
+    db.prepare('UPDATE listings SET from_city = ?, from_country = ?, to_city = ?, to_country = ?, distance_km = NULL, distance_src = NULL, distance_try = 0 WHERE id = ?').run(x.from_city, x.from_country, x.to_city, x.to_country, r.id);
+    fixed++;
+  }
+  return { fixed, removed };
+}
+
+// Eski e'lonlardagi shahar imlolarini yagona nomga keltiradi ("Lutfobot" → "Lutfobod", "Sarakis" → "Saraxs"): qidiruv hammasini topsin. Bir martalik.
+export function canonicalizeCities(db) {
+  const names = new Set();
+  for (const r of db.prepare("SELECT from_city AS c FROM listings UNION SELECT to_city FROM listings").all()) if (r.c && r.c !== '—') names.add(r.c);
+  let n = 0;
+  for (const name of names) {
+    const c = findCity(name);
+    if (!c || c.name === name) continue;
+    n += db.prepare('UPDATE listings SET from_city = ?, from_country = ?, distance_km = NULL, distance_src = NULL, distance_try = 0 WHERE from_city = ?').run(c.name, c.country, name).changes ? 1 : 0;
+    n += db.prepare('UPDATE listings SET to_city = ?, to_country = ?, distance_km = NULL, distance_src = NULL, distance_try = 0 WHERE to_city = ?').run(c.name, c.country, name).changes ? 1 : 0;
+  }
+  return n;
 }
 
 // ---- bir xabarda bir nechta yuk (ro'yxat) ----
