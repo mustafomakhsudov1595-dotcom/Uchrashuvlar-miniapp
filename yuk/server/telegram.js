@@ -183,6 +183,7 @@ const fl = (lang) => FLOW[lang] || FLOW.uz;
 const BX = {
   uz: {
     gotoAsk: "↗️ Qayerga o'tamiz?", toGroup: '💬 Guruhdagi xabar',
+    joinAsk: (title) => `👥 Botdan foydalanish uchun avval guruhimizga qo'shiling:\n<b>${title}</b>\n\nQo'shilgach «✅ Tekshirish» tugmasini bosing.`, joinBtn: "👥 Guruhga qo'shilish", chkBtn: '✅ Tekshirish', notYet: "Siz hali guruhga qo'shilmagansiz. Avval «Guruhga qo'shilish» ni bosing.",
     roleStart: "👤 <b>Ro'yxatdan o'tishni yakunlang:</b> rolingizni tanlang. Shundan keyin botdan foydalana olasiz.", needReg: "Avval ro'yxatdan o'ting: /start",
     adminAsk: '🔐 Admin parolini yozing:', supportTitle: "🆘 Savol yoki muammo bo'lsa bog'laning", supportBtn: '✈️ Adminga yozish',
     mineTitle: (n) => `📢 <b>Mening e'lonlarim</b> — faol: ${n}`, mineEmpty: "Sizda hali faol e'lon yo'q. <b>➕ E'lon qo'shish</b> tugmasini bosing.",
@@ -205,6 +206,7 @@ const BX = {
   },
   ru: {
     gotoAsk: "↗️ Куда перейти?", toGroup: '💬 Сообщение в группе',
+    joinAsk: (title) => `👥 Чтобы пользоваться ботом, сначала вступите в нашу группу:\n<b>${title}</b>\n\nПосле вступления нажмите «✅ Проверить».`, joinBtn: '👥 Вступить в группу', chkBtn: '✅ Проверить', notYet: 'Вы ещё не вступили в группу. Сначала нажмите «Вступить в группу».',
     roleStart: '👤 <b>Завершите регистрацию:</b> выберите свою роль. После этого можно пользоваться ботом.', needReg: 'Сначала зарегистрируйтесь: /start',
     adminAsk: '🔐 Введите пароль администратора:', supportTitle: '🆘 Есть вопрос или проблема — свяжитесь', supportBtn: '✈️ Написать админу',
     mineTitle: (n) => `📢 <b>Мои объявления</b> — активных: ${n}`, mineEmpty: 'У вас пока нет активных объявлений. Нажмите <b>➕ Добавить объявление</b>.',
@@ -227,6 +229,7 @@ const BX = {
   },
   en: {
     gotoAsk: "↗️ Where to go?", toGroup: '💬 Group message',
+    joinAsk: (title) => `👥 To use the bot, first join our group:\n<b>${title}</b>\n\nAfter joining, tap “✅ Check”.`, joinBtn: '👥 Join the group', chkBtn: '✅ Check', notYet: 'You have not joined the group yet. Tap “Join the group” first.',
     roleStart: '👤 <b>Finish registration:</b> choose your role. Then you can use the bot.', needReg: 'Please register first: /start',
     adminAsk: '🔐 Enter the admin password:', supportTitle: '🆘 Questions or problems? Contact us', supportBtn: '✈️ Message admin',
     mineTitle: (n) => `📢 <b>My listings</b> — active: ${n}`, mineEmpty: 'You have no active listings yet. Tap <b>➕ Add listing</b>.',
@@ -344,13 +347,44 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   // Til tanlangandan keyin: telefon yo'q bo'lsa so'raymiz, bo'lsa menyuga o'tamiz
-  // Ro'yxatdan o'tish qadamlari: til -> telefon -> rol. Hammasi tugamaguncha bot ishlamaydi.
+  // Majburiy guruh: a'zo bo'lmaguncha bot ishlamaydi (bot o'sha guruhda administrator bo'lishi kerak). Tekshiruv 10 daqiqa eslab qolinadi.
+  const requiredChat = opts.requiredChat || '';
+  const requiredLink = requiredChat ? `https://t.me/${requiredChat.replace(/^@/, '')}` : '';
+  const memberCache = new Map();
+  let requiredTitle = null, lastMemberAlert = 0;
+  async function isMember(tgId, force = false) {
+    if (!requiredChat || isAdminTg(tgId)) return true;
+    const c = memberCache.get(tgId);
+    if (!force && c && Date.now() - c.at < (c.ok ? 600000 : 15000)) return c.ok;
+    const r = await api('getChatMember', { chat_id: requiredChat, user_id: tgId }, 2);
+    let ok;
+    if (r.ok) ok = ['creator', 'administrator', 'member'].includes(r.result?.status) || (r.result?.status === 'restricted' && r.result?.is_member !== false);
+    else if (/user not found|PARTICIPANT_ID_INVALID/i.test(r.description || '')) ok = false;
+    else { // bot a'zolikni tekshira olmayapti (masalan, guruhda admin emas): hammani to'sib qo'ymaymiz, adminlarga bildiramiz
+      ok = true;
+      if (Date.now() - lastMemberAlert > 3600000) {
+        lastMemberAlert = Date.now();
+        for (const a of db.prepare('SELECT tg_id FROM users WHERE is_admin = 1 AND tg_id IS NOT NULL').all()) notify(a.tg_id, `⚠️ Majburiy guruh (${requiredChat}) a'zoligini tekshira olmayapman: botni shu guruhda administrator qiling.`);
+      }
+    }
+    memberCache.set(tgId, { ok, at: Date.now() });
+    if (memberCache.size > 20000) memberCache.clear();
+    return ok;
+  }
+  async function askJoin(chatId, lang) {
+    if (!requiredTitle) { const c = await api('getChat', { chat_id: requiredChat }, 1); requiredTitle = c.ok ? c.result.title : requiredChat; }
+    const B = bx(lang);
+    return say(chatId, B.joinAsk(esc(requiredTitle)), { inline_keyboard: [[{ text: B.joinBtn, url: requiredLink }], [{ text: B.chkBtn, callback_data: 'chk' }]] });
+  }
+
+  // Ro'yxatdan o'tish qadamlari: til -> guruhga qo'shilish -> telefon -> rol. Hammasi tugamaguncha bot ishlamaydi.
   const setupStep = (u) => (!u || !u.lang ? 'lang' : !u.onboarded && !u.phone ? 'phone' : !u.role ? 'role' : null); // onboarded (veb orqali ham) bo'lsa telefon shart emas
   const roleOfLabel = (text) => { for (const x of Object.values(BX)) for (const [k, v] of Object.entries(x.roles)) if (v === text) return k; return null; };
   const askRole = (chatId, lang) => { const R = bx(lang).roles; return say(chatId, bx(lang).roleStart, { keyboard: [[{ text: R.shipper }], [{ text: R.carrier }], [{ text: R.dispatcher }]], resize_keyboard: true, one_time_keyboard: true }); };
   async function nextStep(chatId, from, lang, firstTime = false) {
     const u = getUser(from.id), step = setupStep(u);
     if (step === 'lang') return askLang(chatId, lang);
+    if (!(await isMember(from.id))) return askJoin(chatId, lang);
     if (step === 'phone') return askContact(chatId, lang);
     if (step === 'role') return askRole(chatId, lang);
     if (!u.onboarded) { db.prepare('UPDATE users SET onboarded = 1 WHERE id = ?').run(u.id); if (u.referred_by) opts.onOnboarded?.(u.referred_by); firstTime = true; }
@@ -440,6 +474,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (!isAdminTg(m.from.id)) {
       ensureUser(m.from);
       const gu = getUser(m.from.id), step = setupStep(gu);
+      if (gu.lang && !(await isMember(m.from.id))) return askJoin(m.chat.id, gu.lang); // guruhga a'zo bo'lmaguncha hech narsa ishlamaydi
       if (step || !gu.onboarded) {
         const rk = step === 'role' ? roleOfLabel(m.text) : null;
         if (rk) { db.prepare('UPDATE users SET role = ? WHERE id = ?').run(rk, gu.id); return nextStep(m.chat.id, m.from, lang, true); }
@@ -829,6 +864,14 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   }
 
   async function handleCallback(cb) {
+    if (cb.data === 'chk' && cb.message) { // "Tekshirish": guruhga qo'shilganmi
+      const gu = getUser(cb.from.id), lang = gu?.lang || 'uz';
+      if (!(await isMember(cb.from.id, true))) return api('answerCallbackQuery', { callback_query_id: cb.id, text: bx(lang).notYet, show_alert: true });
+      await api('answerCallbackQuery', { callback_query_id: cb.id });
+      api('deleteMessage', { chat_id: cb.message.chat.id, message_id: cb.message.message_id });
+      return nextStep(cb.message.chat.id, cb.from, lang);
+    }
+    if (cb.message && !isAdminTg(cb.from.id) && !(await isMember(cb.from.id))) return api('answerCallbackQuery', { callback_query_id: cb.id, text: bx(getUser(cb.from.id)?.lang || 'uz').notYet, show_alert: true });
     if (cb.message && !isAdminTg(cb.from.id)) { // ro'yxatdan o'tmaganlar tugmalardan ham foydalana olmaydi
       const gu = getUser(cb.from.id);
       if (setupStep(gu) || !gu.onboarded) return api('answerCallbackQuery', { callback_query_id: cb.id, text: bx(gu?.lang || 'uz').needReg, show_alert: true });
@@ -1084,5 +1127,5 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     fd.append('document', new Blob([text], { type: 'text/csv' }), filename);
     return fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: fd }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
   }
-  return { start, setup, notify, api, sendDocument, reingest, handleUpdate: handle, template: TEMPLATE };
+  return { start, setup, notify, api, sendDocument, reingest, handleUpdate: handle, template: TEMPLATE, isMember, requiredLink };
 }

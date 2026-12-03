@@ -11,6 +11,7 @@ export default function App() {
 
   if (user === undefined) return <div className="center muted">Yuklanmoqda…</div>;
   if (!user) return <Auth onDone={refresh} />;
+  if (user.must_join) return <JoinScreen user={user} onCheck={refresh} />;
   if (!user.onboarded && !user.is_admin) return <Onboarding user={user} onDone={setUser} onLogout={logout} />;
   return <Shell user={user} setUser={setUser} onLogout={logout} />;
 }
@@ -19,6 +20,21 @@ function Header({ onLogout }) {
   return (
     <div className="head card"><Brand /><span className="spacer" /><span className="lang">🇺🇿 UZ</span>
       {onLogout && <button className="round" onClick={onLogout} aria-label="Chiqish">⇥</button>}</div>
+  );
+}
+
+function JoinScreen({ user, onCheck }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="page">
+      <div className="card auth">
+        <div className="ico big">👥</div>
+        <h1>Guruhga qo'shiling</h1>
+        <p className="muted">Ilovadan foydalanish uchun avval guruhimizga qo'shiling, so'ng «Tekshirish» ni bosing.</p>
+        <button className="btn" onClick={() => (window.Telegram?.WebApp?.openTelegramLink ? window.Telegram.WebApp.openTelegramLink(user.join_link) : window.open(user.join_link, '_blank'))}>👥 Guruhga qo'shilish</button>
+        <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); try { await onCheck(); } finally { setBusy(false); } }}>✅ Tekshirish</button>
+      </div>
+    </div>
   );
 }
 

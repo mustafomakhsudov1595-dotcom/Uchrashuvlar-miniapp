@@ -26,7 +26,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', freeAccess = false, notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', freeAccess = false, isMember = null, joinLink = '', notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
@@ -103,7 +103,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   });
 
   // ---- autentifikatsiya ----
-  app.use('/api', (req, res, next) => {
+  app.use('/api', async (req, res, next) => {
     let user = null;
     const bearer = (req.get('authorization') || '').replace(/^Bearer /, '');
     if (bearer) user = get('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', bearer);
@@ -125,12 +125,18 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (!user) return res.status(401).json({ error: 'Kirish talab qilinadi' });
     if (user.blocked) return res.status(403).json({ error: 'Akkaunt bloklangan. Yordam uchun administratorga yozing' });
     req.user = user;
+    // Majburiy guruhga a'zo bo'lmaganlar uchun faqat profil va chiqish ochiq (mini ilova "Guruhga qo'shiling" oynasini ko'rsatadi)
+    if (isMember && user.tg_id && !isAdmin(user) && !/^(\/api)?\/(me(\/|$)|logout|support|admin-login|auth\/)/.test(req.path) && !(await isMember(user.tg_id))) return res.status(403).json({ error: "Avval guruhga qo'shiling", code: 'join', link: joinLink });
     // Ro'yxatdan to'liq o'tmaguncha (rol tanlanmaguncha) ishlatib bo'lmaydi: faqat profil va chiqish ochiq
     if (!user.onboarded && !isAdmin(user) && !/^(\/api)?\/(me(\/|$)|logout|support|admin-login|auth\/)/.test(req.path)) return res.status(403).json({ error: "Avval ro'yxatdan o'ting: rolni tanlang", code: 'onboarding' });
     next();
   });
 
-  app.get('/api/me', (req, res) => res.json(publicUser(req.user)));
+  app.get('/api/me', async (req, res) => {
+    const me = publicUser(req.user);
+    if (isMember && req.user.tg_id && !isAdmin(req.user) && !(await isMember(req.user.tg_id))) { me.must_join = true; me.join_link = joinLink; }
+    res.json(me);
+  });
   app.post('/api/logout', (req, res) => {
     run('DELETE FROM sessions WHERE token = ?', (req.get('authorization') || '').replace(/^Bearer /, ''));
     res.json({ ok: true });

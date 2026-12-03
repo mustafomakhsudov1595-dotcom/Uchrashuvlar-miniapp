@@ -1350,3 +1350,64 @@ test("chidamlilik: Telegram vaqtinchalik xatosida qayta uriniladi, takroriy upda
   for (const n of nasty) parseMessage(n);
   assert.ok(Date.now() - t0 < 2000, `parser sekin: ${Date.now() - t0} ms`);
 });
+
+test("majburiy guruh: a'zo bo'lmaguncha bot ishlamaydi, qo'shilgach «Tekshirish» bilan davom etadi; admin istisno", async () => {
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  const status = { 5: 'left', 6: 'member' };
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop(), body = JSON.parse(init.body);
+    calls.push({ method, ...body });
+    if (method === 'getChatMember') return { status: 200, json: async () => ({ ok: true, result: { status: status[body.user_id] || 'left' } }) };
+    if (method === 'getChat') return { status: 200, json: async () => ({ ok: true, result: { title: 'Olot Bojxona Posti' } }) };
+    return { status: 200, json: async () => ({ ok: true, result: {} }) };
+  };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, phone) VALUES (5, 'A', 'uz', 'carrier', 1, '+998900000005')").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, phone) VALUES (6, 'B', 'uz', 'carrier', 1, '+998900000006')").run();
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, is_admin) VALUES (7, 'Adm', 'uz', 'carrier', 1, 1)").run();
+    const bot = createBot('t', '', db, { distance: false, requiredChat: '@olot_bojxona' });
+    const msg = (uid, text) => bot.handleUpdate({ message: { message_id: 1, from: { id: uid, first_name: 'U' }, chat: { id: uid, type: 'private' }, text } });
+    const press = (uid, data) => bot.handleUpdate({ callback_query: { id: 'c' + Math.random(), from: { id: uid }, data, message: { message_id: 9, chat: { id: uid } } } });
+    const sentTo = () => calls.filter((c) => c.method === 'sendMessage');
+
+    await msg(5, '🔍 Tezkor qidiruv');                                             // a'zo emas: faqat qo'shilish taklifi
+    let m = sentTo().at(-1);
+    assert.match(m.text, /guruhimizga qo'shiling/); assert.match(m.text, /Olot Bojxona Posti/);
+    assert.equal(m.reply_markup.inline_keyboard[0][0].url, 'https://t.me/olot_bojxona');
+    assert.equal(m.reply_markup.inline_keyboard[1][0].callback_data, 'chk');
+    assert.doesNotMatch(JSON.stringify(sentTo()), /Kerakli qidiruv/);              // bot ishlamadi
+
+    calls.length = 0; await press(5, 'chk');                                        // hali qo'shilmagan
+    assert.ok(calls.some((c) => c.method === 'answerCallbackQuery' && c.show_alert));
+    status[5] = 'member';                                                          // guruhga qo'shildi
+    await new Promise((r) => setTimeout(r, 20));
+    calls.length = 0; await press(5, 'chk');
+    assert.ok(calls.some((c) => c.method === 'sendMessage'));                      // davom etdi (asosiy menyu)
+    calls.length = 0; await msg(5, '🔍 Tezkor qidiruv');
+    assert.match(sentTo().at(-1).text, /Kerakli qidiruv/);                         // endi ishlaydi
+
+    calls.length = 0; await msg(6, '🔍 Tezkor qidiruv');                           // a'zo bo'lgan odam darrov ishlaydi
+    assert.match(sentTo().at(-1).text, /Kerakli qidiruv/);
+    calls.length = 0; await msg(7, '🔍 Tezkor qidiruv');                           // admin: tekshirilmaydi
+    assert.match(sentTo().at(-1).text, /Kerakli qidiruv/);
+    assert.equal(calls.filter((c) => c.method === 'getChatMember').length, 0);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("majburiy guruh: mini ilova API'si ham a'zo bo'lmaganga yopiq (profil ochiq)", async () => {
+  let member = false;
+  const app = createApp({ db: openDb(':memory:'), botToken: 't', devAuth: true, distance: false, isMember: async () => member, joinLink: 'https://t.me/olot_bojxona' });
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}/api`;
+  const call = async (uid, method, url, body) => { const r = await fetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-dev-user': String(uid) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json() }; };
+  try {
+    const me = (await call(8, 'GET', '/me')).body;
+    assert.equal(me.must_join, true); assert.equal(me.join_link, 'https://t.me/olot_bojxona');
+    const r = await call(8, 'GET', '/listings?kind=cargo');
+    assert.equal(r.status, 403); assert.equal(r.body.code, 'join');
+    member = true;
+    assert.equal((await call(8, 'GET', '/me')).body.must_join, undefined);
+  } finally { server.close(); }
+});
