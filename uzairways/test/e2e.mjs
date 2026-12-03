@@ -145,6 +145,17 @@ r = await req('/admin/api/backup'); ok(r.status === 200 && r.data.tables.tickets
   await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { status: 'sold' } });
   const after = (await req('/api/v2/tickets?from=MOW&to=SKD')).data.data.find((x) => x.id === tl.id);
   ok(after.seats === 2, 'sotilganda o‘rin 1 taga kamaydi (faqat bir marta)');
+  r = await req('/admin/api/analytics');
+  ok(r.status === 200 && r.data.periods.week.count >= 1 && r.data.periods.year.revenue >= 22500, 'tahlil: hafta/yil sotuvlar hisoblandi');
+  ok(r.data.periods.month.cities[0].code === 'SKD', 'tahlil: shahar chipta orqali aniqlandi (SKD)');
+  ok(r.data.daily.length === 30 && r.data.monthly.length === 12, 'tahlil: kunlik/oylik qatorlar');
+  await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { sold_to: 'TAS' } });
+  r = await req('/admin/api/analytics');
+  ok(r.data.periods.week.cities[0].code === 'TAS', 'tahlil: qo‘lda tanlangan shahar ustun');
+  await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { status: 'done' } });
+  r = await req('/admin/api/analytics');
+  ok(r.data.periods.week.count === 0, 'tahlil: sotuv bekor bo‘lsa hisobdan chiqadi');
+  await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { status: 'sold' } });
 }
 
 console.log('# Admin: rasm yuklash');

@@ -456,6 +456,10 @@ if (hasLive) patches.push({ id: 'cities2', check: "SELECT 1 AS x FROM sqlite_mas
 if (hasLive) patches.push({ id: 'tr1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'translations_1'", stmts: trStmts });
 if (hasLive) patches.push({ id: 'tickets1', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'tickets'", stmts: ticketStmts });
 patches.push({ id: 'pro1', check: "SELECT 1 AS x FROM pragma_table_info('leads') WHERE name = 'ticket_id'", stmts: proStmts });
+patches.push({ id: 'an1', check: "SELECT 1 AS x FROM pragma_table_info('leads') WHERE name = 'sold_at'", stmts: [
+  'ALTER TABLE leads ADD COLUMN sold_at TEXT', 'ALTER TABLE leads ADD COLUMN sold_to TEXT',
+  "UPDATE leads SET sold_at = COALESCE(updated_at, created_at) WHERE status = 'sold' AND sold_at IS NULL",
+] });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
 if (hasLive) out.push(...liveStmts.map((x) => x + ';'), ...cityImgStmts.map((x) => x + ';'));

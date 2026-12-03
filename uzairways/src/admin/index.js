@@ -63,6 +63,7 @@ export async function handleAdmin(request, env, ctx, url) {
     if (path === 'me') return apiOk({ user });
     if (path === 'meta') return apiOk(await meta(env));
     if (path === 'dashboard') return apiOk(await dashboard(env));
+    if (path === 'analytics') return apiOk(await analytics(env));
     if (path === 'upload' && method === 'POST') return upload(request, env);
     if (path === 'telegram/test' && method === 'POST') return telegramTest(request, env);
     if (path === 'profile' && method === 'PUT') return profile(request, env, user, secure);
@@ -483,6 +484,15 @@ async function leads(request, env, url, seg, method) {
       binds.push(b.status); sets.push(`status = ?${binds.length}`);
     }
     if (b.sale_amount !== undefined) { const n = parseInt(b.sale_amount, 10); binds.push(Number.isInteger(n) && n >= 0 ? n : null); sets.push(`sale_amount = ?${binds.length}`); }
+    if (b.sold_to !== undefined) {
+      const c = String(b.sold_to ?? '').trim().toUpperCase();
+      binds.push(CITY_BY_CODE.has(c) ? c : null); sets.push(`sold_to = ?${binds.length}`);
+    }
+    if (b.status !== undefined) {
+      const was = await env.DB.prepare('SELECT status FROM leads WHERE id = ?1').bind(id).first();
+      if (b.status === 'sold' && was?.status !== 'sold') sets.push("sold_at = datetime('now')");
+      if (b.status !== 'sold' && was?.status === 'sold') sets.push('sold_at = NULL');
+    }
     if (b.status === 'sold') {
       // sotilganda biriktirilgan chiptaning bo'sh o'rinlari 1 taga kamayadi (faqat birinchi marta)
       const cur = await env.DB.prepare('SELECT status, ticket_id FROM leads WHERE id = ?1').bind(id).first();
@@ -499,6 +509,49 @@ async function leads(request, env, url, seg, method) {
     return apiOk({ ok: true });
   }
   return apiErr('Not found', 404);
+}
+
+// ---------------- tahlil (sotuv statistikasi) ----------------
+function guessCity(subject) {
+  const t = String(subject ?? '').toLowerCase();
+  let best = null, at = -1;
+  for (const [name, c] of CITY_BY_NAME) { if (name.length < 3) continue; const i = t.lastIndexOf(name); if (i > at) { at = i; best = c.code; } }
+  return best;
+}
+
+async function analytics(env) {
+  const rows = (await env.DB.prepare(`SELECT l.id, COALESCE(l.sold_at, l.updated_at, l.created_at) AS at, l.sale_amount AS amt, l.sold_to, l.subject, t.to_code AS tk_to
+    FROM leads l LEFT JOIN tickets t ON t.id = l.ticket_id WHERE l.status = 'sold' AND COALESCE(l.sold_at, l.updated_at, l.created_at) >= datetime('now', '-400 days')`).all()).results ?? [];
+  const now = Date.now();
+  const ts = (x) => Date.parse(String(x).replace(' ', 'T') + 'Z');
+  const sales = rows.map((r) => ({ t: ts(r.at), amt: r.amt || 0, to: r.sold_to || r.tk_to || guessCity(r.subject) || '?' })).filter((x) => Number.isFinite(x.t));
+  const periods = {};
+  for (const [k, days] of [['week', 7], ['month', 30], ['year', 365]]) {
+    const from = now - days * 864e5;
+    const list = sales.filter((x) => x.t >= from);
+    const prevList = sales.filter((x) => x.t < from && x.t >= from - days * 864e5);
+    const cities = new Map();
+    for (const x of list) { const c = cities.get(x.to) ?? { code: x.to, n: 0, rev: 0 }; c.n++; c.rev += x.amt; cities.set(x.to, c); }
+    periods[k] = {
+      count: list.length, revenue: list.reduce((a, x) => a + x.amt, 0),
+      prevCount: prevList.length, prevRevenue: prevList.reduce((a, x) => a + x.amt, 0),
+      cities: [...cities.values()].sort((a, b) => b.n - a.n || b.rev - a.rev).slice(0, 12),
+    };
+  }
+  const day = (t) => new Date(t + 5 * 36e5).toISOString().slice(0, 10);
+  const daily = [];
+  for (let i = 29; i >= 0; i--) { const d = day(now - i * 864e5); const l = sales.filter((x) => day(x.t) === d); daily.push({ d, n: l.length, rev: l.reduce((a, x) => a + x.amt, 0) }); }
+  const monthly = [];
+  for (let i = 11; i >= 0; i--) {
+    const dt = new Date(now); dt.setUTCDate(1); dt.setUTCMonth(dt.getUTCMonth() - i);
+    const m = dt.toISOString().slice(0, 7);
+    const l = sales.filter((x) => new Date(x.t).toISOString().slice(0, 7) === m);
+    monthly.push({ m, n: l.length, rev: l.reduce((a, x) => a + x.amt, 0) });
+  }
+  const one = async (q) => (await env.DB.prepare(q).first())?.n ?? 0;
+  const leads30 = await one("SELECT COUNT(*) AS n FROM leads WHERE created_at >= datetime('now', '-30 days')");
+  const noCity = sales.filter((x) => x.to === '?').length;
+  return { periods, daily, monthly, leads30, noCity, totalSold: sales.length };
 }
 
 // ---------------- administratorlar ----------------

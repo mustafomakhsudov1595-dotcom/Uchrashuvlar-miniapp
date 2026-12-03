@@ -302,3 +302,19 @@ input, select, textarea, button { touch-action: manipulation; }
   .side, .pal__list, .dlg, .dlg--wide { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .shell.menu { overflow: hidden; }
 }
+
+/* tahlil */
+.hbars { display: grid; gap: 12px; margin-top: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(80px, 140px) 1fr auto; gap: 12px; align-items: center; font-weight: 700; font-size: 14px; }
+.hbar > div { height: 12px; border-radius: 99px; background: var(--bg2); overflow: hidden; }
+.hbar > div i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #3b82f6, #7c3aed); }
+.hbar em { font-style: normal; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.chart--sm { height: 150px; }
+.lead__note .dest { max-width: 150px; }
+@media (max-width: 640px) { .hbar { grid-template-columns: 1fr auto; } .hbar > div { grid-column: 1 / -1; grid-row: 2; } .lead__note .dest { max-width: 100%; flex: 1 1 100%; } }
+.tile .sub { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.tile .sub strong { color: var(--ink2); }
+.lead__note { display: flex; flex-wrap: wrap; gap: 8px; }
+.lead__note input { flex: 1 1 120px; min-width: 0; }
+.lead__note .dest { flex: 0 1 160px; }
+@media (max-width: 640px) { .lead__note .dest { flex: 1 1 100%; } .lead__note input.sale { flex: 1 1 40%; } }

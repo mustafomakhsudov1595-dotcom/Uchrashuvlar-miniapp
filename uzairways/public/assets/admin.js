@@ -169,7 +169,7 @@ const IC = {
   let counts = {};
 
   const MENU = [
-    ['Asosiy', [['/', 'Boshqaruv paneli', null, 'home'], ['/leads', 'Arizalar', 'leads', 'inbox'], ['/r/price_alerts', 'Narx kuzatuvlari', null, 'bell']]],
+    ['Asosiy', [['/', 'Boshqaruv paneli', null, 'home'], ['/analytics', 'Tahlil va sotuv', null, 'trend'], ['/leads', 'Arizalar', 'leads', 'inbox'], ['/r/price_alerts', 'Narx kuzatuvlari', null, 'bell']]],
     ['Aviachiptalar', [['/r/tickets', 'Aviachiptalar (sotuv)', null, 'ticket'], ['/r/directions', 'Yo‘nalishlar', null, 'plane'], ['/r/direction_categories', 'Shaharlar', null, 'map'], ['/r/offers', 'Maxsus takliflar', null, 'tag'], ['/r/flights', 'Reyslar jadvali', null, 'clock']]],
     ['Bosh sahifa', [['/r/sliders', 'Slayder', null, 'layout'], ['/r/features', 'Afzalliklar', null, 'shield'], ['/r/stats', 'Raqamlar', null, 'hash'], ['/r/partners', 'Hamkorlar', null, 'users'], ['/r/faqs', 'Savol-javob', null, 'info']]],
     ['Kontent', [['/r/reviews', 'Mijoz sharhlari', null, 'star'], ['/r/news', 'Yangiliklar', null, 'news'], ['/s/abouts', 'Biz haqimizda', null, 'info'], ['/s/rules', 'Qoidalar', null, 'shield'], ['/pages', 'Sahifalar', null, 'layout']]],
@@ -300,6 +300,7 @@ const IC = {
       if (seg[0] === 'pages' && !seg[1]) return await viewPages(view);
       if (seg[0] === 'pages' && seg[1]) return await viewPageForm(view, seg[1]);
       if (seg[0] === 'users') return await viewUsers(view);
+      if (seg[0] === 'analytics') return await viewAnalytics(view);
       if (seg[0] === 'backup') return await viewBackup(view);
       if (seg[0] === 'profile') return await viewProfile(view);
       mount(view, h`<div class="card">Sahifa topilmadi.</div>`);
@@ -773,7 +774,7 @@ const IC = {
         ${r.comment ? h`<p class="lead__msg">${r.comment}</p>` : ''}
         <div class="lead__meta"><span>${fmtDT(r.created_at)} UTC</span>${r.source ? h`<span class="chip">${SRC_L[r.source] || r.source}</span>` : ''}${r.page ? h`<span class="muted">${r.page}</span>` : ''}</div>
         ${r.ticket_id ? h`<p class="muted lead__tk">🎫 Chipta #${r.ticket_id}</p>` : ''}
-        <div class="lead__note"><input class="sale" type="number" min="0" placeholder="Sotuv summasi" value="${r.sale_amount ?? ''}" data-act="sale" title="Sotuv summasi"><input placeholder="Izoh yozing…" value="${r.admin_note || ''}" data-act="note"><button class="ib ib--danger" data-act="del" aria-label="O‘chirish">🗑</button></div>
+        <div class="lead__note"><select class="dest" data-act="dest" title="Qayerga sotildi"><option value="">Qayerga?</option>${(META.cities || []).map((c) => h`<option value="${c.code}" ${r.sold_to === c.code ? raw('selected') : ''}>${c.uz}</option>`)}</select><input class="sale" type="number" min="0" placeholder="Sotuv summasi" value="${r.sale_amount ?? ''}" data-act="sale" title="Sotuv summasi"><input placeholder="Izoh yozing…" value="${r.admin_note || ''}" data-act="note"><button class="ib ib--danger" data-act="del" aria-label="O‘chirish">🗑</button></div>
       </div>`)}</div>
       ${d.pages > 1 ? h`<div class="pager">${d.page > 1 ? h`<a class="btn" href="${link({ page: d.page - 1 })}">← Oldingi</a>` : h`<span></span>`}<span>${d.page} / ${d.pages}</span>${d.page < d.pages ? h`<a class="btn" href="${link({ page: d.page + 1 })}">Keyingi →</a>` : h`<span></span>`}</div>` : ''}` : h`<div class="empty">Arizalar topilmadi.</div>`}`);
     $('#lq').addEventListener('submit', (e) => { e.preventDefault(); const v = new FormData(e.target).get('q'); go('/leads?' + new URLSearchParams({ ...(status && { status }), ...(v && { q: v }) })); });
@@ -783,6 +784,8 @@ const IC = {
       const el = e.target; const id = el.closest('.lead').dataset.id;
       if (el.dataset.act === 'status') {
         try { await api('leads/' + id, { method: 'PUT', body: { status: el.value } }); el.className = 'st st--' + el.value; toast('Holat o‘zgardi'); refreshBadge(); } catch (er) { toast(er.message, 'err'); }
+      } else if (el.dataset.act === 'dest') {
+        try { await api('leads/' + id, { method: 'PUT', body: { sold_to: el.value } }); toast('Shahar saqlandi'); } catch (er) { toast(er.message, 'err'); }
       } else if (el.dataset.act === 'sale') {
         try { await api('leads/' + id, { method: 'PUT', body: { sale_amount: el.value } }); toast('Summa saqlandi'); } catch (er) { toast(er.message, 'err'); }
       } else if (el.dataset.act === 'note') {
@@ -800,6 +803,44 @@ const IC = {
   }
 
   /* ---------- administratorlar ---------- */
+  async function viewAnalytics(view) {
+    setTitle('Tahlil va sotuv');
+    const d = await api('analytics');
+    const money = (n) => Number(n || 0).toLocaleString('ru-RU');
+    const cityName = (code) => code === '?' ? 'Aniqlanmagan' : ((META.cities || []).find((c) => c.code === code) || {}).uz || code;
+    const delta = (a, b) => b ? (a >= b ? '▲ +' : '▼ ') + Math.round(((a - b) / b) * 100) + '%' : (a ? '▲ yangi' : '—');
+    const P = d.periods;
+    const card = (k, label, cls) => h`<div class="tile ${cls}"><span class="ti">${ico('trend')}</span><b>${P[k].count} ta</b><span>${label}<small class="sub"><strong>${money(P[k].revenue)} ₽</strong> · ${delta(P[k].count, P[k].prevCount)}</small></span></div>`;
+    const bars = (rows, lab, valFmt) => {
+      const max = Math.max(1, ...rows.map((r) => r.n));
+      return h`<div class="hbars">${rows.map((r) => h`<div class="hbar"><span>${lab(r)}</span><div><i style="width:${Math.max(3, Math.round((r.n / max) * 100))}%"></i></div><em>${valFmt(r)}</em></div>`)}</div>`;
+    };
+    const cols = (rows, lab) => {
+      const max = Math.max(1, ...rows.map((r) => r.n));
+      return h`<div class="chart chart--sm">${rows.map((r) => h`<div class="chart__c" title="${lab(r)}: ${r.n} ta, ${money(r.rev)} ₽"><i style="height:${Math.round((r.n / max) * 100)}%"></i><b>${r.n || ''}</b><span>${lab(r)}</span></div>`)}</div>`;
+    };
+    const MN = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyn', 'Iyl', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
+    let per = 'month';
+    const cityCard = () => {
+      const rows = P[per].cities;
+      return rows.length ? bars(rows, (r) => cityName(r.code), (r) => r.n + ' ta · ' + money(r.rev) + ' ₽') : h`<p class="muted">Bu davrda sotuv yo‘q. Arizalarda holatni “Sotildi” qilib, summa va shaharni kiriting — tahlil shu yerda paydo bo‘ladi.</p>`;
+    };
+    mount(view, h`<div class="bar"><h1>Tahlil va sotuv</h1></div>
+      <div class="tiles">${card('week', 'So‘nggi 7 kun', 'tile--ok')}${card('month', 'So‘nggi 30 kun', 'tile--violet')}${card('year', 'So‘nggi 1 yil', 'tile--gold')}
+        <div class="tile"><span class="ti">${ico('inbox')}</span><b>${d.leads30 ? Math.round((P.month.count / d.leads30) * 100) : 0}%</b><span>Konversiya (30 kun)<small class="sub">${d.leads30} ariza → ${P.month.count} sotuv</small></span></div></div>
+      <div class="dgrid">
+        <div class="card"><div class="card__h"><h2>Qaysi shaharga ko‘proq chipta sotilmoqda</h2></div>
+          <div class="tabs" id="perTabs"><button data-p="week">Hafta</button><button data-p="month">Oy</button><button data-p="year">Yil</button></div>
+          <div id="cityBox"></div></div>
+        <div class="card"><div class="card__h"><h2>Kunlar bo‘yicha (30 kun)</h2></div>${cols(d.daily, (r) => r.d.slice(8))}</div>
+      </div>
+      <div class="card"><div class="card__h"><h2>Oylar bo‘yicha (12 oy)</h2></div>${cols(d.monthly, (r) => MN[+r.m.slice(5) - 1])}
+        ${d.noCity ? h`<p class="muted">⚠ ${d.noCity} ta sotuvda shahar aniqlanmadi. Arizalar sahifasida “Qayerga?” ni tanlang.</p>` : ''}</div>`);
+    const draw = () => { $('#cityBox').innerHTML = cityCard().s; $$('#perTabs button').forEach((b) => b.classList.toggle('on', b.dataset.p === per)); };
+    draw();
+    $('#perTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) { per = b.dataset.p; draw(); } });
+  }
+
   async function viewBackup(view) {
     setTitle('Zaxira nusxa');
     const { keys } = await api('backup/list');
