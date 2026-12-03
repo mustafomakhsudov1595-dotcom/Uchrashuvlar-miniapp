@@ -566,6 +566,20 @@ const IC = {
         toast('Tarjima qilindi — tekshirib, saqlang');
       } catch (er) { toast(er.message, 'err'); }
     };
+    // matn yozib maydondan chiqilganda: boshqa tillardagi bo'sh maydonlar avtomatik to'ldiriladi
+    form.addEventListener('focusout', async (e) => {
+      const el = e.target;
+      if (!el.matches?.('[data-l]') || !el.value.trim() || !$('[name=__tr]', form)?.checked) return;
+      const m = el.name.match(/^(.+)_(ru|uz|en|ar)$/);
+      if (!m) return;
+      const [, base, from] = m;
+      const to = META.langs.filter((l) => l !== from && fieldInputs(base)[l] && !fieldInputs(base)[l].value.trim());
+      if (!to.length) return;
+      try {
+        const d = await api('ai/translate', { method: 'POST', body: { from, to, items: [{ key: base, text: el.value }] } });
+        for (const [l, v] of Object.entries(d.translations?.[base] || {})) { const t = fieldInputs(base)[l]; if (t && !t.value.trim()) t.value = v; }
+      } catch { /* saqlashda server o'zi tarjima qiladi */ }
+    });
     $('#trAll')?.addEventListener('click', (e) => {
       const bases = [...new Set($$('[data-l]', form).map((el) => el.name.replace(/_(ru|uz|en|ar)$/, '')))];
       translateFields(bases, e.currentTarget);

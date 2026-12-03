@@ -26,7 +26,7 @@ export async function translateOne(env, text, from, to) {
 export async function translateMany(env, text, from, langs) {
   const res = {};
   await Promise.all(langs.filter((l) => l !== from).map(async (l) => {
-    try { const v = await translateOne(env, text, from, l); if (v) res[l] = v; } catch { /* til o'tkazib yuboriladi */ }
+    for (let k = 0; k < 2 && !res[l]; k++) { try { const v = await translateOne(env, text, from, l); if (v) res[l] = v; } catch { /* qayta uriniladi, keyin o'tkazib yuboriladi */ } }
   }));
   return res;
 }
