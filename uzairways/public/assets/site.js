@@ -23,9 +23,9 @@
     burger.addEventListener('click', () => {
       const open = hdr.classList.toggle('open');
       burger.setAttribute('aria-expanded', String(open));
-      document.body.style.overflow = open ? 'hidden' : '';
+      document.body.style.overflow = open ? 'hidden' : ''; document.documentElement.style.overflow = open ? 'hidden' : '';
     });
-    $$('#nav a').forEach((a) => a.addEventListener('click', () => { hdr.classList.remove('open'); document.body.style.overflow = ''; }));
+    $$('#nav a').forEach((a) => a.addEventListener('click', () => { hdr.classList.remove('open'); document.body.style.overflow = ''; document.documentElement.style.overflow = ''; }));
   }
 
   /* ---------- suzuvchi aloqa tugmasi (telefon) ---------- */

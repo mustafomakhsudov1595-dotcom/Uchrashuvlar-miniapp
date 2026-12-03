@@ -705,3 +705,15 @@ p { margin: 0 0 1em; }
 .wrap--narrow { max-width: 820px; }
 .prose h2 { margin: 28px 0 8px; font-size: 22px; } .prose p { line-height: 1.75; color: #2b3b55; margin: 0; }
 @media (max-width: 760px) { .cookie { font-size: 12px; padding: 10px 12px; gap: 10px; inset-inline: 12px; } .cookie .btn { padding-inline: 12px; } }
+
+/* iPhone: fokusda avto-zoom bo'lmasin (16px), menyu fixed qatlami backdrop-filter ichida buzilmasin, skrol qotib qolmasin */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+input, select, textarea, button { touch-action: manipulation; }
+@media (max-width: 960px) {
+  input, select, textarea { font-size: 16px !important; }
+  .hdr.open, .hdr.open.solid { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fff; }
+  .nav { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .modal, .modal__box { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  body { overscroll-behavior-y: none; }
+}
+@supports (-webkit-touch-callout: none) { .nav { height: -webkit-fill-available; } }

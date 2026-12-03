@@ -293,3 +293,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 22px 0; }
 }
 @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } .pal { padding-top: 6vh; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* iPhone: fokusda avto-zoom bo'lmasin va skrol qotib qolmasin */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+input, select, textarea, button { touch-action: manipulation; }
+@media (max-width: 960px) {
+  input, select, textarea { font-size: 16px !important; }
+  .side, .pal__list, .dlg, .dlg--wide { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .shell.menu { overflow: hidden; }
+}
