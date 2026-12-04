@@ -117,7 +117,7 @@ ${(Array.isArray(jsonld) ? jsonld : jsonld ? [jsonld] : []).map((j) => `<script 
 <header class="hdr" id="hdr">
   <div class="wrap hdr__in">
     <a class="brand" href="${L(lang, '/')}" aria-label="${esc(siteName)}">
-      ${site.logo ? `<img src="${esc(site.logo)}" alt="${esc(siteName)}" height="40">` : `<span class="brand__txt">${esc(siteName)}</span>`}
+      ${site.logo ? `<img src="${esc(site.logo)}" alt="" width="40" height="40">` : ''}<span class="brand__txt">${esc(siteName)}</span>
     </a>
     <nav class="nav" id="nav" aria-label="${esc(t('nav.menu', lang))}">
       ${NAV.map(([key, label, p]) => `<a href="${L(lang, p)}" class="${activeKey === key ? 'on' : ''}">${esc(t(label, lang))}</a>`).join('')}
@@ -142,7 +142,7 @@ ${body}
 <footer class="ftr">
   <div class="wrap ftr__grid">
     <div class="ftr__about">
-      <a class="ftr__logo" href="${L(lang, '/')}">${site.logo_footer ? `<img src="${esc(site.logo_footer)}" alt="${esc(siteName)}" height="38">` : esc(siteName)}</a>
+      <a class="ftr__logo" href="${L(lang, '/')}">${site.logo_footer ? `<img src="${esc(site.logo_footer)}" alt="" width="38" height="38">` : ''}<span>${esc(siteName)}</span></a>
       ${site.footer_text ? `<p>${esc(site.footer_text)}</p>` : ''}
       <div class="socials">${socialLinks(site)}</div>
     </div>
