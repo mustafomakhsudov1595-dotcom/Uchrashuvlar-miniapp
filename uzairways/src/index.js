@@ -1,4 +1,5 @@
 // Uzbekistan Airways — Cloudflare Worker kirish nuqtasi (marshrutlash)
+import { SERVICES } from './lib/services.js';
 import { handleApi } from './api.js';
 import { handleAdmin } from './admin/index.js';
 import { layout } from './site/layout.js';
@@ -122,6 +123,7 @@ if(u.pathname.startsWith('/assets/')||u.pathname.startsWith('/seed/')){e.respond
   else if (path === '/directions') out = await pages.directions(ctxData);
   else if (path === '/tickets') out = await pages.tickets(ctxData);
   else if (path === '/privacy' || path === '/terms') out = await pages.legal({ ...ctxData, kind: path.slice(1) });
+  else if (parts[0] === 'services' && parts.length === 2) out = await pages.service({ ...ctxData, slug: parts[1] });
   else if (path === '/offers' || path === '/charters') out = await pages.offers(ctxData);
   else if (path === '/schedule') out = await pages.schedule(ctxData);
   else if (path === '/news') out = await pages.newsList(ctxData);
@@ -207,7 +209,7 @@ async function serveMedia(request, env, url) {
 
 async function sitemap(env, url) {
   const origin = url.origin;
-  const staticPaths = ['/', '/directions', '/tickets', '/privacy', '/terms', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts'];
+  const staticPaths = ['/', '/directions', '/tickets', '/privacy', '/terms', '/offers', '/schedule', '/news', '/about', '/rules', '/contacts', ...Object.keys(SERVICES).map((k) => '/services/' + k)];
   const news = (await env.DB.prepare('SELECT slug, date FROM news WHERE is_active = 1 ORDER BY date DESC').all()).results ?? [];
   const routes = (await getRouteCodes(env)).filter((r) => /^[A-Z]{3}$/.test(r.from_code) && /^[A-Z]{3}$/.test(r.to_code));
   const entry = (p, lastmod) =>

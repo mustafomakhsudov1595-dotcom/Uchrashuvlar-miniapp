@@ -717,3 +717,10 @@ input, select, textarea, button { touch-action: manipulation; }
   body { overscroll-behavior-y: none; }
 }
 @supports (-webkit-touch-callout: none) { .nav { height: -webkit-fill-available; } }
+
+/* xizmatlar bo'limi (pastki menyu) va xizmat sahifasi */
+.ftr__svc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; padding-bottom: 48px; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 40px; }
+.ftr__svc ul { gap: 10px; font-size: 15px; }
+.svc__act { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 28px !important; }
+.prose ol { padding-inline-start: 22px; margin: 0 0 1.15em; line-height: 1.75; } .prose ol li { margin-bottom: 8px; }
+@media (max-width: 960px) { .ftr__svc { grid-template-columns: 1fr 1fr; gap: 32px; } }

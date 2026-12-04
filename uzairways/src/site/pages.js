@@ -5,6 +5,7 @@ import * as data from '../lib/data.js';
 import { icon } from './icons.js';
 import { pageHero, mapSrc, safeUrl } from './layout.js';
 import { LEGAL } from '../lib/legal.js';
+import { SERVICES, SERVICE_COMMON } from '../lib/services.js';
 import { searchUrl, isIata, cityCode, bookingBase } from '../lib/booking.js';
 
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
@@ -623,4 +624,25 @@ export async function legal({ lang, site, kind }) {
     ${doc.sections.map(([h, p]) => `<h2 dir="auto">${esc(h)}</h2><p dir="auto">${esc(sub(p))}</p>`).join('')}
   </div></section>`;
   return { activeKey: kind, title: doc.title, description: sub(doc.sections[0][1]).slice(0, 160), image: null, body };
+}
+
+// ---------- xizmat sahifalari (qaytarish, bagaj, joy tanlash, sodiqlik dasturi...) ----------
+export async function service({ lang, site, slug }) {
+  const sv = SERVICES[slug];
+  if (!sv) return null;
+  const C = SERVICE_COMMON;
+  const pick = (o) => o[lang] ?? o.ru;
+  const title = pick(sv.title);
+  const text = pick(sv.text);
+  const body = `${pageHero({ lang, image: null, title, subtitle: '', crumbs: [{ label: pick(C.services) }, { label: title }] })}
+  <section class="sec"><div class="wrap wrap--narrow prose">
+    <p dir="auto">${esc(text)}</p>
+    <h2 dir="auto">${esc(pick(C.how))}</h2>
+    <ol dir="auto">${pick(C.steps).map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    <h2 dir="auto">${esc(pick(C.note))}</h2>
+    <p dir="auto">${esc(pick(C.noteText))}</p>
+    <p class="svc__act">${leadBtn(lang, { label: pick(C.lead), source: 'service', subject: title, cls: 'btn btn--gold btn--lg' })}
+      <a class="btn btn--line-dark btn--lg" href="${esc(sv.url)}" target="_blank" rel="noopener noreferrer">${esc(pick(C.official))} ↗</a></p>
+  </div></section>`;
+  return { activeKey: 'service', title, description: text.slice(0, 160), image: null, body };
 }

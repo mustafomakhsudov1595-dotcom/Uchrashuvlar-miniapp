@@ -1,4 +1,5 @@
 // Ommaviy sayt uchun umumiy HTML shablon: <head>, header, footer, so'rov oynasi
+import { SERVICES, SERVICE_GROUPS } from '../lib/services.js';
 import { NEMO_TR } from '../lib/nemo-tr.js';
 import { esc } from '../lib/util.js';
 import { LANGS, HTML_LANG, OG_LOCALE, DEFAULT_LANG, L, t, isRtl } from '../lib/i18n.js';
@@ -159,6 +160,7 @@ ${body}
       </ul>
     </div>
   </div>
+  <div class="wrap ftr__svc">${SERVICE_GROUPS.map((g) => `<div><h3>${esc(g.title[lang] ?? g.title.ru)}</h3><ul>${g.items.map((k) => `<li><a href="${L(lang, '/services/' + k)}">${esc(SERVICES[k].title[lang] ?? SERVICES[k].title.ru)}</a></li>`).join('')}</ul></div>`).join('')}</div>
   <div class="ftr__bar"><div class="wrap ftr__barin"><span>© ${new Date().getFullYear()} ${esc(siteName)}. ${esc(t('footer.rights', lang))}</span><span class="ftr__legal"><a href="${L(lang, '/privacy')}">${esc(t('nav.privacy', lang))}</a><a href="${L(lang, '/terms')}">${esc(t('nav.terms', lang))}</a></span></div></div>
 </footer>
 

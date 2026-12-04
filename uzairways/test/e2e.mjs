@@ -158,6 +158,18 @@ r = await req('/admin/api/backup'); ok(r.status === 200 && r.data.tables.tickets
   await req(`/admin/api/leads/${lid}`, { method: 'PUT', body: { status: 'sold' } });
 }
 
+console.log('# Xizmat sahifalari');
+{
+  const slugs = ['refund', 'premium-baggage', 'seat-selection', 'excess-baggage', 'loyalty-terms', 'loyalty-join', 'baggage-rules', 'pets', 'children', 'special-meal', 'online-checkin', 'baggage-status', 'flight-certificate'];
+  let good = true;
+  for (const l of ['', '/uz', '/en', '/ar']) for (const k of slugs) { const x = await req(`${l}/services/${k}`); if (x.status !== 200 || !String(x.text).includes('data-source="service"')) { good = false; console.log('  yo‘q:', l, k, x.status); } }
+  ok(good, 'barcha xizmat sahifalari 4 tilda ochiladi (ariza tugmasi bilan)');
+  r = await req('/uz'); ok(String(r.text).includes('/uz/services/refund') && String(r.text).includes('/uz/services/online-checkin'), 'pastki menyuda xizmatlar havolalari');
+  r = await req('/services/nope'); ok(r.status === 404, 'noma’lum xizmat 404');
+  r = await req('/api/v2/leads', { method: 'POST', headers: { 'cf-connecting-ip': '9.9.9.8' }, body: { name: 'Xizmat', phone: '+998901112233', source: 'service', subject: 'Возврат билета' } }); ok(r.status === 201, 'xizmat arizasi qabul qilindi');
+  r = await req('/sitemap.xml'); ok(String(r.text).includes('/services/refund'), 'sitemap xizmatlarni o‘z ichiga oladi');
+}
+
 console.log('# Admin: rasm yuklash');
 const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 let fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png');

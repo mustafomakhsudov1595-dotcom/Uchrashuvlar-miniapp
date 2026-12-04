@@ -379,7 +379,7 @@ const IC = {
 
   const STATUS_L = { new: 'Yangi', in_progress: 'Jarayonda', sold: '✅ Sotildi', done: 'Bajarildi', lost: 'Yo‘qotildi', spam: 'Spam' };
   const statusLabel = (s) => STATUS_L[s] || s;
-  const SRC_L = { contact: 'Kontakt', alert: 'Narx kuzatuvi', ticket: 'Aviachipta', offer: 'Taklif', direction: 'Yo‘nalish', schedule: 'Jadval', callback: 'Qayta qo‘ng‘iroq', news: 'Yangilik', other: 'Boshqa' };
+  const SRC_L = { contact: 'Kontakt', alert: 'Narx kuzatuvi', ticket: 'Aviachipta', offer: 'Taklif', direction: 'Yo‘nalish', schedule: 'Jadval', callback: 'Qayta qo‘ng‘iroq', news: 'Yangilik', service: 'Xizmat', other: 'Boshqa' };
 
   /* ---------- umumiy ro'yxat ---------- */
   const FMT = {
