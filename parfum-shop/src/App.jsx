@@ -45,12 +45,15 @@ function Specs({ p, S }) {
   return (
     <>
       {p.description && <><h3 className="sh">Aromat haqida</h3><p className="descr">{p.description}</p></>}
-      {notes.length > 0 && <><h3 className="sh">Aromat piramidasi</h3><div className="keys k3">{notes.map(([k, ic]) => <div className="key" key={k}><i>{ic}</i><small>{k.replace(' nota', '')}</small><b>{s[k]}</b></div>)}</div></>}
+      {notes.length > 0 && <><h3 className="sh">Aromat piramidasi</h3>
+        <div className="pyr">{notes.map(([k, ic], n) => <div className="tier" key={k} style={{ '--n': n }}><div className="tl"><i>{ic}</i><small>{k.replace(' nota', '')}</small></div><div className="tn">{s[k].split(',').map((x) => <span key={x}>{x.trim()}</span>)}</div></div>)}</div></>}
       {rows.length > 0 && <><h3 className="sh">Xususiyatlari</h3><div className="specs">{rows.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}</div></>}
       {!p.description && !rows.length && <p className="hint">Batafsil ma‘lumot uchun qo‘ng‘iroq qiling: {S.phone_view}</p>}
     </>
   );
 }
+
+function Orn() { return <div className="orn" aria-hidden><i /><b /><i /></div>; }
 
 function Qty({ q, onChange }) {
   return <div className="qty"><button onClick={() => onChange(-1)} aria-label="Kamaytirish">−</button><b>{q}</b><button onClick={() => onChange(1)} aria-label="Ko'paytirish">+</button></div>;
@@ -117,6 +120,29 @@ function Featured({ items, onOpen }) {
   );
 }
 
+const TAGS = { Razze: 'Essence of Elegance', Bazagen: 'Perfumes', Vabuci: 'Modern Classic', Elite: 'Perfumes' };
+function Brands({ cat, onPick }) {
+  return (
+    <section className="brands">
+      <div className="bt"><span>Bizning brendlar</span></div>
+      <div className="bl">{cat.categories.map((c) => { const n = cat.products.filter((p) => p.category_id === c.id).length; return (
+        <button key={c.id} onClick={() => { haptic(); onPick(c.id); }}><b>{c.name}</b><small>{TAGS[c.name] || 'Perfumes'}</small><em>{n} ta aromat</em></button>); })}</div>
+    </section>
+  );
+}
+
+function Splash({ onEnd }) {
+  useEffect(() => { const t = setTimeout(onEnd, 2300); return () => clearTimeout(t); }, []);
+  return (
+    <div className="intro" onClick={onEnd}>
+      <div className="sp-ring" /><div className="sp-ring r2" />
+      <div className="sp-logo"><Logo size={170} /></div>
+      <div className="sp-name">MILLION PARFUMS</div>
+      <div className="sp-since"><i />SINCE 1997<i /></div>
+    </div>
+  );
+}
+
 function Finder({ f, setF, count, max }) {
   return (
     <section className="budget">
@@ -142,13 +168,14 @@ function Home({ cat, S, setOpen, cart, add, name }) {
   const feat = useMemo(() => { const h = cat.products.filter((p) => p.hit); return (h.length >= 2 ? h : cat.products).slice(0, 5); }, [cat]);
   return (
     <>
-      <div className="greet"><small>{name ? `Salom, ${name}!` : 'Xush kelibsiz!'}</small><h1>Sizning <em>imzo aromatingiz</em></h1></div>
+      <div className="greet"><small className="kick">{name ? `Xush kelibsiz, ${name}` : 'Xush kelibsiz'}</small><h1>Sizning <em>imzo</em><br />aromatingiz</h1><Orn /><p className="lead">1997-yildan beri — sara aromatlar maskani</p></div>
       {feat.length > 0 && <Featured items={feat} onOpen={setOpen} />}
       <div className="trust">
         <div><I.Shield size={20} /><b>100% original</b><small>kafolatlangan sifat</small></div>
         <div><I.Crown size={20} /><b>1997-yildan</b><small>ishonchli tajriba</small></div>
         <div><I.Gift size={20} /><b>Sovg‘a qadoq</b><small>bepul tayyorlaymiz</small></div>
       </div>
+      <Brands cat={cat} onPick={(id) => { setBrand(id); document.getElementById('list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
       <Finder f={f} setF={setF} count={count} max={max} />
       <div className="bar" id="list">
         <label className="search"><I.Search size={18} /><input placeholder="Aromat yoki brend qidirish..." value={query} onChange={(e) => setQuery(e.target.value)} /></label>
@@ -286,6 +313,8 @@ const TABS = [['home', I.Home, 'Katalog'], ['cart', I.Cart, 'Savat'], ['orders',
 
 export default function App() {
   const [cat, setCat] = useState(null); const [fail, setFail] = useState(false);
+  const [splash, setSplash] = useState(() => { try { return !sessionStorage.getItem('mp_splash'); } catch { return true; } });
+  const endSplash = () => { setSplash(false); try { sessionStorage.setItem('mp_splash', '1'); } catch {} };
   const [tab, setTab] = useState('home'); const [open, setOpen] = useState(null); const [done, setDone] = useState(null);
   const [toast, setToast] = useState(null); const [scrolled, setScrolled] = useState(false); const tt = useRef();
   const [cart, setCart] = useState(() => { try { return JSON.parse(localStorage.getItem('mp_cart') || '{}'); } catch { return {}; } });
@@ -304,14 +333,16 @@ export default function App() {
   const go = (t) => { haptic(); setTab(t); setToast(null); window.scrollTo({ top: 0 }); };
   const user = tg?.initDataUnsafe?.user?.first_name;
 
-  if (fail) return <div className="app"><div className="emptybox" style={{ paddingTop: 120 }}><div className="eic">📡</div><h2>Ulanib bo‘lmadi</h2><p>Internetni tekshirib, qayta urinib ko‘ring</p><button className="btn gold" onClick={load}>Qayta urinish</button></div></div>;
-  if (!cat) return <div className="app"><div className="aurora" /><div className="top"><div className="brand"><Logo size={44} /><div><b>Million Parfums</b></div></div></div><div style={{ height: 24 }} /><Skeletons /></div>;
+  if (fail) return <>{splash && <Splash onEnd={endSplash} />}<div className="app"><div className="emptybox" style={{ paddingTop: 120 }}><div className="eic">📡</div><h2>Ulanib bo‘lmadi</h2><p>Internetni tekshirib, qayta urinib ko‘ring</p><button className="btn gold" onClick={load}>Qayta urinish</button></div></div></>;
+  if (!cat) return <>{splash && <Splash onEnd={endSplash} />}<div className="app"><div className="aurora" /><div className="top"><div className="brand"><Logo size={44} /><div><b>Million Parfums</b></div></div></div><div style={{ height: 24 }} /><Skeletons /></div></>;
   const S = cat.settings;
   const related = open ? cat.products.filter((p) => p.id !== open.id && p.category_id === open.category_id).slice(0, 6) : [];
   const brandOf = (p) => cat.categories.find((c) => c.id === p.category_id)?.name;
   return (
+    <>
+    {splash && <Splash onEnd={endSplash} />}
     <div className="app">
-      <div className="aurora" />
+      <div className="aurora" /><div className="dust" aria-hidden />
       <header className={'top' + (scrolled ? ' sc' : '')}>
         <div className="brand"><Logo size={46} /><div><b>{S.shop_name}</b><small>SINCE 1997</small></div></div>
         <div className="hbtns">
@@ -345,5 +376,6 @@ export default function App() {
         </Sheet>
       )}
     </div>
+    </>
   );
 }
