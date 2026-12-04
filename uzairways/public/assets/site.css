@@ -789,3 +789,15 @@ body.nemo-open .widget-passengers__content, body.nemo-open [class*='widget'][cla
   .widget-passengers__minus { background: #f1f4f9; }
   .widget-passengers__icon_disabled { opacity: .45; }
 }
+/* shahar tanlash oynasi (Откуда/Куда): qidiruv maydoni sarlavha ostida ko'rinsin */
+@media (max-width: 960px) {
+  .widget-airports__select.is-open .Select-control { position: fixed !important; top: 66px !important; left: 12px !important; right: 12px !important; width: auto !important; z-index: 5; box-shadow: 0 8px 24px rgba(10,42,107,.14) !important; z-index: 100001 !important; }
+  .widget-airports__select.is-open .Select-menu-outer { position: fixed !important; top: 134px !important; left: 0 !important; right: 0 !important; bottom: 0 !important; max-height: none !important; width: auto !important; background: #fff; border: 0 !important; z-index: 100000 !important; }
+  .widget-airports__select.is-open .Select-menu { max-height: none !important; }
+  .widget-airports__select.is-open .Select-option { padding: 14px 18px; font-size: 16px; border-bottom: 1px solid #eef2f8; }
+  .widget-airports__select.is-open .Select-noresults { padding: 20px 18px; color: #6b7a99; }
+}
+@media (max-width: 960px) {
+  .widget-airports__select.is-open { z-index: 100002 !important; }
+  .widget-airports__underlay { z-index: 1 !important; }
+}
