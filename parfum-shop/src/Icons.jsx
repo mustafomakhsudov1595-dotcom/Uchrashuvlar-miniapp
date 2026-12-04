@@ -38,3 +38,7 @@ export const Flask = (p) => <S {...p}><path d="M9 3h6M10 3v5L5.5 17A2.5 2.5 0 0 
 export const Shield = (p) => <S {...p}><path d="M12 3 4.5 6v6c0 4.5 3.2 7.6 7.5 9 4.3-1.4 7.5-4.5 7.5-9V6z" /><path d="m8.8 12 2.4 2.4 4-4.4" /></S>;
 export const Crown = (p) => <S {...p}><path d="M3.5 18h17M4 8l4.5 4L12 5l3.5 7L20 8l-1.5 10h-13z" /></S>;
 export const Gift = (p) => <S {...p}><rect x="3.5" y="9" width="17" height="11" rx="1.5" /><path d="M3 9h18v-2.5H3zM12 6.5V20M12 6.5C10 6.5 7.5 5.8 7.8 4.2 8.1 2.7 10.6 3.4 12 6.5zm0 0c2 0 4.5-.7 4.2-2.3C15.9 2.7 13.4 3.4 12 6.5z" /></S>;
+export const Chevron = (p) => <S {...p}><path d="m9 5.5 6.5 6.5L9 18.5" strokeWidth="2.2" /></S>;
+export const Swap = (p) => <S {...p}><path d="M7 4v16M7 4 3.5 7.5M7 4l3.5 3.5M17 20V4M17 20l-3.5-3.5M17 20l3.5-3.5" /></S>;
+export const Star = (p) => <S {...p}><path d="m12 3.6 2.5 5.3 5.8.8-4.2 4.1 1 5.8-5.1-2.7-5.1 2.7 1-5.8-4.2-4.1 5.8-.8z" /></S>;
+export const Truck = (p) => <S {...p}><path d="M3 6.5h11v9H3zM14 9.5h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></S>;
