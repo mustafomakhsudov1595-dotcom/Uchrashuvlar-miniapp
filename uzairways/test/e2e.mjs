@@ -164,9 +164,9 @@ let fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }
 r = await req('/admin/api/upload', { method: 'POST', body: fd, raw: true });
 ok(r.status === 201 && r.data.url.startsWith('/media/uploads/'), 'PNG yuklandi');
 const media = await req(r.data.url); ok(media.status === 200, 'yuklangan rasm /media orqali beriladi');
-const big = new Uint8Array(2 * 1024 * 1024); big.set(png);
+const big = new Uint8Array(7 * 1024 * 1024); big.set(png);
 fd = new FormData(); fd.append('file', new Blob([big], { type: 'image/png' }), 'big.png');
-r = await req('/admin/api/upload', { method: 'POST', body: fd, raw: true }); ok(r.status === 413, 'katta fayl rad etildi (R2 yo‘q: 1.4 MB limit)');
+r = await req('/admin/api/upload', { method: 'POST', body: fd, raw: true }); ok(r.status === 413, 'katta fayl rad etildi (limit oshdi)');
 fd = new FormData(); fd.append('file', new Blob(['<?php echo 1;'], { type: 'image/png' }), 'x.png');
 r = await req('/admin/api/upload', { method: 'POST', body: fd, raw: true }); ok(r.status === 415, 'rasm bo‘lmagan fayl rad etildi');
 

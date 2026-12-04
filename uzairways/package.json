@@ -9,7 +9,8 @@
     "dev": "node scripts/build-seed.mjs && wrangler dev -c wrangler.dev.toml",
     "assets:upload": "node scripts/upload-assets.mjs",
     "deploy": "node scripts/build-seed.mjs && wrangler deploy",
-    "test": "node test/e2e.mjs"
+    "test": "node test/e2e.mjs",
+    "start:node": "node --import ./server/register.mjs server/index.js"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
