@@ -1,0 +1,31 @@
+/* Million Parfums — yashil va oltin "luxe" qatlami */
+:root{--serif:'Cormorant Garamond','Playfair Display',Georgia,serif;--caps:'Cinzel','Trajan Pro',Georgia,serif;--emerald:#0b3d2c}
+body{background:radial-gradient(120% 60% at 50% -10%,#0d4a35 0%,var(--bg) 55%) fixed,var(--bg)}
+.aurora{background:radial-gradient(60% 50% at 12% 0%,rgba(230,187,85,.22),transparent 70%),radial-gradient(55% 45% at 100% 10%,rgba(30,160,105,.3),transparent 70%)!important}
+.brand{gap:12px}
+.brand b{font-family:var(--caps);font-weight:700;font-size:clamp(14px,4vw,16px);letter-spacing:2.2px;text-transform:uppercase;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{font-family:var(--caps);letter-spacing:3.4px;font-size:9.5px;color:var(--gold);opacity:.8}
+.greet h1,.ptitle,.sect h2,.sh,.title h2,.slide h2,.emptybox h2,.done h2{font-family:var(--serif)}
+.greet h1{font-weight:700;letter-spacing:-.4px;font-size:clamp(30px,9vw,42px)}
+.sect h2,.ptitle{font-weight:700;font-size:26px;letter-spacing:.2px}
+.slide h2{font-weight:700;font-size:clamp(24px,7vw,32px);letter-spacing:0;line-height:1.05}
+.title h2{font-weight:700;font-size:28px;line-height:1.05}
+.brandline{display:block;font-family:var(--caps);font-size:9.5px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);margin-bottom:3px;opacity:.9}
+.brandline.lg{font-size:11px;letter-spacing:3px;margin:14px 0 2px}
+.card .name{font-family:var(--serif);font-size:19px;font-weight:700;line-height:1.1}
+.stage .noimg,.th .noimg,.gal .noimg,.sl-img .noimg{color:var(--gold);opacity:.55;display:grid;place-items:center}
+.th{display:grid;place-items:center;color:var(--gold)}
+.keys.k3{grid-template-columns:repeat(3,1fr)}
+.keys.k3 .key{padding:12px 10px;text-align:center}.keys.k3 .key b{font-size:12.5px}
+.terms.fg{grid-template-columns:repeat(2,1fr);margin-top:14px;position:relative;z-index:1}
+.giftrow{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:14px;border-radius:20px;text-align:left;background:rgba(255,255,255,.04);border:1px dashed rgba(230,187,85,.45);transition:.2s}
+.giftrow .gic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:rgba(230,187,85,.14);color:var(--gold);flex:none}
+.giftrow b{display:block;font-size:14.5px}.giftrow small{color:var(--muted);font-size:12px}
+.giftrow i{margin-left:auto;width:26px;height:26px;border-radius:50%;border:2px solid rgba(230,187,85,.5);display:grid;place-items:center;color:#1a1306;flex:none}
+.giftrow.on{border-style:solid;background:rgba(230,187,85,.1)}.giftrow.on i{background:var(--grad);border-color:transparent}
+.infocard svg{flex:none}
+.hero,.top.sc{border-bottom-color:rgba(230,187,85,.18)}
+.tabbar{border-color:rgba(230,187,85,.2)!important}
+.btn.gold{box-shadow:0 8px 26px rgba(230,187,85,.28)}
+.card .price{font-size:clamp(15px,4.5vw,18px);white-space:nowrap}
+.tabbar{background:rgba(6,35,26,.82)!important}
