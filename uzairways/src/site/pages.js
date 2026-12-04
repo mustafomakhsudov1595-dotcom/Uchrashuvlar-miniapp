@@ -195,6 +195,12 @@ export async function home({ env, lang, site, base }) {
   </div></section>`
     : '';
 
+  const stepIcons = ['search', 'headset', 'ticket'];
+  const stepsSec = `<section class="sec sec--steps" id="how"><div class="wrap">
+    ${head(t('steps.title', lang), t('steps.sub', lang))}
+    <ol class="steps">${[1, 2, 3].map((n, i) => `<li class="step reveal"${stagger(i)}><span class="step__ic">${icon(stepIcons[i], 28)}<b>${n}</b></span><h3>${esc(t('steps.' + n + '.t', lang))}</h3><p>${esc(t('steps.' + n + '.d', lang))}</p></li>`).join('')}</ol>
+  </div></section>`;
+
   const whySec = features.length
     ? `<section class="sec"><div class="wrap">
       ${head(t('home.why', lang))}
@@ -247,7 +253,7 @@ export async function home({ env, lang, site, base }) {
       address: site.address,
       sameAs: Object.values(site.social).filter(safeUrl),
     },
-    body: hero + dirSec + ticketSec + offerSec + whySec + reviewSec + partnersSec + newsSec + faqSec + ctaSec,
+    body: hero + stepsSec + dirSec + ticketSec + offerSec + whySec + reviewSec + partnersSec + newsSec + faqSec + ctaSec,
   };
 }
 

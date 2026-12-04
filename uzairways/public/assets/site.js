@@ -295,6 +295,13 @@
         nemo.classList.add('is-ready');
         nemo.removeAttribute('aria-busy');
       };
+      // mobil oynalar (yo'lovchilar, sana...) ochilganda menyu va pastki panel ularni yopmasin
+      const watchOverlay = () => {
+        const vis = [...mount.querySelectorAll('.widget-ui-mobile__header')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; });
+        document.body.classList.toggle('nemo-open', vis);
+      };
+      let raf = 0;
+      new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(watchOverlay); }).observe(mount, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
       try { W.init({ nemoURL: nemo.dataset.base, rootElement: mount, locale: nemo.dataset.locale }); } catch { clearTimeout(timer); return fallback(); }
 
       /* vidjet faqat ru/en/kk biladi: uz/ar uchun matnlarni DOM darajasida tarjima qilamiz */

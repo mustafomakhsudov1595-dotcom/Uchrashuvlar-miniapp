@@ -20,14 +20,14 @@ export function mapSrc(v) {
 }
 
 const NAV = [
-  ['directions', 'nav.directions', '/directions'],
-  ['tickets', 'nav.tickets', '/tickets'],
-  ['charters', 'nav.offers', '/offers'],
-  ['schedule', 'nav.schedule', '/schedule'],
-  ['news', 'nav.news', '/news'],
-  ['abouts', 'nav.about', '/about'],
-  ['rules', 'nav.rules', '/rules'],
-  ['contacts', 'nav.contacts', '/contacts'],
+  ['directions', 'nav.directions', '/directions', 'compass'],
+  ['tickets', 'nav.tickets', '/tickets', 'ticket'],
+  ['charters', 'nav.offers', '/offers', 'tag'],
+  ['schedule', 'nav.schedule', '/schedule', 'clock'],
+  ['news', 'nav.news', '/news', 'sparkles'],
+  ['abouts', 'nav.about', '/about', 'users'],
+  ['rules', 'nav.rules', '/rules', 'shield'],
+  ['contacts', 'nav.contacts', '/contacts', 'phone'],
 ];
 
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
@@ -120,7 +120,7 @@ ${(Array.isArray(jsonld) ? jsonld : jsonld ? [jsonld] : []).map((j) => `<script 
       ${site.logo ? `<img src="${esc(site.logo)}" alt="" width="40" height="40">` : ''}<span class="brand__txt">${esc(siteName)}</span>
     </a>
     <nav class="nav" id="nav" aria-label="${esc(t('nav.menu', lang))}">
-      ${NAV.map(([key, label, p]) => `<a href="${L(lang, p)}" class="${activeKey === key ? 'on' : ''}">${esc(t(label, lang))}</a>`).join('')}
+      ${NAV.map(([key, label, p, ic]) => `<a href="${L(lang, p)}" class="${activeKey === key ? 'on' : ''}"><span class="nav__ic">${icon(ic, 22)}</span><span class="nav__t">${esc(t(label, lang))}</span></a>`).join('')}
       <div class="nav__mob">
         ${langSwitch(lang, path)}
         ${bk ? buyBtn('btn btn--gold btn--block btn--lg') : ''}
