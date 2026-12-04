@@ -70,9 +70,9 @@ insert('settings', {
   id: 1,
   site_name: s.site_name,
   primary_color: '#1E5BBA',
-  logo: '/seed/settings/logo-v2.png',
-  logo_footer: '/seed/settings/logo-v2.png',
-  favicon: '/seed/settings/logo-v2.png',
+  logo: '/seed/settings/logo-v3.png',
+  logo_footer: '/seed/settings/logo-v3.png',
+  favicon: '/seed/settings/logo-v3.png',
   slogan_ru: s.slogan_ru, slogan_uz: s.slogan_uz, slogan_en: s.slogan_en,
   phone: setting.phone,
   email: setting.email,
@@ -463,6 +463,10 @@ patches.push({ id: 'an1', check: "SELECT 1 AS x FROM pragma_table_info('leads') 
 patches.push({ id: 'logo2', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'patch_logo2'", stmts: [
   "UPDATE settings SET logo = '/seed/settings/logo-v2.png', logo_footer = '/seed/settings/logo-v2.png', favicon = '/seed/settings/logo-v2.png'",
   'CREATE TABLE patch_logo2 (x INTEGER)',
+] });
+patches.push({ id: 'logo3', check: "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'patch_logo3'", stmts: [
+  "UPDATE settings SET logo = '/seed/settings/logo-v3.png', logo_footer = '/seed/settings/logo-v3.png', favicon = '/seed/settings/logo-v3.png'",
+  'CREATE TABLE patch_logo3 (x INTEGER)',
 ] });
 // seed.sql (D1 qo'lda yuklash uchun) ham arabcha tarjimalarni oladi
 out.push(...arStmts.map((x) => x + ';'));
