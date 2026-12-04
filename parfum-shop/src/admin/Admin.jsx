@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, haptic, imgUrl, tg, som } from '../api.js';
+import { api, haptic, imgUrl, tg, money } from '../api.js';
 import * as I from '../Icons.jsx';
 
 try { tg?.ready(); tg?.expand(); tg?.setHeaderColor?.('#06231a'); tg?.setBackgroundColor?.('#06231a'); } catch {}
@@ -81,7 +81,7 @@ function Chart({ data }) {
   const d = data[sel ?? data.length - 1];
   return (
     <div>
-      <div className="tip"><b>{som(d.revenue)}</b><span>{d.date.slice(5).split('-').reverse().join('.')} · {d.orders} ta buyurtma</span></div>
+      <div className="tip"><b>{money(d.revenue)}</b><span>{d.date.slice(5).split('-').reverse().join('.')} · {d.orders} ta buyurtma</span></div>
       <svg viewBox={`0 0 ${W} ${H + 4}`} className="chart">
         <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#f6e1a0" /><stop offset="1" stopColor="#a97a22" /></linearGradient></defs>
         {[0.5, 1].map((k) => <line key={k} x1="0" x2={W} y1={H - H * k} y2={H - H * k} className="gl" />)}
@@ -101,7 +101,7 @@ function Bars({ rows, val, label, sub }) {
 }
 function OrderMini({ o }) {
   const s = STATUS[o.status] || STATUS.new;
-  return <div className="omini"><div><b>#{o.id} · {o.name}</b><small>{o.items.map((i) => i.name).join(', ')}</small></div><div className="r"><b>{som(o.total)}</b><span className={'pill ' + s[2]}>{s[1]}</span></div></div>;
+  return <div className="omini"><div><b>#{o.id} · {o.name}</b><small>{o.items.map((i) => i.name).join(', ')}</small></div><div className="r"><b>{money(o.total)}</b><span className={'pill ' + s[2]}>{s[1]}</span></div></div>;
 }
 function Dashboard({ token, data, goOrders }) {
   const [days, setDays] = useState(30); const [s, setS] = useState(null); const [recent, setRecent] = useState([]);
@@ -115,16 +115,16 @@ function Dashboard({ token, data, goOrders }) {
       <div className="seg">{[7, 30, 90].map((d) => <button key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>{d} kun</button>)}</div>
       {!s ? <div className="kpis">{[0, 1, 2, 3].map((k) => <div className="kpi sk" key={k} />)}</div> : <>
         <div className="kpis">
-          <div className="kpi gold"><small>Tushum</small><b>{som(s.revenue)}</b><Delta a={s.revenue} b={s.prev.revenue} /></div>
+          <div className="kpi gold"><small>Tushum</small><b>{money(s.revenue)}</b><Delta a={s.revenue} b={s.prev.revenue} /></div>
           <div className="kpi"><small>Buyurtmalar</small><b>{s.orders}</b><Delta a={s.orders} b={s.prev.orders} /></div>
-          <div className="kpi"><small>O‘rtacha chek</small><b>{som(s.avg)}</b><Delta a={s.avg} b={s.prev.avg} /></div>
+          <div className="kpi"><small>O‘rtacha chek</small><b>{money(s.avg)}</b><Delta a={s.avg} b={s.prev.avg} /></div>
           <div className="kpi"><small>Mijozlar</small><b>{s.customers}</b><Delta a={s.customers} b={s.prev.customers} /></div>
         </div>
         <p className="hint cmp">O‘tgan {days} kunga nisbatan</p>
         <div className="panel"><h3><I.Chart size={17} /> Kunlik tushum</h3><Chart data={s.byDay} /></div>
         {recent.length > 0 && <div className="panel"><div className="ph"><h3><I.Receipt size={17} /> Oxirgi buyurtmalar</h3><button className="lnk" onClick={() => goOrders('')}>Hammasi</button></div>{recent.map((o) => <OrderMini key={o.id} o={o} />)}</div>}
-        <div className="panel"><h3>🏆 Eng ko‘p sotilgan</h3><Bars rows={s.topProducts} val={(r) => r.qty} label={(r) => r.name} sub={(r) => `${r.qty} ta · ${som(r.revenue)}`} /></div>
-        <div className="panel"><h3><I.Tag size={17} /> Brendlar</h3><Bars rows={s.categories} val={(r) => r.revenue} label={(r) => r.name} sub={(r) => `${r.qty} ta · ${som(r.revenue)}`} /></div>
+        <div className="panel"><h3>🏆 Eng ko‘p sotilgan</h3><Bars rows={s.topProducts} val={(r) => r.qty} label={(r) => r.name} sub={(r) => `${r.qty} ta · ${money(r.revenue)}`} /></div>
+        <div className="panel"><h3><I.Tag size={17} /> Brendlar</h3><Bars rows={s.categories} val={(r) => r.revenue} label={(r) => r.name} sub={(r) => `${r.qty} ta · ${money(r.revenue)}`} /></div>
         <div className="panel"><h3><I.Calendar size={17} /> Hafta kunlari</h3>
           <div className="wd">{s.weekday.map((w, i) => { const m = Math.max(1, ...s.weekday.map((x) => x.orders)); return <div key={i}><i style={{ height: 8 + (w.orders / m) * 56 }} className={w.orders === m && m > 0 ? 'top' : ''} /><b>{w.orders}</b><small>{WD[i]}</small></div>; })}</div></div>
         <div className="panel"><h3>Buyurtma holatlari</h3><div className="chips">{Object.entries(STATUS).map(([k, v]) => <span key={k} className={'pill ' + v[2]}>{v[0]} {v[1]}: {s.status[k] || 0}</span>)}</div></div>
@@ -173,7 +173,7 @@ function Editor({ token, data, product, onClose, onSaved }) {
       <div className="cta">{product?.id && <button className="btn ghost sq red-t" onClick={del} aria-label="O'chirish"><I.Trash size={20} /></button>}<button className="btn gold" disabled={busy || up > 0 || !f.name || !f.price} onClick={save}>{busy ? 'Saqlanmoqda…' : up ? 'Rasm yuklanmoqda…' : 'Saqlash'}</button></div>}>
       <div className="pv" style={{ '--glow': f.glow }}>
         <div className="pvi">{f.images[0] ? <img src={imgUrl(f.images[0])} alt="" /> : <span>🧴</span>}</div>
-        <div><small>Do‘konda shunday ko‘rinadi</small><b>{f.name || 'Mahsulot nomi'}</b><span>{f.price ? som(f.price) : '0 so‘m'}{disc > 0 && <em>-{disc}%</em>}</span></div>
+        <div><small>Do‘konda shunday ko‘rinadi</small><b>{f.name || 'Mahsulot nomi'}</b><span>{f.price ? money(f.price) : '$0'}{disc > 0 && <em>-{disc}%</em>}</span></div>
       </div>
 
       <div className="fsec"><h3><I.Image size={17} /> Rasmlar <small>{f.images.length + up}/10</small></h3>
@@ -191,11 +191,11 @@ function Editor({ token, data, product, onClose, onSaved }) {
       </div>
 
       <div className="fsec"><h3><I.Tag size={17} /> Asosiy ma‘lumotlar</h3>
-        <label>Nomi<input value={f.name} onChange={(x) => set('name', x.target.value)} placeholder="Masalan: Razze Noir Intense" /></label>
+        <label>Nomi<input value={f.name} onChange={(x) => set('name', x.target.value)} placeholder="Masalan: Art of Nature I" /></label>
         <label>Brend<select value={f.category_id || ''} onChange={(x) => set('category_id', Number(x.target.value))}>{data.categories.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></label>
         <div className="two">
-          <label>Narxi (so‘m)<input type="number" inputMode="decimal" value={f.price} onChange={(x) => set('price', x.target.value)} placeholder="250000" /></label>
-          <label>Eski narx (so‘m)<input type="number" inputMode="decimal" value={f.old_price} onChange={(x) => set('old_price', x.target.value)} placeholder="chegirma uchun" /></label>
+          <label>Narxi ($)<input type="number" inputMode="decimal" value={f.price} onChange={(x) => set('price', x.target.value)} placeholder="21" /></label>
+          <label>Eski narx ($)<input type="number" inputMode="decimal" value={f.old_price} onChange={(x) => set('old_price', x.target.value)} placeholder="chegirma uchun" /></label>
         </div>
         <div className="two">
           <label>Hajmi<input value={f.mem} onChange={(x) => set('mem', x.target.value)} placeholder="100 ml" /></label>
@@ -241,7 +241,7 @@ function Products({ token, data, reload }) {
   const cname = (id) => data.categories.find((c) => c.id === id)?.name || '—';
   const hidden = data.products.filter((p) => !p.active).length;
   const toggle = async (p) => { await api('/admin/products/' + p.id, { method: 'PATCH', token, body: { active: !p.active } }); flash(p.active ? 'Yashirildi' : 'Do‘konda ko‘rinadi'); reload(); };
-  const quick = async (p) => { const v = await promptBox('Yangi narx (so‘m)', String(p.price), 'masalan 250000'); if (v == null) return; const n = Number(v); if (!(n > 0)) return flash('Narx noto‘g‘ri'); await api('/admin/products/' + p.id, { method: 'PUT', token, body: { ...p, price: n } }); flash('Narx yangilandi'); reload(); };
+  const quick = async (p) => { const v = await promptBox('Yangi narx ($)', String(p.price), 'masalan 21'); if (v == null) return; const n = Number(v); if (!(n > 0)) return flash('Narx noto‘g‘ri'); await api('/admin/products/' + p.id, { method: 'PUT', token, body: { ...p, price: n } }); flash('Narx yangilandi'); reload(); };
   const del = async (p) => { if (!(await confirmBox('Mahsulotni o‘chirish', `«${p.name}» butunlay o‘chiriladi.`, 'O‘chirish'))) return; await api('/admin/products/' + p.id, { method: 'DELETE', token }); flash('O‘chirildi'); reload(); };
   return (
     <div className="page">
@@ -261,7 +261,7 @@ function Products({ token, data, reload }) {
             <div className="bd">{p.hit && <i className="b1">Hit</i>}{p.is_new && <i className="b2">Yangi</i>}{!p.active && <i className="b3">Yashirin</i>}</div>
           </div>
           <div className="pa">
-            <button className="pp" onClick={() => quick(p)}>{som(p.price)}</button>
+            <button className="pp" onClick={() => quick(p)}>{money(p.price)}</button>
             <button className="dots-b" onClick={() => setMenu(p)} aria-label="Amallar"><I.Dots size={20} /></button>
           </div>
         </div>
@@ -299,18 +299,18 @@ function Orders({ token, initial, reloadData }) {
     <div className="page">
       <label className="search"><I.Search size={18} /><input placeholder="Ism, telefon, #raqam, mahsulot…" value={q} onChange={(x) => setQ(x.target.value)} /></label>
       <div className="cats"><button className={!st ? 'on' : ''} onClick={() => setSt('')}>Hammasi · {counts['']}</button>{Object.entries(STATUS).map(([k, v]) => <button key={k} className={st === k ? 'on' : ''} onClick={() => setSt(k)}>{v[0]} {v[1]} · {counts[k] || 0}</button>)}</div>
-      {all && list.length > 0 && <div className="sumline"><b>{list.length}</b> ta buyurtma · jami <b className="gd">{som(sum)}</b></div>}
+      {all && list.length > 0 && <div className="sumline"><b>{list.length}</b> ta buyurtma · jami <b className="gd">{money(sum)}</b></div>}
       {!all ? <p className="empty">Yuklanmoqda…</p> : !list.length ? <div className="emptybox"><div className="eic"><I.Receipt size={32} /></div><h2>Buyurtma yo‘q</h2><p>Yangi buyurtmalar shu yerda paydo bo‘ladi</p></div> : groups.map((g) => (
         <div key={g.l}><div className="dgl">{g.l}</div>
           {g.items.map((o) => { const s = STATUS[o.status] || STATUS.new; const isOpen = open[o.id] ?? o.status === 'new'; return (
             <div className={'ocard o-' + o.status} key={o.id}>
               <button className="ohd" onClick={() => setOpen({ ...open, [o.id]: !isOpen })}>
                 <div><b>#{o.id} · {o.name}</b><small>{fmtT(o.created_at)} · {o.items.reduce((a, i) => a + i.qty, 0)} ta mahsulot</small></div>
-                <div className="r"><b>{som(o.total)}</b><span className={'pill ' + s[2]}>{s[0]} {s[1]}</span></div>
+                <div className="r"><b>{money(o.total)}</b><span className={'pill ' + s[2]}>{s[0]} {s[1]}</span></div>
               </button>
               {isOpen && <div className="obody">
-                {o.items.map((i, k) => <div className="oitem" key={k}><span>{i.name} × {i.qty}</span><b>{som(i.price * i.qty)}</b></div>)}
-                <div className="otot"><span>💵 To‘lov</span><b>{som(o.total)}</b></div>
+                {o.items.map((i, k) => <div className="oitem" key={k}><span>{i.name} × {i.qty}</span><b>{money(i.price * i.qty)}</b></div>)}
+                <div className="otot"><span>💵 To‘lov</span><b>{money(o.total)}</b></div>
                 <div className="cust"><I.Users size={15} /> {o.name}{o.tg_user && <> · <a href={`https://t.me/${o.tg_user}`}>@{o.tg_user}</a></>}{o.note && <div className="note2">💬 {o.note}</div>}</div>
                 <div className="acts">
                   <a className="btn gold sm" href={`tel:${o.phone}`}><I.Phone size={16} /> {o.phone}</a>
@@ -342,7 +342,7 @@ function Settings({ token, data, reload, logout }) {
     <div className="page">
       <div className="panel"><h3><I.Tag size={17} /> Brendlar</h3>
         {data.categories.map((c) => <div className="crow2" key={c.id}><span>{c.icon} {c.name} <small>{cnt(c.id)} ta</small></span><div><button onClick={() => renCat(c)} aria-label="Tahrirlash"><I.Edit size={17} /></button><button onClick={() => delCat(c)} aria-label="O'chirish"><I.Trash size={17} /></button></div></div>)}
-        <div className="addcat"><input className="ic-in" value={cat.icon} onChange={(x) => setCat({ ...cat, icon: x.target.value })} /><input value={cat.name} onChange={(x) => setCat({ ...cat, name: x.target.value })} placeholder="Yangi brend (Razze, Vabuci…)" /><button className="btn gold sm" onClick={addCat} aria-label="Qo'shish"><I.Plus size={18} /></button></div>
+        <div className="addcat"><input className="ic-in" value={cat.icon} onChange={(x) => setCat({ ...cat, icon: x.target.value })} /><input value={cat.name} onChange={(x) => setCat({ ...cat, name: x.target.value })} placeholder="Yangi brend (Lattafa, Johan.b…)" /><button className="btn gold sm" onClick={addCat} aria-label="Qo'shish"><I.Plus size={18} /></button></div>
       </div>
       <div className="panel"><h3><I.Info size={17} /> Do‘kon ma‘lumotlari</h3>
         {F('shop_name', 'Do‘kon nomi')}{F('seller', 'Sotuvchi')}{F('phone', 'Telefon (+998…)', '+998901234567')}{F('phone_view', 'Telefon (ko‘rinishi)', '+998 90 123 45 67')}{F('address', 'Manzil')}{F('map_url', 'Xarita havolasi')}{F('hours', 'Ish vaqti')}{F('docs', 'Buyurtmadan keyingi izoh', 'To‘lov do‘konda yoki yetkazib berilganda.')}

@@ -1,5 +1,5 @@
 export const tg = window.Telegram?.WebApp;
-export const som = (n) => Math.round(n || 0).toLocaleString('en-US').replace(/,/g, ' ') + ' so‘m';
+export const money = (n) => { const v = Math.round((n || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(2).replace(/0$/, '')); };
 export const haptic = (t = 'light') => { try { tg?.HapticFeedback?.impactOccurred(t); } catch {} };
 // Sahifa boshqa joyda (masalan GitHub Pages) bo'lsa, API manzili VITE_API_BASE orqali beriladi
 export const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');

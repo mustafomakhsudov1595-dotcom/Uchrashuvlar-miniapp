@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, haptic, imgUrl, tg, som } from './api.js';
+import { api, haptic, imgUrl, tg, money } from './api.js';
 import { Logo } from './Logo.jsx';
 import * as I from './Icons.jsx';
 
@@ -78,7 +78,7 @@ function Card({ p, i, onOpen, qty, onAdd, brands }) {
         <div className="size">{[p.mem, p.cond].filter(Boolean).join(' · ') || ' '}</div>
         <div className="hl">{(p.hl || []).slice(0, 3).map((h) => <span key={h}>{h}</span>)}</div>
         <div className="buy">
-          <div className="pr"><b className="price">{som(p.price)}</b>{p.old_price && <s>{som(p.old_price)}</s>}</div>
+          <div className="pr"><b className="price">{money(p.price)}</b>{p.old_price && <s>{money(p.old_price)}</s>}</div>
           <button className={'addc' + (qty ? ' in' : '')} onClick={(e) => { e.stopPropagation(); haptic(); onAdd(p.id, 1, p.name); }} aria-label="Savatga">
             {qty ? <><I.Check size={18} /><small>{qty}</small></> : <I.Plus size={20} />}
           </button>
@@ -108,7 +108,7 @@ function Featured({ items, onOpen }) {
               <span className="eyebrow"><I.Sparkle size={13} /> {p.hit ? 'Eng ommabop' : 'Yangi aromat'}</span>
               <h2>{p.name}</h2>
               <p>{[p.mem, p.cond].filter(Boolean).join(' · ') || (p.hl || []).slice(0, 2).join(' · ')}</p>
-              <div className="sl-pr"><b>{som(p.price)}</b></div>
+              <div className="sl-pr"><b>{money(p.price)}</b></div>
               <span className="sl-cta">Batafsil <I.Arrow size={16} /></span>
             </div>
             <div className="sl-img">{p.images[0] ? <img src={imgUrl(p.images[0])} alt={p.name} /> : <span className="noimg"><I.Flask size={56} /></span>}</div>
@@ -120,7 +120,7 @@ function Featured({ items, onOpen }) {
   );
 }
 
-const TAGS = { Razze: 'Essence of Elegance', Bazagen: 'Perfumes', Vabuci: 'Modern Classic', Elite: 'Perfumes' };
+const TAGS = { Lattafa: 'Dubai · BAA', 'Johan.b': 'Paris · Fransiya', 'Maison Alhambra': 'Dubai · BAA' };
 function Brands({ cat, onPick }) {
   return (
     <section className="brands">
@@ -148,8 +148,8 @@ function Finder({ f, setF, count, max }) {
     <section className="budget">
       <div className="bh"><div className="bic"><I.Sliders size={20} /></div><div><h3>Aromat topuvchi</h3><small>Kimga va qancha byudjetga — biz tanlaymiz</small></div></div>
       <div className="terms t4 fg">{FOR.map((x) => <button key={x} className={f.who === x ? 'on' : ''} onClick={() => { haptic(); setF({ ...f, who: x }); }}>{x}</button>)}</div>
-      <div className="bval"><b>{som(f.price)}</b><span>gacha</span></div>
-      <input type="range" min="100000" max={max} step="50000" value={f.price} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} style={{ '--p': ((f.price - 100000) / (max - 100000)) * 100 + '%' }} aria-label="Narx" />
+      <div className="bval"><b>{money(f.price)}</b><span>gacha</span></div>
+      <input type="range" min="5" max={max} step="1" value={f.price} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} style={{ '--p': ((f.price - 5) / (max - 5)) * 100 + '%' }} aria-label="Narx" />
       <button className="btn gold wide" onClick={() => { haptic('medium'); setF({ ...f, on: true }); document.getElementById('list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
         {count ? `${count} ta aromat mos — ko‘rsatish` : 'Mos aromat topilmadi'}
       </button>
@@ -159,7 +159,7 @@ function Finder({ f, setF, count, max }) {
 
 function Home({ cat, S, setOpen, cart, add, name }) {
   const [brand, setBrand] = useState('all'); const [query, setQuery] = useState('');
-  const max = useMemo(() => Math.max(500000, Math.ceil(Math.max(...cat.products.map((p) => p.price), 0) / 50000) * 50000), [cat]);
+  const max = useMemo(() => Math.max(30, Math.ceil(Math.max(...cat.products.map((p) => p.price), 0) / 5) * 5), [cat]);
   const [f, setF] = useState({ on: false, who: 'Hammasi', price: max });
   const brands = useMemo(() => Object.fromEntries(cat.categories.map((c) => [c.id, c.name])), [cat]);
   const fits = (p) => p.price <= f.price && (f.who === 'Hammasi' || (p.cond || '').toLowerCase().includes(f.who.slice(0, 5).toLowerCase()) || /unisex/i.test(p.cond || ''));
@@ -183,7 +183,7 @@ function Home({ cat, S, setOpen, cart, add, name }) {
           <button className={brand === 'all' ? 'on' : ''} onClick={() => { haptic(); setBrand('all'); }}>Hammasi</button>
           {cat.categories.map((c) => <button key={c.id} className={brand === c.id ? 'on' : ''} onClick={() => { haptic(); setBrand(c.id); }}>{c.icon} {c.name}</button>)}
         </div>
-        {f.on && <button className="chipx" onClick={() => setF({ ...f, on: false })}>{f.who} · ≤ {som(f.price)} <I.Close size={14} /></button>}
+        {f.on && <button className="chipx" onClick={() => setF({ ...f, on: false })}>{f.who} · ≤ {money(f.price)} <I.Close size={14} /></button>}
       </div>
       <div className="sect"><h2>Aromatlar</h2><span>{list.length} ta</span></div>
       {list.length === 0 ? <p className="empty">Hech narsa topilmadi 😕</p> : <div className="grid" key={brand + query + f.on}>{list.map((p, i) => <Card key={p.id} p={p} i={i} brands={brands} qty={cart[p.id]} onOpen={setOpen} onAdd={add} />)}</div>}
@@ -205,7 +205,7 @@ function Detail({ p, S, qty, onAdd, onClose, goCart, related, onSwitch, brand })
       <div ref={body} />
       <Gallery images={p.images} name={p.name} glow={p.glow} />
       {brand && <small className="brandline lg">{brand}</small>}
-      <div className="title"><h2>{p.name}</h2><div className="bigprice">{som(p.price)}{p.old_price && <s>{som(p.old_price)}</s>}</div></div>
+      <div className="title"><h2>{p.name}</h2><div className="bigprice">{money(p.price)}{p.old_price && <s>{money(p.old_price)}</s>}</div></div>
       <div className="tags">{[p.mem, p.cond, p.tag, p.color].filter(Boolean).map((t) => <span key={t}>{t}</span>)}</div>
       <Specs p={p} S={S} />
       {related.length > 0 && (
@@ -214,7 +214,7 @@ function Detail({ p, S, qty, onAdd, onClose, goCart, related, onSwitch, brand })
           <div className="rel">{related.map((r) => (
             <button key={r.id} onClick={() => onSwitch(r)} style={{ '--glow': r.glow || '#e6bb55' }}>
               <div className="rimg">{r.images[0] ? <img src={imgUrl(r.images[0])} alt="" loading="lazy" /> : <I.Flask size={30} />}</div>
-              <b>{r.name}</b><span>{som(r.price)}</span>
+              <b>{r.name}</b><span>{money(r.price)}</span>
             </button>))}</div>
         </>
       )}
@@ -247,11 +247,11 @@ function Cart({ cat, S, cart, add, clear, goHome, onDone }) {
         <div className="crow" key={i.id}>
           <div className="th" style={{ '--glow': i.glow || '#e6bb55' }}>{i.images[0] ? <img src={imgUrl(i.images[0])} alt="" /> : <I.Flask size={26} />}</div>
           <div className="cinfo"><div className="name">{i.name}</div><div className="size">{[i.mem, i.cond].filter(Boolean).join(' · ') || ' '}</div><Qty q={i.q} onChange={(d) => add(i.id, d)} /></div>
-          <b className="csum">{som(i.price * i.q)}</b>
+          <b className="csum">{money(i.price * i.q)}</b>
         </div>
       ))}
       <button className={'giftrow' + (gift ? ' on' : '')} onClick={() => { haptic(); setGift(!gift); }}><span className="gic"><I.Gift size={20} /></span><span><b>Sovg‘a qadoqi</b><small>Premium qutida, bepul</small></span><i>{gift && <I.Check size={16} />}</i></button>
-      <div className="sumcard"><span>To‘lash kerak</span><b>{som(total)}</b></div>
+      <div className="sumcard"><span>To‘lash kerak</span><b>{money(total)}</b></div>
       <h3 className="sh">Ma‘lumotlaringiz</h3>
       <label>Ismingiz<input value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} placeholder="Ism familiya" autoComplete="name" /></label>
       <label>Telefon<input type="tel" inputMode="tel" value={f.phone} onChange={(x) => setF({ ...f, phone: x.target.value })} placeholder="+998 90 123 45 67" autoComplete="tel" /></label>
@@ -278,8 +278,8 @@ function Orders({ S }) {
         <div className="ocard" key={o.id}>
           <div className="ohead"><b>#{o.id}</b><span className={'pill ' + st[2]}>{st[0]} {st[1]}</span></div>
           <div className="odate">{new Date(o.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</div>
-          {o.items.map((i, k) => <div className="oitem" key={k}><span>{i.name} × {i.qty}</span><b>{som(i.price * i.qty)}</b></div>)}
-          <div className="otot"><span>💵 To‘lov</span><b>{som(o.total)}</b></div>
+          {o.items.map((i, k) => <div className="oitem" key={k}><span>{i.name} × {i.qty}</span><b>{money(i.price * i.qty)}</b></div>)}
+          <div className="otot"><span>💵 To‘lov</span><b>{money(o.total)}</b></div>
         </div>); })}
       <a className="btn ghost wide" href={`tel:${S.phone}`}><I.Phone size={18} /> Sotuvchiga qo‘ng‘iroq</a>
     </div>
@@ -303,7 +303,7 @@ function Info({ S }) {
       <div className="btns" style={{ marginTop: 12 }}><a className="btn ghost" href={`tel:${S.phone}`}><I.Phone size={18} /> Qo‘ng‘iroq</a><button className="btn gold" onClick={() => open(S.map_url)}><I.Map size={18} /> Xarita</button></div>
       <h3 className="sh">Qanday buyurtma beriladi?</h3>
       <div className="steps">{steps.map(([t, d], n) => <div className="step" key={t}><i>{n + 1}</i><div><b>{t}</b><small>{d}</small></div></div>)}</div>
-      <p className="hint center">Narxlar so‘mda. Rasmlar — namuna.</p>
+      <p className="hint center">Narxlar AQSH dollarida ($).</p>
     </div>
   );
 }
@@ -362,7 +362,7 @@ export default function App() {
       <nav className="tabbar" aria-label="Asosiy menyu">
         {TABS.map(([k, Ic, lb]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)} aria-current={tab === k}>
-            <span className="ic"><Ic size={22} />{k === 'cart' && count > 0 && <i>{count}</i>}</span><em>{lb}</em>
+            <span className="ic"><Ic size={25} solid={tab === k} />{k === 'cart' && count > 0 && <i>{count}</i>}</span><em>{lb}</em>
           </button>
         ))}
       </nav>
@@ -371,7 +371,7 @@ export default function App() {
       {done && (
         <Sheet onClose={() => { setDone(null); go('orders'); }}>
           <div className="done"><div className="okring"><I.Check size={34} /></div><h2>Buyurtma #{done.id} qabul qilindi!</h2>
-            <p>Jami {som(done.total)}<br />Sotuvchi tez orada siz bilan bog‘lanadi.</p>
+            <p>Jami {money(done.total)}<br />Sotuvchi tez orada siz bilan bog‘lanadi.</p>
             <button className="btn gold wide" onClick={() => { setDone(null); go('orders'); }}>Buyurtmalarimga o‘tish</button></div>
         </Sheet>
       )}

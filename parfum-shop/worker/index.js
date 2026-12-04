@@ -8,7 +8,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 const b64u = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const som = (n) => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ') + ' so‘m';
+const money = (n) => { const v = Math.round(n * 100) / 100; return '$' + (Number.isInteger(v) ? v : v.toFixed(2).replace(/0$/, '')); };
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -113,12 +113,12 @@ async function weeklyReport(env) {
   const best = [...cur.byDay].sort((a, b) => b.revenue - a.revenue)[0];
   const { results: [pc] } = await env.DB.prepare('SELECT COUNT(*) c FROM products WHERE active=1').all();
   let t = `📊 <b>Haftalik hisobot</b>\n🗓 ${fmtD(now - W)} – ${fmtD(now)}\n\n` +
-    `🧾 Buyurtmalar: <b>${cur.orders}</b> (${delta(cur.orders, prev.orders)})\n💰 Tushum: <b>${som(cur.revenue)}</b> (${delta(cur.revenue, prev.revenue)})\n` +
-    `🧮 O‘rtacha chek: <b>${som(cur.avg)}</b>\n👥 Mijozlar: <b>${cur.customers}</b>\n` +
+    `🧾 Buyurtmalar: <b>${cur.orders}</b> (${delta(cur.orders, prev.orders)})\n💰 Tushum: <b>${money(cur.revenue)}</b> (${delta(cur.revenue, prev.revenue)})\n` +
+    `🧮 O‘rtacha chek: <b>${money(cur.avg)}</b>\n👥 Mijozlar: <b>${cur.customers}</b>\n` +
     `❌ Bekor qilingan: ${cur.status.cancelled || 0} · 🆕 Ko‘rilmagan: ${cur.status.new || 0}\n`;
-  if (cur.topProducts.length) t += `\n🏆 <b>Eng ko‘p sotilgan</b>\n` + cur.topProducts.slice(0, 5).map((p, i) => `${i + 1}. ${esc(p.name)} — ${p.qty} ta (${som(p.revenue)})`).join('\n') + '\n';
-  if (cur.categories.length) t += `\n🏷 <b>Brendlar</b>\n` + cur.categories.map((c) => `• ${esc(c.name)}: ${c.qty} ta (${som(c.revenue)})`).join('\n') + '\n';
-  if (best && best.revenue) t += `\n🔥 Eng yaxshi kun: ${best.date.slice(5).split('-').reverse().join('.')} — ${som(best.revenue)}\n`;
+  if (cur.topProducts.length) t += `\n🏆 <b>Eng ko‘p sotilgan</b>\n` + cur.topProducts.slice(0, 5).map((p, i) => `${i + 1}. ${esc(p.name)} — ${p.qty} ta (${money(p.revenue)})`).join('\n') + '\n';
+  if (cur.categories.length) t += `\n🏷 <b>Brendlar</b>\n` + cur.categories.map((c) => `• ${esc(c.name)}: ${c.qty} ta (${money(c.revenue)})`).join('\n') + '\n';
+  if (best && best.revenue) t += `\n🔥 Eng yaxshi kun: ${best.date.slice(5).split('-').reverse().join('.')} — ${money(best.revenue)}\n`;
   t += `\n📦 Faol mahsulotlar: ${pc.c}`;
   return t;
 }
@@ -179,8 +179,8 @@ async function createOrder(env, req, origin) {
   const r = await env.DB.prepare('INSERT INTO orders(created_at,tg_id,tg_user,name,phone,note,items,total,pay,term,monthly,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(Date.now(), user?.id || null, user?.username || null, name, phone, note, JSON.stringify(items), grand, pay, term, monthly, 'new').run();
   const id = r.meta.last_row_id;
-  const lines = items.map((i) => `• ${esc(i.name)} × ${i.qty} = ${som(i.price * i.qty)}`).join('\n');
-  const payTxt = `💵 Jami: <b>${som(grand)}</b>`;
+  const lines = items.map((i) => `• ${esc(i.name)} × ${i.qty} = ${money(i.price * i.qty)}`).join('\n');
+  const payTxt = `💵 Jami: <b>${money(grand)}</b>`;
   const who = user ? (user.username ? `@${esc(user.username)}` : `<a href="tg://user?id=${user.id}">${esc(user.first_name)}</a>`) : 'sayt orqali';
   await notifyAdmins(env, `🛒 <b>Yangi buyurtma #${id}</b>\n\n${lines}\n\n${payTxt}\n\n👤 ${esc(name)}\n📞 ${esc(phone)}${note ? `\n💬 ${esc(note)}` : ''}\n🔗 ${who}`, {
     reply_markup: { inline_keyboard: [[{ text: '✅ Tasdiqlash', callback_data: `o:${id}:confirmed` }, { text: '❌ Bekor', callback_data: `o:${id}:cancelled` }]] },
