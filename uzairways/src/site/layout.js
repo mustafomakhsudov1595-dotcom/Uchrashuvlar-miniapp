@@ -78,8 +78,6 @@ export function layout({ lang, site, path, activeKey, title, description, image,
     },
   };
 
-  const fonts = `https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800${rtl ? '&family=Cairo:wght@400;600;700;800' : ''}&display=swap`;
-
   return `<!doctype html>
 <html lang="${HTML_LANG[lang]}" dir="${rtl ? 'rtl' : 'ltr'}">
 <head>
@@ -104,9 +102,7 @@ ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 ${ogImage ? `<meta property="og:image" content="${esc(ogImage)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 ${site.favicon ? `<link rel="icon" href="${esc(site.favicon)}">` : ''}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="${fonts}">
+<link rel="preload" href="/seed/fonts/manrope-${lang === 'ru' ? 'cyrillic' : 'latin'}.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v=${ASSET_V}">
 <style>:root{--primary:${primary}}</style>
 ${(Array.isArray(jsonld) ? jsonld : jsonld ? [jsonld] : []).map((j) => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, '\\u003c')}</script>`).join('')}

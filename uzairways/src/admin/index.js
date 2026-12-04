@@ -7,12 +7,12 @@ import { CITIES } from '../lib/cities.js';
 import { translateMany, generateImage, hasAI } from '../lib/ai.js';
 import { RESOURCES, SINGLES, PAGE_FIELDS, PAGE_KEYS, PAGE_LABELS, columnsOf, LANGS } from './resources.js';
 
-const ADMIN_CSP = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const ADMIN_CSP = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const baseHeaders = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'content-security-policy': ADMIN_CSP };
 
 const page = (mode) =>
   html(
-    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0a1530"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"><title>Admin — Uzbekistan Airways</title><link rel="stylesheet" href="/assets/admin.css?v=${ASSET_V}"></head><body><div id="app" data-mode="${esc(mode)}"></div><script src="/assets/admin.js?v=${ASSET_V}"></script></body></html>`,
+    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0a1530"><title>Admin — Uzbekistan Airways</title><link rel="stylesheet" href="/assets/admin.css?v=${ASSET_V}"></head><body><div id="app" data-mode="${esc(mode)}"></div><script src="/assets/admin.js?v=${ASSET_V}"></script></body></html>`,
     200,
     baseHeaders
   );

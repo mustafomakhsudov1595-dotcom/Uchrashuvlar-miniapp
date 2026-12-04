@@ -159,7 +159,7 @@ if(u.pathname.startsWith('/assets/')||u.pathname.startsWith('/seed/')){e.respond
   return withHeaders(res);
 }
 
-const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', woff2: 'font/woff2' };
 
 // Boshlang'ich rasmlar: Workers Assets bo'lsa — o'sha, bo'lmasa KV (STATIC)
 async function serveSeed(request, env, url) {

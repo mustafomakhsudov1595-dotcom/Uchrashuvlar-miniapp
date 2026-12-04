@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
+const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const toml = readFileSync(join(root, 'wrangler.toml'), 'utf8');
 const nsId = toml.match(/binding\s*=\s*"STATIC"\s*\nid\s*=\s*"([0-9a-f]{32})"/)?.[1];
 if (!nsId) throw new Error('wrangler.toml da STATIC KV namespace id topilmadi');
