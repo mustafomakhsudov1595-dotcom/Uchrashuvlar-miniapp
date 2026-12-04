@@ -1,0 +1,8 @@
+# Netlify orqali proksi: Rossiyada netlify.app ochiladi, ma'lumotlar Cloudflare'dagi saytdan olinadi.
+# SAYT-NOMI ni Netlify bergan nomga almashtiring (masalan: uzairways-demo), so'ng papkani Netlify Drop'ga tashlang.
+[[redirects]]
+  from = "/*"
+  to = "https://uzairways.uchrashuvlar-mini-app.workers.dev/:splat"
+  status = 200
+  force = true
+  headers = {X-Forwarded-Host = "SAYT-NOMI.netlify.app"}

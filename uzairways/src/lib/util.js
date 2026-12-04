@@ -45,6 +45,11 @@ export function todayTashkent() {
 }
 
 export function clientIp(request) {
+  const fwd = request.headers.get('x-forwarded-host');
+  if (fwd && /^[a-z0-9-]+\.netlify\.app$/i.test(fwd)) {
+    const x = String(request.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+    if (x) return x;
+  }
   return request.headers.get('cf-connecting-ip') || '0.0.0.0';
 }
 
