@@ -3,6 +3,13 @@
 Bu sayt endi Cloudflare'siz ham ishlaydi: oddiy serverda (VPS) Node.js + SQLite bilan. Server Rossiyada
 bo'lsa, Rossiya mijozlari ham, boshqa davlatlar ham saytni ochadi.
 
+## Tez yo'l (domensiz, vaqtinchalik ko'rsatish uchun)
+Serverga root bilan kirib, bitta buyruq:
+```bash
+curl -fsSL https://raw.githubusercontent.com/mustafomakhsudov1595-dotcom/Uchrashuvlar-miniapp/claude/zip-file-size-issue-ng06yp/uzairways/install.sh | bash
+```
+Oxirida sayt manzili (`http://SERVER-IP`), admin manzili va `/setup` kodi chiqadi. Domen bo'lsa: `DOMAIN=sizning-domen.ru` ni buyruq oldiga qo'shing, HTTPS avtomatik bo'ladi.
+
 ## 1. Server tanlang
 Rossiyadagi har qanday VPS yetadi (Selectel, Timeweb Cloud, Yandex Cloud, Beget, Reg.ru...):
 - Ubuntu 22.04/24.04, **1 CPU, 1–2 GB RAM, 10+ GB disk** (oyiga ~300–600 ₽)
