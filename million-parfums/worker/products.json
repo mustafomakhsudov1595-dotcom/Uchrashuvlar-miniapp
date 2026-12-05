@@ -1,0 +1,80 @@
+[
+ {
+  "id": 1,
+  "name": "Art of Nature I Eau de Parfum",
+  "brand": "Lattafa",
+  "gender": "unisex",
+  "description": "Lattafa Pride kolleksiyasidan «Art of Nature I». Cho‘l manzarasi va tuya naqshli noyob flakon.\nO‘xshash: Maison Crivelli Oud Maracujá\nKimlar uchun: erkak va ayollar — universal aromat.",
+  "photos": [
+   "/img/lattafa-art-of-nature-1.webp"
+  ],
+  "videos": [],
+  "variants": [
+   {
+    "type": "bottle",
+    "ml": 100,
+    "unit": "ml",
+    "price": 21
+   }
+  ],
+  "soldout": false,
+  "stock": null,
+  "seasons": null,
+  "meta": {
+   "country": "BAA",
+   "flag": "🇦🇪"
+  }
+ },
+ {
+  "id": 2,
+  "name": "Miss Eau de Parfum",
+  "brand": "Johan.b",
+  "gender": "women",
+  "description": "Johan.b Paris — «Miss». Atirgul-pushti flakon va nafis bant.\nKimlar uchun: ayollar uchun yengil, romantik Eau de Parfum.",
+  "photos": [
+   "/img/johan-b-miss.webp"
+  ],
+  "videos": [],
+  "variants": [
+   {
+    "type": "bottle",
+    "ml": 85,
+    "unit": "ml",
+    "price": 19
+   }
+  ],
+  "soldout": false,
+  "stock": null,
+  "seasons": null,
+  "meta": {
+   "country": "Fransiya",
+   "flag": "🇫🇷"
+  }
+ },
+ {
+  "id": 3,
+  "name": "Chants Tenderina Eau de Parfum",
+  "brand": "Maison Alhambra",
+  "gender": "women",
+  "description": "Maison Alhambra — «Chants Tenderina». Mayin pushti flakondagi nozik, ayollik aromati.\nO‘xshash: Chanel Chance Eau Tendre\nKimlar uchun: ayollar uchun, hamyonbop narxda.",
+  "photos": [
+   "/img/alhambra-chants-tenderina.webp"
+  ],
+  "videos": [],
+  "variants": [
+   {
+    "type": "bottle",
+    "ml": 100,
+    "unit": "ml",
+    "price": 9.5
+   }
+  ],
+  "soldout": false,
+  "stock": null,
+  "seasons": null,
+  "meta": {
+   "country": "BAA",
+   "flag": "🇦🇪"
+  }
+ }
+]

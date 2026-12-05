@@ -1,0 +1,8 @@
+{
+  "name": "million-parfums",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-29",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/tg"] },
+  "kv_namespaces": [{ "binding": "DATA", "id": "3cd1ff63fb4d4d8c9386274125bb939f" }],
+  "ai": { "binding": "AI" }
+}
