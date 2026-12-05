@@ -37,7 +37,7 @@ export default {
   async fetch(request, rawEnv, ctx) {
     // Netlify orqali proksi (Rossiyada workers.dev ochilmasa): havolalar netlify manzilida bo'lsin
     const fwd = request.headers.get('x-forwarded-host');
-    if (fwd && /^[a-z0-9-]+\.netlify\.app$/i.test(fwd)) {
+    if (fwd && /^[a-z0-9-]+\.(netlify|vercel)\.app$/i.test(fwd)) {
       const u = new URL(request.url); u.protocol = 'https:'; u.port = ''; u.hostname = fwd;
       request = new Request(u.toString(), request);
     }
