@@ -529,7 +529,7 @@ function openCart() {
       if (!r.ok) throw new Error(j.error || 'Xatolik');
       cart = []; saveCart(); loadMe();
       el.innerHTML = `<div class="done"><div class="ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2>Buyurtma qabul qilindi!</h2><p>№${j.id} · <b>${fmt(j.total)} $</b></p>
-        ${j.card ? `<div class="paybox"><small>To'lov uchun karta</small><b>${esc(j.card.number)}</b>${j.card.owner ? `<span>${esc(j.card.owner)}</span>` : ''}<button class="btn ghost" data-copy="${esc(j.card.number.replace(/\s/g, ''))}" style="height:40px;margin-top:10px">Raqamni nusxalash</button><p style="margin-top:10px;font-size:12px">To'lagach, chekni adminga yuboring: ${esc(cfg.phone || '')}</p></div>` : ''}
+        ${j.card ? `<div class="paybox"><small>To'lov uchun karta</small><b>${esc(j.card.number)}</b>${j.card.owner ? `<span>${esc(j.card.owner)}</span>` : ''}<button class="btn ghost" data-copy="${esc(j.card.number.replace(/\s/g, ''))}" style="height:40px;margin-top:10px">Raqamni nusxalash</button><p style="margin-top:10px;font-size:12px">To'lagach, chekni adminga yuboring: ${cfg.contact ? '@' + esc(cfg.contact) : esc(cfg.phone || '')}</p></div>` : ''}
         ${j.payUrl ? `<button class="btn" data-payurl="${esc(j.payUrl)}" style="width:100%;margin-top:16px">${st.payment === 'click' ? 'Click' : 'Payme'} orqali to'lash</button>` : ''}
         ${j.pickup ? `<div class="paybox"><small>Olib ketish manzili</small><b style="font-size:15px">${esc(j.pickup)}</b></div>` : ''}
         <div class="steps">① Admin buyurtmani tasdiqlaydi<br>② Holatini Telegramda yozamiz<br>③ ${j.pickup !== '' && st.delivery === 'pickup' ? 'Tayyor bo\'lgach olib ketasiz 🏪' : 'Yetkazib beramiz 🚚'}</div><button class="btn" data-close style="margin-top:26px">Katalogga qaytish</button></div>`;
@@ -646,7 +646,7 @@ function renderProfile() {
     <div class="pf-sec"><div class="lbl">Buyurtmalarim</div>${tg?.initData ? (ordHtml || '<p style="color:var(--mut);font-size:13px;text-align:center;padding:14px 0">Hali buyurtma yo\'q. Katalogdan atir tanlang 🤎</p>') : '<p style="color:var(--mut);font-size:13px">Buyurtmalar tarixi faqat Telegram ichida ko\'rinadi.</p>'}</div>`
     : `<div class="cta-card up"><h3>Ro'yxatdan o'ting</h3><p>Buyurtma berish va buyurtma holatini kuzatish uchun ro'yxatdan o'tish kerak. Bu bir daqiqa ham olmaydi.</p><button class="btn" data-edit style="width:100%">Ro'yxatdan o'tish</button></div>`}
     ${themeCard()}
-    <div class="pf-sec" style="padding-bottom:40px"><div class="lbl">Aloqa</div><div class="links"><button data-ai>${IC.leaf}AI maslahatchi</button><button data-favs>${IC.heart}Sevimlilarim (${fav.size})</button><a href="tel:${esc((cfg.phone || '').replace(/[^\d+]/g, ''))}">${IC.phone}${esc(cfg.phone || '')}</a>${cfg.channel ? `<a href="https://t.me/${esc(cfg.channel)}" data-ext>${IC.tg}Telegram kanalimiz</a>` : ''}</div></div>`;
+    <div class="pf-sec" style="padding-bottom:40px"><div class="lbl">Aloqa</div><div class="links"><button data-ai>${IC.leaf}AI maslahatchi</button><button data-favs>${IC.heart}Sevimlilarim (${fav.size})</button>${cfg.contact ? `<a href="https://t.me/${esc(cfg.contact)}" data-ext>${IC.tg}@${esc(cfg.contact)}</a>` : `<a href="tel:${esc((cfg.phone || '').replace(/[^\d+]/g, ''))}">${IC.phone}${esc(cfg.phone || '')}</a>`}${cfg.channel ? `<a href="https://t.me/${esc(cfg.channel)}" data-ext>${IC.tg}Telegram kanalimiz</a>` : ''}</div></div>`;
   el.onclick = (e) => {
     if (e.target.closest('[data-close]')) return close();
     const th = e.target.closest('[data-th]'); if (th) { buzz(); window.Theme.set(th.dataset.th); return; }
@@ -738,7 +738,7 @@ splash();
   } catch { toast('Internet bilan muammo'); }
   if (cfg.theme && window.Theme) window.Theme.setConfig(cfg.theme);
   const ph = (cfg.phone || '').replace(/[^\d+]/g, '');
-  if (cfg.phone) { $('#callBtn').href = 'tel:' + ph; $('#phoneTx').textContent = cfg.phone; } else { $('#callBtn').hidden = true; }
+  if (cfg.contact) { const cb = $('#callBtn'); cb.href = 'https://t.me/' + cfg.contact; cb.setAttribute('data-ext', ''); $('#phoneTx').textContent = '@' + cfg.contact; } else if (cfg.phone) { $('#callBtn').href = 'tel:' + ph; $('#phoneTx').textContent = cfg.phone; } else { $('#callBtn').hidden = true; }
   if (cfg.channel) $('#chBtn').href = 'https://t.me/' + cfg.channel; else $('#chBtn').hidden = true;
   $('#chBtn').onclick = (e) => { if (tg?.openTelegramLink) { e.preventDefault(); tg.openTelegramLink($('#chBtn').href); } };
   updateBadge(); renderHome(); renderGrid(); show('home'); fillHero();

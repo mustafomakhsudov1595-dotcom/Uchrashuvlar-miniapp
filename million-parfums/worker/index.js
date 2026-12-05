@@ -43,7 +43,7 @@ const kvPut = (env, k, v) => env.DATA.put(k, JSON.stringify(v));
 const getProducts = (env) => kvGet(env, 'products', SEED);
 const DEFAULT_CFG = {
   theme: { def: 'bordo', allow: false, accent: '', custom: { bg: '#0b3d2c', ink: '#f6f0dc', acc: '#e6bb55' } },
-  hero_pid: 1, bot: 'millionparfumsbot', shop: 'Million Parfums', phone: '+998 90 000 00 00', channel: '', ai: true,
+  hero_pid: 1, bot: 'millionparfumsbot', shop: 'Million Parfums', phone: '', contact: 'Azamparfum', channel: '', ai: true,
   types: { raspiv: 'Raspiv', razliv: 'Razliv', bottle: 'Original flakon', duplicate: 'Dublikat', set: "To'plam" },
   delivery_fee: 0, free_from: 0, min_order: 0, pickup: true, pay_cash: true, pay_card: false, pay_click: false, pay_payme: false, address: '', hours: '',
 };
@@ -217,7 +217,7 @@ async function handleUpdate(env, u, origin) {
     p.soldout = c === '/hide'; await kvPut(env, 'products', prods); return send(`✅ ${esc(p.name)}: ${p.soldout ? 'yashirildi' : 'ko‘rsatiladi'}`);
   }
   const name = msg.from.first_name ? `, <b>${esc(msg.from.first_name)}</b>` : '';
-  return send(`✨ Assalomu alaykum${name}!\n\n<b>${esc(cfg.shop)}</b> — 1997-yildan beri sara aromatlar maskani.\n\nOriginal va elita darajadagi iforlar: Lattafa, Johan.b, Maison Alhambra va boshqa mashhur brendlar. Professional maslahat va yetkazib berish xizmati.\n\n🎁 Katalogni ko‘rish uchun pastdagi tugmani bosing 👇\n\n📞 ${esc(cfg.phone)}`,
+  return send(`✨ Assalomu alaykum${name}!\n\n<b>${esc(cfg.shop)}</b> — 1997-yildan beri sara aromatlar maskani.\n\nOriginal va elita darajadagi iforlar: Lattafa, Johan.b, Maison Alhambra va boshqa mashhur brendlar. Professional maslahat va yetkazib berish xizmati.\n\n🎁 Katalogni ko‘rish uchun pastdagi tugmani bosing 👇\n\n💬 Murojaat: @${esc(cfg.contact)}`,
     { reply_markup: { inline_keyboard: [[{ text: '🛍 Katalogni ochish', web_app: { url: appUrl(env, origin) } }]] } });
 }
 
