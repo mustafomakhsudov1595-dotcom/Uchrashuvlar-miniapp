@@ -442,7 +442,7 @@ test("# belgisi rejimi: faqat #yuk/#transport olinadi, tushunilmasa namuna yubor
     assert.equal(count(), 3);
     assert.equal(db.prepare("SELECT from_city FROM listings WHERE source = 'group' ORDER BY id DESC").get().from_city, '—');
     const hint = sent.find((c) => c.method === 'sendMessage');
-    assert.match(hint.text, /aniqlay olmadim/); assert.match(hint.text, /Qayerdan: Toshkent/); assert.equal(hint.reply_to_message_id, id);
+    assert.match(hint.text, /aniqlay olmadim/); assert.match(hint.text, /Yo‘nalish: Toshkent → Moskva/); assert.equal(hint.reply_to_message_id, id);
     sent.length = 0;
     await say('#yuk yana salom');                                                 // saqlanadi, lekin xuddi shu odamga 10 daqiqada ikkinchi marta javob yozilmaydi
     assert.equal(sent.filter((c) => c.method === 'sendMessage').length, 0);
@@ -1508,4 +1508,40 @@ test("shahar imolari yagona nomga keltiriladi (Lutfobot → Lutfobod), qidiruv h
   assert.deepEqual(db.prepare('SELECT DISTINCT to_city FROM listings ORDER BY 1').all().map((r) => r.to_city), ['Lutfobod', 'Saraxs']);
   assert.equal(searchListings(db, parseQuery('Buxoro Lutfobod')).total, 2);
   assert.equal(searchListings(db, parseQuery('Lutfobod')).total, 3);
+});
+
+test("e'lon guruhga berilgan shablonda yuboriladi va qayta o'qiladi; ikkita majburiy guruh", async () => {
+  const { groupPostText } = await import('./format.js');
+  const { parseMessage } = await import('./parser.js');
+  const txt = groupPostText({ kind: 'cargo', from_city: 'Buxoro', from_country: "O'zbekiston", to_city: 'Saraxs', to_country: 'Eron', title: 'Un', weight: 22, truck_type: 'Tent', price: 3300, currency: 'USD', description: 'srochna' }, '+998901112233');
+  assert.match(txt, /^📍 Yo‘nalish: Buxoro \(O'zbekiston\) → Saraxs \(Eron\)\n📦 Yuk: Un\n⚖️ Og‘irligi: 22 t\n📝 Qoshimcha Ma’lumotlar: .*srochna\n📞 Telefon: \+998901112233\n\n━━━━━━━━━━━━━━\n🚚 YukFarGo — Logistika hamkoringiz!$/);
+  const back = parseMessage(txt)[0];
+  assert.equal(back.from_city, 'Buxoro'); assert.equal(back.to_city, 'Saraxs'); assert.equal(back.weight, 22); assert.equal(back.contact, '+998901112233');
+
+  const { createBot } = await import('./telegram.js');
+  const calls = [], realFetch = globalThis.fetch;
+  const joined = { '@olot_bojxona': true, '@YukFarGo_Group': false };
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop(), body = JSON.parse(init.body);
+    calls.push({ method, ...body });
+    if (method === 'getChatMember') return { status: 200, json: async () => ({ ok: true, result: { status: joined[body.chat_id] ? 'member' : 'left' } }) };
+    if (method === 'getChat') return { status: 200, json: async () => ({ ok: true, result: { title: body.chat_id === '@olot_bojxona' ? 'Olot Bojxona Posti' : 'YukFarGo [GURUH]' } }) };
+    return { status: 200, json: async () => ({ ok: true, result: {} }) };
+  };
+  try {
+    const db = openDb(':memory:');
+    db.prepare("INSERT INTO users (tg_id, name, lang, role, onboarded, phone) VALUES (5, 'A', 'uz', 'carrier', 1, '+998900000005')").run();
+    const bot = createBot('t', '', db, { distance: false, requiredChat: '@olot_bojxona,@YukFarGo_Group' });
+    const msg = (text) => bot.handleUpdate({ message: { message_id: 1, from: { id: 5, first_name: 'U' }, chat: { id: 5, type: 'private' }, text } });
+    await msg('🔍 Tezkor qidiruv');                                        // faqat bittasiga a'zo: ikkinchisiga taklif
+    let m = calls.filter((c) => c.method === 'sendMessage').at(-1);
+    assert.match(m.text, /YukFarGo \[GURUH\]/); assert.doesNotMatch(m.text, /Olot Bojxona/);
+    assert.equal(m.reply_markup.inline_keyboard[0][0].url, 'https://t.me/YukFarGo_Group');
+    joined['@YukFarGo_Group'] = true;                                       // ikkinchisiga ham qo'shildi
+    await new Promise((r) => setTimeout(r, 20));
+    calls.length = 0;
+    await bot.handleUpdate({ callback_query: { id: 'c1', from: { id: 5 }, data: 'chk', message: { message_id: 9, chat: { id: 5 } } } });
+    await msg('🔍 Tezkor qidiruv');
+    assert.match(calls.filter((c) => c.method === 'sendMessage').at(-1).text, /Kerakli qidiruv/);
+  } finally { globalThis.fetch = realFetch; }
 });

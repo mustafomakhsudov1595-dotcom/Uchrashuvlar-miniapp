@@ -31,7 +31,8 @@ function JoinScreen({ user, onCheck }) {
         <div className="ico big">👥</div>
         <h1>Guruhga qo'shiling</h1>
         <p className="muted">Ilovadan foydalanish uchun avval guruhimizga qo'shiling, so'ng «Tekshirish» ni bosing.</p>
-        <button className="btn" onClick={() => (window.Telegram?.WebApp?.openTelegramLink ? window.Telegram.WebApp.openTelegramLink(user.join_link) : window.open(user.join_link, '_blank'))}>👥 Guruhga qo'shilish</button>
+        {(user.join_links?.length ? user.join_links : [user.join_link]).map((l, i, a) => (
+          <button key={l} className="btn" onClick={() => (window.Telegram?.WebApp?.openTelegramLink ? window.Telegram.WebApp.openTelegramLink(l) : window.open(l, '_blank'))}>👥 Guruhga qo'shilish{a.length > 1 ? ` ${i + 1}` : ''}</button>))}
         <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); try { await onCheck(); } finally { setBusy(false); } }}>✅ Tekshirish</button>
       </div>
     </div>

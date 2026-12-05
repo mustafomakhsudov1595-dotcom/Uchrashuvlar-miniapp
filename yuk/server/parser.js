@@ -186,12 +186,11 @@ export function hashtagKind(text) {
 
 // Namuna: guruh a'zolariga shu shaklda yozish tavsiya etiladi (bot eng aniq shu shaklni o'qiydi)
 export const TEMPLATE = `#yuk
-Qayerdan: Toshkent
-Qayerga: Moskva
-Og'irlik: 20 t
-Mashina: Tent
-Narx: 3 000 000 so'm
-Tel: +998901234567`;
+📍 Yo‘nalish: Toshkent → Moskva
+📦 Yuk: Un
+⚖️ Og‘irligi: 20 t
+📝 Qoshimcha Ma’lumotlar: Tent
+📞 Telefon: +998901234567`;
 
 export const truckOf = (text) => TRUCKS.find(([re]) => re.test(String(text || '')))?.[1] || null;
 

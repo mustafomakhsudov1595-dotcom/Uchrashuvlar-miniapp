@@ -36,5 +36,5 @@ WEBAPP_URL = "https://yuk-logistika.impro-6c9a2d.workers.dev"
 BOT_USERNAME = "YukFarGo_bot"
 SUPPORT_URL = "https://t.me/YukFarGo_Admin"
 SUPPORT_PHONE = "+998953332380"
-REQUIRED_CHAT = "@olot_bojxona"   # majburiy guruh: a'zo bo'lmaguncha bot ishlamaydi (bot shu guruhda admin bo'lishi kerak); bo'sh qoldirilsa o'chiriladi
+REQUIRED_CHAT = "@olot_bojxona,@YukFarGo_Group"   # majburiy guruh: a'zo bo'lmaguncha bot ishlamaydi (bot shu guruhda admin bo'lishi kerak); bo'sh qoldirilsa o'chiriladi
 FREE_ACCESS = "1"   # 1: hozircha hamma narsa bepul (telefonlar hammaga ochiq); pullikka o'tkazish uchun "0" qiling

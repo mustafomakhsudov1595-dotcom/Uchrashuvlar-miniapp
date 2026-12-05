@@ -183,7 +183,7 @@ const fl = (lang) => FLOW[lang] || FLOW.uz;
 const BX = {
   uz: {
     gotoAsk: "↗️ Qayerga o'tamiz?", toGroup: '💬 Guruhdagi xabar',
-    joinAsk: (title) => `👥 Botdan foydalanish uchun avval guruhimizga qo'shiling:\n<b>${title}</b>\n\nQo'shilgach «✅ Tekshirish» tugmasini bosing.`, joinBtn: "👥 Guruhga qo'shilish", chkBtn: '✅ Tekshirish', notYet: "Siz hali guruhga qo'shilmagansiz. Avval «Guruhga qo'shilish» ni bosing.",
+    joinAsk: (title) => `👥 Botdan foydalanish uchun avval guruhimizga qo'shiling (hammasiga):\n<b>${title}</b>\n\nQo'shilgach «✅ Tekshirish» tugmasini bosing.`, joinBtn: "👥 Guruhga qo'shilish", chkBtn: '✅ Tekshirish', notYet: "Siz hali guruhga qo'shilmagansiz. Avval «Guruhga qo'shilish» ni bosing.",
     roleStart: "👤 <b>Ro'yxatdan o'tishni yakunlang:</b> rolingizni tanlang. Shundan keyin botdan foydalana olasiz.", needReg: "Avval ro'yxatdan o'ting: /start",
     adminAsk: '🔐 Admin parolini yozing:', supportTitle: "🆘 Savol yoki muammo bo'lsa bog'laning", supportBtn: '✈️ Adminga yozish',
     mineTitle: (n) => `📢 <b>Mening e'lonlarim</b> — faol: ${n}`, mineEmpty: "Sizda hali faol e'lon yo'q. <b>➕ E'lon qo'shish</b> tugmasini bosing.",
@@ -349,33 +349,52 @@ export function createBot(token, webAppUrl, db, opts = {}) {
 
   // Til tanlangandan keyin: telefon yo'q bo'lsa so'raymiz, bo'lsa menyuga o'tamiz
   // Majburiy guruh: a'zo bo'lmaguncha bot ishlamaydi (bot o'sha guruhda administrator bo'lishi kerak). Tekshiruv 10 daqiqa eslab qolinadi.
-  const requiredChat = opts.requiredChat || '';
-  const requiredLink = requiredChat ? `https://t.me/${requiredChat.replace(/^@/, '')}` : '';
-  const memberCache = new Map();
-  let requiredTitle = null, lastMemberAlert = 0;
-  async function isMember(tgId, force = false) {
-    if (!requiredChat || isAdminTg(tgId)) return true;
-    const c = memberCache.get(tgId);
-    if (!force && c && Date.now() - c.at < (c.ok ? 600000 : 15000)) return c.ok;
-    const r = await api('getChatMember', { chat_id: requiredChat, user_id: tgId }, 2);
-    let ok;
-    if (r.ok) ok = ['creator', 'administrator', 'member'].includes(r.result?.status) || (r.result?.status === 'restricted' && r.result?.is_member !== false);
-    else if (/user not found|PARTICIPANT_ID_INVALID/i.test(r.description || '')) ok = false;
-    else { // bot a'zolikni tekshira olmayapti (masalan, guruhda admin emas): hammani to'sib qo'ymaymiz, adminlarga bildiramiz
-      ok = true;
-      if (Date.now() - lastMemberAlert > 3600000) {
-        lastMemberAlert = Date.now();
-        for (const a of db.prepare('SELECT tg_id FROM users WHERE is_admin = 1 AND tg_id IS NOT NULL').all()) notify(a.tg_id, `⚠️ Majburiy guruh (${requiredChat}) a'zoligini tekshira olmayapman: botni shu guruhda administrator qiling.`);
+  // Bir nechta guruh bo'lishi mumkin: "@guruh1,@guruh2" — hammasiga a'zo bo'lish kerak.
+  const requiredChats = String(opts.requiredChat || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const requiredChat = requiredChats.join(',');
+  const linkOf = (c) => `https://t.me/${c.replace(/^@/, '')}`;
+  const requiredLinks = requiredChats.map(linkOf);
+  const requiredLink = requiredLinks[0] || '';
+  const memberCache = new Map(); // `${tgId}|${chat}` -> { ok, at }
+  const titles = new Map();
+  let lastMemberAlert = 0;
+  // Foydalanuvchi hali a'zo bo'lmagan guruhlar ro'yxati (bo'sh = hammasiga a'zo)
+  async function missingChats(tgId, force = false) {
+    if (!requiredChats.length || isAdminTg(tgId)) return [];
+    const missing = [];
+    for (const chat of requiredChats) {
+      const k = `${tgId}|${chat}`, c = memberCache.get(k);
+      let ok;
+      if (!force && c && Date.now() - c.at < (c.ok ? 600000 : 15000)) ok = c.ok;
+      else {
+        const r = await api('getChatMember', { chat_id: chat, user_id: tgId }, 2);
+        if (r.ok) ok = ['creator', 'administrator', 'member'].includes(r.result?.status) || (r.result?.status === 'restricted' && r.result?.is_member !== false);
+        else if (/user not found|PARTICIPANT_ID_INVALID/i.test(r.description || '')) ok = false;
+        else { // bot a'zolikni tekshira olmayapti (guruhda admin emas): hammani to'sib qo'ymaymiz, adminlarga bildiramiz
+          ok = true;
+          if (Date.now() - lastMemberAlert > 3600000) {
+            lastMemberAlert = Date.now();
+            for (const a of db.prepare('SELECT tg_id FROM users WHERE is_admin = 1 AND tg_id IS NOT NULL').all()) notify(a.tg_id, `⚠️ Majburiy guruh (${chat}) a'zoligini tekshira olmayapman: botni shu guruhda administrator qiling, aks holda bu guruhga qo'shilish talab qilinmaydi.`);
+          }
+        }
+        memberCache.set(k, { ok, at: Date.now() });
+        if (memberCache.size > 40000) memberCache.clear();
       }
+      if (!ok) missing.push(chat);
     }
-    memberCache.set(tgId, { ok, at: Date.now() });
-    if (memberCache.size > 20000) memberCache.clear();
-    return ok;
+    return missing;
   }
-  async function askJoin(chatId, lang) {
-    if (!requiredTitle) { const c = await api('getChat', { chat_id: requiredChat }, 1); requiredTitle = c.ok ? c.result.title : requiredChat; }
+  const isMember = async (tgId, force = false) => (await missingChats(tgId, force)).length === 0;
+  async function askJoin(chatId, lang, tgId = chatId) {
+    const missing = await missingChats(tgId);
+    const list = missing.length ? missing : requiredChats;
+    const names = [];
+    for (const c of list) {
+      if (!titles.has(c)) { const r = await api('getChat', { chat_id: c }, 1); titles.set(c, r.ok ? r.result.title : c); }
+      names.push(titles.get(c));
+    }
     const B = bx(lang);
-    return say(chatId, B.joinAsk(esc(requiredTitle)), { inline_keyboard: [[{ text: B.joinBtn, url: requiredLink }], [{ text: B.chkBtn, callback_data: 'chk' }]] });
+    return say(chatId, B.joinAsk(names.map((n) => esc(n)).join('\n')), { inline_keyboard: [...list.map((c, i) => [{ text: `${B.joinBtn}${list.length > 1 ? ` ${i + 1}` : ''}`, url: linkOf(c) }]), [{ text: B.chkBtn, callback_data: 'chk' }]] });
   }
 
   // Ro'yxatdan o'tish qadamlari: til -> guruhga qo'shilish -> telefon -> rol. Hammasi tugamaguncha bot ishlamaydi.
@@ -385,7 +404,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
   async function nextStep(chatId, from, lang, firstTime = false) {
     const u = getUser(from.id), step = setupStep(u);
     if (step === 'lang') return askLang(chatId, lang);
-    if (!(await isMember(from.id))) return askJoin(chatId, lang);
+    if (!(await isMember(from.id))) return askJoin(chatId, lang, from.id);
     if (step === 'phone') return askContact(chatId, lang);
     if (step === 'role') return askRole(chatId, lang);
     if (!u.onboarded) { db.prepare('UPDATE users SET onboarded = 1 WHERE id = ?').run(u.id); if (u.referred_by) opts.onOnboarded?.(u.referred_by); firstTime = true; }
@@ -476,7 +495,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     if (!isAdminTg(m.from.id)) {
       ensureUser(m.from);
       const gu = getUser(m.from.id), step = setupStep(gu);
-      if (gu.lang && !(await isMember(m.from.id))) return askJoin(m.chat.id, gu.lang); // guruhga a'zo bo'lmaguncha hech narsa ishlamaydi
+      if (gu.lang && !(await isMember(m.from.id))) return askJoin(m.chat.id, gu.lang, m.from.id); // guruhga a'zo bo'lmaguncha hech narsa ishlamaydi
       if (step || !gu.onboarded) {
         const rk = step === 'role' ? roleOfLabel(m.text) : null;
         if (rk) { db.prepare('UPDATE users SET role = ? WHERE id = ?').run(rk, gu.id); return nextStep(m.chat.id, m.from, lang, true); }
@@ -963,7 +982,7 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     // ulangan guruhlarga avtomatik yuborish (ilovadagi e'lon bilan bir xil)
     const row2 = db.prepare('SELECT * FROM listings WHERE id = ?').get(listingId);
     const markup = opts.botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${opts.botUsername}` }]] } : undefined;
-    for (const g of db.prepare('SELECT chat_id FROM groups WHERE owner_id = ? AND autopost = 1').all(user.id)) await notify(g.chat_id, groupPostText(row2), markup);
+    for (const g of db.prepare('SELECT chat_id FROM groups WHERE owner_id = ? AND autopost = 1').all(user.id)) await notify(g.chat_id, groupPostText(row2, d.contact || user.phone), markup);
     return finish(`${L.published}\n${kindIcon(d.kind)} ${esc(d.from_city)}${d.to_city && d.to_city !== '—' ? ` → ${esc(d.to_city)}` : ''}`, origin ? { inline_keyboard: [[{ text: L.open, web_app: { url: `${origin}/?go=listing&id=${listingId}` } }]] } : undefined);
   }
 
@@ -1192,5 +1211,5 @@ export function createBot(token, webAppUrl, db, opts = {}) {
     fd.append('document', new Blob([text], { type: 'text/csv' }), filename);
     return fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: fd }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
   }
-  return { start, setup, notify, api, sendDocument, reingest, handleUpdate: handle, template: TEMPLATE, isMember, requiredLink };
+  return { start, setup, notify, api, sendDocument, reingest, handleUpdate: handle, template: TEMPLATE, isMember, requiredLink, requiredLinks };
 }

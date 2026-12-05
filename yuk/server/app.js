@@ -26,7 +26,7 @@ const normEmail = (v) => {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : null;
 };
 
-export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', freeAccess = false, isMember = null, joinLink = '', notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
+export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botUsername = '', supportUrl = '', supportPhone = '', adminPassword = '', freeAccess = false, isMember = null, joinLink = '', joinLinks = [], notify = async () => {}, sendDocument = async () => {}, reingest = async () => ({ ok: false, error: 'Mavjud emas' }), defer, distance = true }) {
   // notify(chatId, text, replyMarkup?) — Telegram orqali xabar yuborish
   const app = express();
   app.use(express.json({ limit: '50kb' }));
@@ -126,7 +126,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
     if (user.blocked) return res.status(403).json({ error: 'Akkaunt bloklangan. Yordam uchun administratorga yozing' });
     req.user = user;
     // Majburiy guruhga a'zo bo'lmaganlar uchun faqat profil va chiqish ochiq (mini ilova "Guruhga qo'shiling" oynasini ko'rsatadi)
-    if (isMember && user.tg_id && !isAdmin(user) && !/^(\/api)?\/(me(\/|$)|logout|support|admin-login|auth\/)/.test(req.path) && !(await isMember(user.tg_id))) return res.status(403).json({ error: "Avval guruhga qo'shiling", code: 'join', link: joinLink });
+    if (isMember && user.tg_id && !isAdmin(user) && !/^(\/api)?\/(me(\/|$)|logout|support|admin-login|auth\/)/.test(req.path) && !(await isMember(user.tg_id))) return res.status(403).json({ error: "Avval guruhga qo'shiling", code: 'join', link: joinLink, links: joinLinks });
     // Ro'yxatdan to'liq o'tmaguncha (rol tanlanmaguncha) ishlatib bo'lmaydi: faqat profil va chiqish ochiq
     if (!user.onboarded && !isAdmin(user) && !/^(\/api)?\/(me(\/|$)|logout|support|admin-login|auth\/)/.test(req.path)) return res.status(403).json({ error: "Avval ro'yxatdan o'ting: rolni tanlang", code: 'onboarding' });
     next();
@@ -134,7 +134,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
 
   app.get('/api/me', async (req, res) => {
     const me = publicUser(req.user);
-    if (isMember && req.user.tg_id && !isAdmin(req.user) && !(await isMember(req.user.tg_id))) { me.must_join = true; me.join_link = joinLink; }
+    if (isMember && req.user.tg_id && !isAdmin(req.user) && !(await isMember(req.user.tg_id))) { me.must_join = true; me.join_link = joinLink; me.join_links = joinLinks; }
     res.json(me);
   });
   app.post('/api/logout', (req, res) => {
@@ -507,7 +507,7 @@ export function createApp({ db, botToken, devAuth = false, adminTgIds = [], botU
   function postToGroups(user, l) {
     const gs = all('SELECT chat_id FROM groups WHERE owner_id = ? AND autopost = 1', user.id);
     if (!gs.length) return;
-    const text = groupPostText(l);
+    const text = groupPostText(l, user.phone);
     const markup = botUsername ? { inline_keyboard: [[{ text: 'Ilovada ochish', url: `https://t.me/${botUsername}` }]] } : undefined;
     for (const g of gs) notify(g.chat_id, text, markup);
   }

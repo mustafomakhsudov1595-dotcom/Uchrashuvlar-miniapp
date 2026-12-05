@@ -1,4 +1,4 @@
-// build: 1796310547 (sirlar o'zgarganda nusxani yangilash uchun)
+// build: 1796449027 (sirlar o'zgarganda nusxani yangilash uchun)
 import { DurableObject } from 'cloudflare:workers';
 import { SCHEMA, migrate, dedupeGroupListings, runOnce } from '../server/db.js';
 import { createApp } from '../server/app.js';
@@ -44,7 +44,7 @@ export class Core extends DurableObject {
     const agent = this.runner ? (a) => runAgent({ db: this.db, run: this.runner.run, ...a }) : undefined;
     this.bot = createBot(env.BOT_TOKEN, env.WEBAPP_URL, this.db, { ai, aiQuery: this.runner ? makeAiQuery(this.runner.run) : undefined, agent, botUsername: env.BOT_USERNAME, defer, adminClaim: env.ADMIN_PASSWORD || env.ADMIN_CLAIM_CODE, requiredChat: env.REQUIRED_CHAT || '', onOnboarded: (uid) => this.app?.rewardReferrer?.(uid), freeAccess: env.FREE_ACCESS === '1', supportUrl: env.SUPPORT_URL || '', supportPhone: env.SUPPORT_PHONE || '', adminIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean), onSkip: (chat, text, why) => { this.seen.push({ at: new Date().toISOString(), chat, why, text: String(text).slice(0, 220) }); if (this.seen.length > 40) this.seen.shift(); } });
     this.app = createApp({
-      db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '', supportPhone: env.SUPPORT_PHONE || '', isMember: env.REQUIRED_CHAT ? (id) => this.bot.isMember(id) : null, joinLink: env.REQUIRED_CHAT ? `https://t.me/${env.REQUIRED_CHAT.replace(/^@/, '')}` : '', freeAccess: env.FREE_ACCESS === '1', adminPassword: env.ADMIN_PASSWORD || env.ADMIN_CLAIM_CODE || '',
+      db: this.db, botToken: env.BOT_TOKEN, devAuth: false, defer, botUsername: env.BOT_USERNAME || '', supportUrl: env.SUPPORT_URL || '', supportPhone: env.SUPPORT_PHONE || '', isMember: env.REQUIRED_CHAT ? (id) => this.bot.isMember(id) : null, joinLink: env.REQUIRED_CHAT ? `https://t.me/${env.REQUIRED_CHAT.split(',')[0].trim().replace(/^@/, '')}` : '', joinLinks: String(env.REQUIRED_CHAT || '').split(',').map((x) => x.trim()).filter(Boolean).map((c) => `https://t.me/${c.replace(/^@/, '')}`), freeAccess: env.FREE_ACCESS === '1', adminPassword: env.ADMIN_PASSWORD || env.ADMIN_CLAIM_CODE || '',
       adminTgIds: String(env.ADMIN_TG_IDS || '').split(',').map(Number).filter(Boolean),
       notify: (chatId, text, markup) => { ctx.waitUntil(this.bot.notify(chatId, text, markup)); },
       sendDocument: (chatId, name, text) => { ctx.waitUntil(this.bot.sendDocument(chatId, name, text)); },
