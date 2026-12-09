@@ -76,6 +76,24 @@ const welcome = (name) =>
   `Assalomu alaykum${name ? ', <b>' + esc(name) + '</b>' : ''}! 🎂\n\n<b>COCO</b> — <i>made with love</i>.\n` +
   `Mazali va chiroyli tortlarni shu yerning o'zida buyurtma qiling: pastdagi <b>«Buyurtma berish»</b> tugmasini bosing.\n\n📞 Telefon: ${SHOP.phone}`;
 
+// COCO stikerlari (t.me/addstickers/coco_sweethome). file_id'lar bir marta olinib saqlanadi.
+const STICKER_SET = 'coco_sweethome';
+const STK = { order: 0, pay: 6, confirmed: 8, ready: 3, delivered: 2, cancelled: 7, thanks: 15, thumbs: 9, hello: 13, star: 14 };
+async function sendSticker(env, sql, chatId, kind) {
+  try {
+    let ids = null;
+    const row = sql.exec("SELECT value FROM settings WHERE key = 'stickers'").toArray()[0];
+    if (row) { try { ids = JSON.parse(row.value); } catch {} }
+    if (!ids?.length) {
+      const r = await tg(env, 'getStickerSet', { name: STICKER_SET });
+      ids = (r.result?.stickers || []).map((x) => x.file_id);
+      if (ids.length) sql.exec("INSERT INTO settings (key, value) VALUES ('stickers', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(ids));
+    }
+    const fid = ids[STK[kind]];
+    if (fid) await tg(env, 'sendSticker', { chat_id: chatId, sticker: fid });
+  } catch (e) { console.error('sticker', e); }
+}
+const sayStk = async (env, sql, chatId, text, kind, extra) => { await say(env, chatId, text, extra); await sendSticker(env, sql, chatId, kind); };
 const saveUser = (sql, u) => u && sql.exec('INSERT INTO users (id, name, username, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, username = excluded.username', u.id, u.first_name || '', u.username || '', new Date().toISOString());
 // ---------- Statistika (boshliq uchun) ----------
 const COUNTED = (o) => o.status !== 'cancelled' && o.status !== 'awaiting';
@@ -141,7 +159,7 @@ async function onJoinCallback(env, q, sql) {
   await Promise.allSettled([
     answer(ROLE_NAME[role]),
     edit(`✅ <b>${esc(info.name || 'Xodim')}</b>${info.username ? ' @' + esc(info.username) : ''} — <b>${ROLE_NAME[role]}</b> qilib tayinlandi.`),
-    say(env, uid, `🎉 Siz <b>${ROLE_NAME[role]}</b> qilib tayinlandingiz!\n\n${guide}`),
+    sayStk(env, sql, uid, `🎉 Siz <b>${ROLE_NAME[role]}</b> qilib tayinlandingiz!\n\n${guide}`, 'thumbs'),
   ]);
 }
 
@@ -176,7 +194,7 @@ async function onMessage(env, m, sql) {
     if (pend) {
       sql.exec('UPDATE reviews SET text = ? WHERE id = ?', text.slice(0, 400), pend.id);
       const rv = sql.exec('SELECT order_id, name, rating FROM reviews WHERE id = ?', pend.id).toArray()[0];
-      await Promise.allSettled([say(env, m.chat.id, 'Fikringiz uchun katta rahmat! 💛'), notifyReview(env, sql, rv.order_id, rv.name, rv.rating, text.slice(0, 400))]);
+      await Promise.allSettled([sayStk(env, sql, m.chat.id, 'Fikringiz uchun katta rahmat! 💛', 'thanks'), notifyReview(env, sql, rv.order_id, rv.name, rv.rating, text.slice(0, 400))]);
       return;
     }
   }
@@ -203,6 +221,7 @@ async function onMessage(env, m, sql) {
     if (r.ok) {
       const fid = r.result?.animation?.file_id || r.result?.document?.file_id;
       if (fid && fid !== saved) sql.exec('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', KEY, fid);
+      await sendSticker(env, sql, m.chat.id, 'hello');
       return;
     }
     if (saved) sql.exec('DELETE FROM settings WHERE key = ?', KEY); // eskirgan file_id bo'lsa qayta yuklash
@@ -346,7 +365,7 @@ async function dispatchOrder(env, sql, o) {
 async function afterStatusChange(env, sql, before, status, byRole, byName) {
   const o = ord({ ...before, status, data: sql.exec('SELECT data FROM orders WHERE id = ?', before.id).toArray()[0].data });
   const jobs = [];
-  if (before.user_id) jobs.push(say(env, before.user_id, `Buyurtma <b>#${o.id}</b>\n${customerMsg(before.status, status)}`));
+  if (before.user_id) jobs.push(sayStk(env, sql, before.user_id, `Buyurtma <b>#${o.id}</b>\n${customerMsg(before.status, status)}`, status));
   const bosses = allAdmins(env, sql);
   if (status === 'confirmed') jobs.push(dispatchOrder(env, sql, o));
   if (status === 'ready' && o.delivery === 'delivery') {
@@ -386,6 +405,7 @@ async function onRateCallback(env, q, sql) {
   sql.exec('INSERT INTO reviews (order_id, user_id, name, rating, text, created_at) VALUES (?, ?, ?, ?, ?, ?)', orderId, q.from.id, name, rating, '', new Date().toISOString());
   await Promise.allSettled([
     answer('Rahmat! ' + '⭐'.repeat(rating)),
+    sendSticker(env, sql, q.from.id, rating >= 4 ? 'thanks' : 'star'),
     q.message && tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: `Rahmat! Bahoyingiz: ${'⭐'.repeat(rating)}\n\nFikringizni yozib qoldirmoqchi bo'lsangiz, shu yerga xabar yuboring (30 daqiqa ichida) ✍️`, parse_mode: 'HTML' }),
     notifyReview(env, sql, orderId, name, rating, ''),
   ]);
@@ -561,7 +581,8 @@ async function api(req, env, ctx, url, sql) {
     if (!u.guest) saveUser(sql, u);
     const firstStatus = payment === 'card' ? 'awaiting' : settings.autoConfirm ? 'confirmed' : 'new';
     const order = { ...data, id: r, userId: u.id, status: firstStatus, createdAt };
-    if (payment === 'card' && !u.guest) ctx.waitUntil(say(env, u.id, `Buyurtma <b>#${r}</b> qabul qilindi 🙌\nTo'lovingiz tekshirilmoqda — tasdiqlangach xabar beramiz.`));
+    if (payment === 'card' && !u.guest) ctx.waitUntil(sayStk(env, sql, u.id, `Buyurtma <b>#${r}</b> qabul qilindi 🙌\nTo'lovingiz tekshirilmoqda — tasdiqlangach xabar beramiz.`, 'pay'));
+    else if (!u.guest && firstStatus === 'new') ctx.waitUntil(sayStk(env, sql, u.id, `Buyurtma <b>#${r}</b> qabul qilindi 🙌\nTez orada tasdiqlaymiz.`, 'order'));
     ctx.waitUntil(notifyAdmins(env, order, allAdmins(env, sql)));
     if (firstStatus === 'confirmed') ctx.waitUntil(dispatchOrder(env, sql, order));
     return json({ id: order.id });
