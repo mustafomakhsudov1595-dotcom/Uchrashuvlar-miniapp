@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
-import { api, money, setWebToken } from '../shared/api.js';
+import { api, money, setWebToken, webToken } from '../shared/api.js';
 import { confirmDialog, notify, haptic, initData } from '../shared/tg.js';
 import { Icon } from '../shared/Icons.jsx';
 import { prepareImage, thumbOf, pool } from '../shared/img.js';
@@ -23,6 +23,10 @@ export default function App() {
     [],
   );
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { // 30 soniyada bir marta jimgina yangilanadi (sahifa ochiq bo'lsa)
+    const t = setInterval(() => { if (!document.hidden) api('/admin/data').then(setD).catch(() => {}); }, 30000);
+    return () => clearInterval(t);
+  }, []);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 1800); return () => clearTimeout(t); } }, [toast]);
 
   if (login) return <Login onOk={load} />;
@@ -520,6 +524,14 @@ function Settings({ say }) {
       </div>
 
       {!initData && <button className="btn block danger" style={{ marginBottom: 14 }} onClick={() => { setWebToken(''); location.reload(); }}>Chiqish</button>}
+      <div className="card box">
+        <h3><Icon n="copy" size={18} /> Ma'lumotlarni yuklab olish</h3>
+        <p className="muted small" style={{ marginTop: -6 }}>Buyurtmalar Excel'da ochiladi. Zaxira nusxa — hamma ma'lumot (mahsulot, buyurtma, fikr). Oyiga bir marta saqlab qo'ying.</p>
+        <div className="row wrap">
+          <button className="btn sm" onClick={() => download('orders', say)}>Buyurtmalar (Excel)</button>
+          <button className="btn sm dark" onClick={() => download('backup', say)}>Zaxira nusxa</button>
+        </div>
+      </div>
       <Staff say={say} />
       <ReviewsAdmin say={say} />
       <Promos say={say} />
@@ -680,4 +692,18 @@ function ReviewsAdmin({ say }) {
       ))}
     </div>
   );
+}
+
+async function download(type, say) {
+  try {
+    const r = await fetch('/api/admin/export?type=' + type, { headers: { 'x-init-data': initData, ...(webToken() ? { 'x-admin-token': webToken() } : {}) } });
+    if (!r.ok) throw new Error('Yuklab bo\'lmadi');
+    const blob = await r.blob();
+    const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || 'coco.' + (type === 'backup' ? 'json' : 'csv');
+    if (initData && window.Telegram?.WebApp?.downloadFile) { // Telegram ichida brauzerga o'tmasdan
+      const url = URL.createObjectURL(blob);
+      try { window.Telegram.WebApp.downloadFile({ url, file_name: name }); return; } catch {}
+    }
+    const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = name; document.body.appendChild(el); el.click(); el.remove();
+  } catch (e) { say(e.message); }
 }

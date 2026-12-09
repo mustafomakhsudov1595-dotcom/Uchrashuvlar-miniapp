@@ -689,6 +689,22 @@ async function api(req, env, ctx, url, sql) {
   }
 
   let mm;
+  // Excel (CSV) va to'liq zaxira nusxa
+  if (p === '/api/admin/export' && m === 'GET') {
+    const type = url.searchParams.get('type');
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (type === 'backup') {
+      const dump = { exportedAt: new Date().toISOString(), settings: getSettings(sql), categories: all('SELECT * FROM categories'), products: all('SELECT * FROM products'), orders: all('SELECT * FROM orders'), reviews: all('SELECT * FROM reviews'), promos: all('SELECT * FROM promos'), staff: all('SELECT * FROM staff'), users: all('SELECT * FROM users') };
+      return new Response(JSON.stringify(dump), { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="coco-backup-${stamp}.json"` } });
+    }
+    const q = (v) => { v = String(v ?? '').replace(/"/g, '""'); return /^[=+\-@]/.test(v) ? `"'${v}"` : `"${v}"`; }; // Excel formula in'ektsiyasidan himoya
+    const rows = [['№', 'Sana', 'Kerak vaqti', 'Holat', 'Mijoz', 'Telefon', 'Turi', 'Manzil', "To'lov", "To'langan", 'Mahsulotlar', 'Yozuv', 'Chegirma', 'Yetkazish', 'Jami']];
+    for (const r of all('SELECT * FROM orders ORDER BY id DESC').map(ord)) {
+      rows.push([r.id, fmtDate(r.createdAt), fmtDate(r.date), STATUSES[r.status] || r.status, r.name, r.phone, r.delivery === 'delivery' ? 'Yetkazish' : 'Olib ketish', r.address || '', r.payment === 'card' ? 'Karta' : 'Naqd', r.paid ? 'Ha' : 'Yoʻq',
+        r.items.map((i) => `${i.name}${i.option ? ' (' + i.option + ')' : ''} x${i.qty}`).join('; '), r.inscription || '', r.discount || 0, r.fee || 0, r.total]);
+    }
+    return new Response('\ufeff' + rows.map((x) => x.map(q).join(',')).join('\r\n'), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="coco-buyurtmalar-${stamp}.csv"` } });
+  }
   if (p === '/api/admin/reviews' && m === 'GET') return json(all('SELECT * FROM reviews ORDER BY id DESC LIMIT 100'));
   if ((mm = p.match(/^\/api\/admin\/reviews\/(\d+)$/))) {
     if (m === 'PUT') { const b = await body(); run('UPDATE reviews SET visible = ? WHERE id = ?', b.visible ? 1 : 0, +mm[1]); return json({ ok: true }); }
