@@ -111,7 +111,8 @@ function Cart({ menu, cart, change, clear, onDone }) {
   const total = lines.reduce((a, l) => a + l.qty * l.price, 0);
   const min = menu.settings.minQty;
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const type = f.type || 'pickup';
+  const type = noBranch ? 'delivery' : f.type || 'pickup';
+  const noBranch = !menu.branches.length;
   const bid = menu.branches.some((b) => b.id === f.branchId) ? f.branchId : menu.branches[0]?.id;
 
   if (done) return (
@@ -155,7 +156,7 @@ function Cart({ menu, cart, change, clear, onDone }) {
       ) : (
         <div className="box">
           <div className="seg">
-            <button className={type === 'pickup' ? 'on' : ''} onClick={() => set('type', 'pickup')}>🏪 Olib ketish</button>
+            {!noBranch && <button className={type === 'pickup' ? 'on' : ''} onClick={() => set('type', 'pickup')}>🏪 Olib ketish</button>}
             <button className={type === 'delivery' ? 'on' : ''} onClick={() => set('type', 'delivery')}>🚚 Yetkazib berish</button>
           </div>
           <label className="field"><span>Ismingiz</span><input value={f.name || ''} onChange={(e) => set('name', e.target.value)} autoComplete="name" /></label>
@@ -166,7 +167,7 @@ function Cart({ menu, cart, change, clear, onDone }) {
               <div className="field" style={{ marginBottom: 6 }}><span>Qaysi filialdan olib ketasiz?</span></div>
               {menu.branches.map((b) => (
                 <div key={b.id} onClick={() => set('branchId', b.id)} style={{ border: '2px solid ' + (bid === b.id ? 'var(--red)' : 'rgba(94,11,10,.15)'), background: bid === b.id ? 'rgba(227,30,36,.07)' : '#fff', borderRadius: 14, padding: '10px 12px', marginBottom: 8, cursor: 'pointer' }}>
-                  <div className="row" style={{ justifyContent: 'space-between' }}><b>{bid === b.id ? '● ' : '○ '}{b.name}</b><a href={b.mapUrl} onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(b.mapUrl); }} style={{ fontWeight: 700, fontSize: 13 }}>📍 Xarita</a></div>
+                  <div className="row" style={{ justifyContent: 'space-between' }}><b>{bid === b.id ? '● ' : '○ '}{b.name}</b>{b.mapUrl && <a href={b.mapUrl} onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(b.mapUrl); }} style={{ fontWeight: 700, fontSize: 13 }}>📍 Xarita</a>}</div>
                   <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{[b.address, b.hours, b.phone].filter(Boolean).join(' · ')}</div>
                 </div>
               ))}
@@ -213,14 +214,14 @@ function Info({ menu }) {
         <li>🌡 <b>Yumshoq harorat</b> (−12…−14°C): ta'm tezroq ochiladi.</li>
         <li>🌿 Pista, shokolad, kokos va mevalar — <b>tabiiy ta'mlar</b>.</li>
       </ul></div>
-      <h2 style={{ marginTop: 24 }}>Filiallarimiz</h2>
+      {menu.branches.length > 0 && <h2 style={{ marginTop: 24 }}>Filiallarimiz</h2>}
       {menu.branches.map((b) => (
         <div className="box" key={b.id} style={{ marginBottom: 12 }}>
           <h3 style={{ margin: '0 0 8px', fontSize: 26 }}>{b.name}</h3>
           {b.address && <p style={{ margin: '0 0 6px' }}>📍 {b.address}</p>}
           {b.hours && <p style={{ margin: '0 0 6px' }}>🕘 {b.hours}</p>}
           {b.phone && <p style={{ margin: '0 0 6px' }}>📞 <a href={'tel:' + b.phone.replace(/\s/g, '')}>{b.phone}</a></p>}
-          <button className="btn" style={{ marginTop: 8 }} onClick={() => openLink(b.mapUrl)}>📍 Xaritada ochish</button>
+          {b.mapUrl && <button className="btn" style={{ marginTop: 8 }} onClick={() => openLink(b.mapUrl)}>📍 Xaritada ochish</button>}
         </div>
       ))}
       <p className="muted" style={{ textAlign: 'center' }}>💰 Har bir dona — {fmt(s.price)}, kamida {s.minQty} dona buyurtma.</p>

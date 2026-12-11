@@ -25,7 +25,7 @@ export default {
 const seed = () => ({
   seq: 0,
   settings: { price: 10000, minQty: 5, deliveryNote: 'Yetkazib berish narxi manzilga qarab kelishiladi.' },
-  branches: [{ id: 'asosiy', name: 'Dolcina Gelato', address: 'Xarita orqali ko\'ring', mapUrl: 'https://maps.app.goo.gl/W5M7Gmsiai3SV9q99', phone: '', hours: '10:00 – 23:00', active: true }],
+  branches: [], // filiallarni admin o'zi kiritadi
   categories: [
     { id: 'meva', name: 'Mevali', icon: '🍓', discountPct: 0 },
     { id: 'shokolad', name: 'Shokoladli', icon: '🍫', discountPct: 0 },
@@ -62,7 +62,7 @@ export class Store {
       m.adminChats ||= [];
       if (!m.branches) { // eski bitta manzildan filialga ko'chirish
         const o = m.settings;
-        m.branches = [{ id: 'asosiy', name: 'Dolcina Gelato', address: o.address || '', mapUrl: o.mapUrl || '', phone: o.phone || '', hours: o.hours || '', active: true }];
+        m.branches = o.address || o.phone ? [{ id: 'asosiy', name: 'Asosiy filial', address: o.address || '', mapUrl: o.mapUrl || '', phone: o.phone || '', hours: o.hours || '', active: true }] : [];
         for (const k of ['phone', 'address', 'mapUrl', 'hours']) delete o[k];
         await this.st.put('meta', m);
       }
@@ -116,7 +116,7 @@ export class Store {
     const br = this.meta.branches.filter((b) => b.active !== false);
     const list = br.map((b) => `📍 <b>${esc(b.name)}</b>${b.address ? ' — ' + esc(b.address) : ''}${b.hours ? `\n🕘 ${esc(b.hours)}` : ''}${b.phone ? `\n📞 ${esc(b.phone)}` : ''}`).join('\n\n');
     const caption = GELATO_INFO + (list ? `\n\n<b>Filiallarimiz:</b>\n${list}` : '');
-    const rows = [[{ text: '🍦 Buyurtma berish', web_app: { url: origin + '/' } }], ...br.map((b) => [{ text: `📍 ${b.name} — xarita`, url: b.mapUrl }])];
+    const rows = [[{ text: '🍦 Buyurtma berish', web_app: { url: origin + '/' } }], ...br.filter((b) => b.mapUrl).map((b) => [{ text: `📍 ${b.name} — xarita`, url: b.mapUrl }])];
     const r = await this.tg('sendPhoto', { chat_id: chatId, photo: origin + '/img/logo.jpg', caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
     if (!r?.ok) await this.tg('sendMessage', { chat_id: chatId, text: caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
   }
@@ -140,7 +140,8 @@ export class Store {
     }
     if (cmd === '/location') {
       const br = this.meta.branches.filter((b) => b.active !== false);
-      return this.tg('sendMessage', { chat_id: m.chat.id, parse_mode: 'HTML', text: '📍 <b>Filiallarimiz</b>\n\n' + br.map((b) => `<b>${esc(b.name)}</b>\n${esc(b.address)}${b.hours ? `\n🕘 ${esc(b.hours)}` : ''}${b.phone ? `\n📞 ${esc(b.phone)}` : ''}`).join('\n\n'), reply_markup: { inline_keyboard: br.map((b) => [{ text: `📍 ${b.name} — xarita`, url: b.mapUrl }]) } });
+      if (!br.length) return this.tg('sendMessage', { chat_id: m.chat.id, text: "📍 Filial ma'lumotlari tez orada qo'shiladi." });
+      return this.tg('sendMessage', { chat_id: m.chat.id, parse_mode: 'HTML', text: '📍 <b>Filiallarimiz</b>\n\n' + br.map((b) => `<b>${esc(b.name)}</b>\n${b.address ? esc(b.address) : ''}${b.hours ? `\n🕘 ${esc(b.hours)}` : ''}${b.phone ? `\n📞 ${esc(b.phone)}` : ''}`).join('\n\n'), reply_markup: { inline_keyboard: br.filter((b) => b.mapUrl).map((b) => [{ text: `📍 ${b.name} — xarita`, url: b.mapUrl }]) } });
     }
     return this.tg('sendMessage', { chat_id: m.chat.id, text: 'Menyuni ochish uchun /start ni bosing 🍦' });
   }
@@ -202,7 +203,7 @@ export class Store {
       const address = str(b.address, 200);
       if (type === 'delivery' && address.length < 4) return json({ error: 'Yetkazib berish manzilini kiriting' }, 400);
       const branch = meta.branches.find((x) => x.id === b.branchId && x.active !== false);
-      if (type === 'pickup' && !branch) return json({ error: 'Olib ketish uchun filialni tanlang' }, 400);
+      if (type === 'pickup' && !branch) return json({ error: meta.branches.some((x) => x.active !== false) ? 'Olib ketish uchun filialni tanlang' : 'Hozircha faqat yetkazib berish mavjud' }, 400);
       const user = await this.checkInitData(b.initData);
       const order = {
         id: ++meta.seq, createdAt: new Date().toISOString(), status: 'new',
@@ -292,7 +293,7 @@ export class Store {
         const b = await this.body(req);
         const name = str(b.name, 60), mapUrl = str(b.mapUrl, 400);
         if (!name) return json({ error: 'Filial nomini kiriting' }, 400);
-        if (!/^https:\/\//.test(mapUrl)) return json({ error: "Xarita havolasi https:// bilan boshlansin" }, 400);
+        if (mapUrl && !/^https:\/\//.test(mapUrl)) return json({ error: "Lokatsiya havolasi https:// bilan boshlansin" }, 400);
         const br = { id: meta.branches.some((x) => x.id === b.id) ? b.id : (slug(name) || 'f') + '-' + uid(), name, address: str(b.address, 200), mapUrl, phone: str(b.phone, 30), hours: str(b.hours, 80), active: b.active !== false };
         const i = meta.branches.findIndex((x) => x.id === br.id);
         if (i >= 0) meta.branches[i] = br; else meta.branches.push(br);
@@ -300,7 +301,6 @@ export class Store {
         return json({ ok: true });
       }
       if (req.method === 'DELETE' && path.startsWith('/api/admin/branch/')) {
-        if (meta.branches.length <= 1) return json({ error: "Kamida bitta filial qolishi kerak" }, 400);
         meta.branches = meta.branches.filter((x) => x.id !== path.split('/').pop());
         await this.save();
         return json({ ok: true });

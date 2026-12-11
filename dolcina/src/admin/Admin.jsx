@@ -219,7 +219,7 @@ function Categories({ data, api, reload }) {
 }
 
 function Branches({ data, api, reload }) {
-  const blank = { name: '', address: '', mapUrl: '', phone: '', hours: '10:00 – 23:00', active: true };
+  const blank = { name: '', address: '', mapUrl: '', phone: '', hours: '', active: true };
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
   const set = (k, v) => setEdit((x) => ({ ...x, [k]: v }));
@@ -228,23 +228,24 @@ function Branches({ data, api, reload }) {
   return (
     <div className="sec">
       <button className="btn" onClick={() => { setErr(''); setEdit(blank); }}>＋ Yangi filial</button>
+      {!data.branches.length && <div className="warn">Hozircha filial yo'q. «Yangi filial» tugmasi bilan do'koningiz ma'lumotlarini kiriting — mijozlar ilovada va botda ko'radi.</div>}
       <p className="muted">Har bir filialning o'z manzili, xaritasi, telefoni va ish vaqti bor. Mijozlar buyurtmani istalgan filialdan olib ketishi mumkin.</p>
       {data.branches.map((b) => (
         <div className="box" key={b.id} style={{ marginBottom: 12, opacity: b.active === false ? 0.55 : 1 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0, fontSize: 24 }}>📍 {b.name}</h3>{b.active === false && <span className="status" style={{ background: '#999' }}>Yashirin</span>}</div>
           <div style={{ marginTop: 6 }}>{b.address}</div>
           <div className="muted">🕘 {b.hours || '—'} · 📞 {b.phone || '—'}</div>
-          <div className="mini"><button onClick={() => { setErr(''); setEdit(b); }}>✏️ Tahrirlash</button><a href={b.mapUrl} target="_blank" rel="noreferrer"><button>🗺 Xarita</button></a><button onClick={() => del(b)}>🗑 O'chirish</button></div>
+          <div className="mini"><button onClick={() => { setErr(''); setEdit(b); }}>✏️ Tahrirlash</button>{b.mapUrl && <a href={b.mapUrl} target="_blank" rel="noreferrer"><button>🗺 Xarita</button></a>}<button onClick={() => del(b)}>🗑 O'chirish</button></div>
         </div>
       ))}
       {edit && (
         <div className="overlay" onClick={() => setEdit(null)}><div className="sheet" style={{ paddingTop: 18 }} onClick={(e) => e.stopPropagation()}>
           <h2 style={{ marginTop: 0 }}>{edit.id ? 'Filialni tahrirlash' : 'Yangi filial'}</h2>
-          <label className="field"><span>Filial nomi</span><input value={edit.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Dolcina — Chilonzor" /></label>
+          <label className="field"><span>Filial nomi</span><input value={edit.name} onChange={(e) => set('name', e.target.value)} placeholder="Filial nomi" /></label>
           <label className="field"><span>Manzil</span><input value={edit.address} onChange={(e) => set('address', e.target.value)} /></label>
-          <label className="field"><span>Lokatsiya (Google Maps havolasi)</span><input value={edit.mapUrl} onChange={(e) => set('mapUrl', e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
+          <label className="field"><span>Lokatsiya (Google Maps havolasi, ixtiyoriy)</span><input value={edit.mapUrl} onChange={(e) => set('mapUrl', e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
           <label className="field"><span>Telefon</span><input type="tel" value={edit.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+998 ..." /></label>
-          <label className="field"><span>Ish vaqti</span><input value={edit.hours} onChange={(e) => set('hours', e.target.value)} /></label>
+          <label className="field"><span>Ish vaqti</span><input value={edit.hours} onChange={(e) => set('hours', e.target.value)} placeholder="masalan 09:00 – 22:00" /></label>
           <label className="sw" style={{ marginBottom: 12 }}><input type="checkbox" checked={edit.active !== false} onChange={(e) => set('active', e.target.checked)} /> Faol (mijozlarga ko'rinadi)</label>
           {err && <div className="warn">{err}</div>}
           <button className="btn" onClick={save}>Saqlash</button>
