@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../shared/api.js';
 import { fmt, imgSrc, STATUS, dt, haptic } from '../shared/format.js';
+import BranchCard, { openLink } from '../shared/BranchCard.jsx';
 
 const tg = window.Telegram?.WebApp;
-const openLink = (u) => (tg?.openLink ? tg.openLink(u) : window.open(u, '_blank'));
 
 function useCart() {
   const [cart, setCart] = useState(() => { try { return JSON.parse(localStorage.getItem('dolcina-cart') || '{}'); } catch { return {}; } });
@@ -51,6 +51,12 @@ function Home({ menu, cart, change, open }) {
         <p>Italyancha gelato — tayoqchada 🍦</p>
         <span className="pill">Har biri {fmt(menu.settings.price)} · kamida {menu.settings.minQty} dona</span>
       </div>
+      {menu.branches.length > 0 && (
+        <div className="sec" style={{ paddingBottom: 0 }}>
+          <h2 style={{ fontSize: 17 }}>📍 Do'konlarimiz</h2>
+        </div>
+      )}
+      {menu.branches.length > 0 && <div className="hscroll">{menu.branches.map((b) => <BranchCard key={b.id} b={b} />)}</div>}
       <div className="chips">
         <button className={'chip' + (cat === 'all' ? ' on' : '')} onClick={() => setCat('all')}>✨ Hammasi</button>
         {menu.categories.map((c) => <button key={c.id} className={'chip' + (cat === c.id ? ' on' : '')} onClick={() => setCat(c.id)}>{c.icon} {c.name}</button>)}
@@ -99,6 +105,7 @@ function Cart({ menu, cart, change, clear, onDone }) {
   if (done) return (
     <div className="empty"><i>🎉</i><h2 style={{ color: 'var(--text)' }}>Buyurtma #{done.id} qabul qilindi!</h2>
       <p>Jami: <b>{fmt(done.total)}</b><br />Tez orada siz bilan bog'lanamiz.</p>
+      {done.branch && <div style={{ textAlign: 'left', marginBottom: 14 }}><p style={{ fontWeight: 700, margin: '0 0 6px' }}>🏪 Buyurtmani shu do'kondan olib ketasiz:</p><BranchCard b={done.branch} /></div>}
       <button className="btn" onClick={() => { setDone(null); setStep('cart'); onDone(); }}>Bosh sahifaga</button></div>
   );
   if (!lines.length) return <div className="empty"><i>🛒</i>Savat bo'sh<br />Menyudan muzqaymoq tanlang</div>;
@@ -141,12 +148,9 @@ function Cart({ menu, cart, change, clear, onDone }) {
           {type === 'delivery' && <><label className="field"><span>Manzil</span><textarea rows={2} value={f.address || ''} onChange={(e) => set('address', e.target.value)} /></label><p className="muted" style={{ marginTop: -4 }}>{menu.settings.deliveryNote}</p></>}
           {type === 'pickup' && (
             <div style={{ marginBottom: 12 }}>
-              <div className="field" style={{ marginBottom: 6 }}><span>Qaysi filialdan olib ketasiz?</span></div>
+              <div className="field" style={{ marginBottom: 6 }}><span>Qaysi do'kondan olib ketasiz?</span></div>
               {menu.branches.map((b) => (
-                <div key={b.id} onClick={() => set('branchId', b.id)} style={{ border: '2px solid ' + (bid === b.id ? 'var(--red)' : 'var(--line)'), background: bid === b.id ? 'rgba(227,30,36,.06)' : '#fff', borderRadius: 14, padding: '10px 12px', marginBottom: 8, cursor: 'pointer' }}>
-                  <div className="row" style={{ justifyContent: 'space-between' }}><b>{bid === b.id ? '● ' : '○ '}{b.name}</b>{b.mapUrl && <a href={b.mapUrl} onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(b.mapUrl); }} style={{ fontWeight: 700, fontSize: 13 }}>📍 Xarita</a>}</div>
-                  <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{[b.address, b.hours, b.phone].filter(Boolean).join(' · ')}</div>
-                </div>
+                <div key={b.id} style={{ marginBottom: 8 }}><BranchCard b={b} pick on={bid === b.id} onPick={() => set('branchId', b.id)} /></div>
               ))}
             </div>
           )}
@@ -192,16 +196,8 @@ function Info({ menu }) {
         <li>🌡 <b>Yumshoq harorat</b> (−12…−14°C): ta'm tezroq ochiladi.</li>
         <li>🌿 Pista, shokolad, kokos va mevalar — <b>tabiiy ta'mlar</b>.</li>
       </ul></div>
-      {menu.branches.length > 0 && <h2 style={{ marginTop: 18 }}>Filiallarimiz</h2>}
-      {menu.branches.map((b) => (
-        <div className="box" key={b.id} style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: '0 0 8px' }}>{b.name}</h3>
-          {b.address && <p style={{ margin: '0 0 6px' }}>📍 {b.address}</p>}
-          {b.hours && <p style={{ margin: '0 0 6px' }}>🕘 {b.hours}</p>}
-          {b.phone && <p style={{ margin: '0 0 6px' }}>📞 <a href={'tel:' + b.phone.replace(/\s/g, '')}>{b.phone}</a></p>}
-          {b.mapUrl && <button className="btn" style={{ marginTop: 8 }} onClick={() => openLink(b.mapUrl)}>📍 Xaritada ochish</button>}
-        </div>
-      ))}
+      {menu.branches.length > 0 && <h2 style={{ marginTop: 18 }}>📍 Do'konlarimiz</h2>}
+      {menu.branches.map((b) => <div key={b.id} style={{ marginBottom: 12 }}><BranchCard b={b} /></div>)}
       <p className="muted" style={{ textAlign: 'center' }}>💰 Har bir dona — {fmt(s.price)}, kamida {s.minQty} dona buyurtma.</p>
     </div>
   );

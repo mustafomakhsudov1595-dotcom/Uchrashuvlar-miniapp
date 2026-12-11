@@ -215,7 +215,7 @@ export class Store {
       await this.save();
       await this.notifyAdmins(order);
       if (user?.id) await this.tg('sendMessage', { chat_id: user.id, parse_mode: 'HTML', text: `✅ <b>Buyurtmangiz #${order.id} qabul qilindi!</b>\nJami: ${money(order.total)}\nTez orada siz bilan bog'lanamiz 🍦` });
-      return json({ ok: true, id: order.id, total: order.total });
+      return json({ ok: true, id: order.id, total: order.total, branch: branch && type === 'pickup' ? branch : null });
     }
 
     if (route === 'POST /api/my-orders') {

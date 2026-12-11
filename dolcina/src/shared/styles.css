@@ -81,3 +81,26 @@ img{display:block}
 .mini button.on{background:var(--red);color:#fff}
 .sw{display:flex;align-items:center;gap:8px;font-weight:600}
 .sw input{width:20px;height:20px}
+
+/* filial kartochkalari */
+.hscroll{display:flex;gap:12px;overflow-x:auto;padding:2px 14px 10px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.hscroll .bcard{flex:none;width:84%;scroll-snap-align:start}
+.bcard{background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 12px rgba(94,11,10,.08);border:2px solid transparent}
+.bcard.pick{cursor:pointer;border-color:#EFE3D3}
+.bcard.pick.on{border-color:var(--red);background:#FFF6F5}
+.bhead{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.bname{font-size:17px;color:var(--dark)}
+.bstat{font-size:12.5px;font-weight:700;width:fit-content;border-radius:99px;padding:3px 10px}
+.bstat.on{background:#E3F4E5;color:#1f6b27}.bstat.off{background:#EEE7E0;color:#7a6a61}
+.brow{display:flex;gap:8px;padding:3px 0;line-height:1.35}
+.brow i{font-style:normal;width:20px;flex:none}
+.bact{display:flex;gap:8px;margin-top:10px}
+.bbtn{flex:1;text-align:center;text-decoration:none;background:var(--cream);color:var(--dark);border-radius:12px;padding:10px 6px;font-weight:700;font-size:14px}
+.bbtn.map{background:var(--red);color:#fff}
+.radio{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid #cdbdb0;margin-right:8px;vertical-align:-3px}
+.pick.on .radio{border:5px solid var(--red)}
+.hint{font-size:12.5px;color:var(--muted);margin:-6px 0 12px;line-height:1.4}
+.step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;font-weight:800;margin-right:6px}
+.timerow{display:flex;gap:10px}
+.timerow .field{flex:1}
