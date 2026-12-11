@@ -24,7 +24,8 @@ export default {
 
 const seed = () => ({
   seq: 0,
-  settings: { price: 10000, minQty: 5, phone: '', address: 'Manzil xaritada', mapUrl: 'https://maps.app.goo.gl/W5M7Gmsiai3SV9q99', hours: '10:00 – 23:00', deliveryNote: 'Yetkazib berish narxi manzilga qarab kelishiladi.' },
+  settings: { price: 10000, minQty: 5, deliveryNote: 'Yetkazib berish narxi manzilga qarab kelishiladi.' },
+  branches: [{ id: 'asosiy', name: 'Dolcina Gelato', address: 'Xarita orqali ko\'ring', mapUrl: 'https://maps.app.goo.gl/W5M7Gmsiai3SV9q99', phone: '', hours: '10:00 – 23:00', active: true }],
   categories: [
     { id: 'meva', name: 'Mevali', icon: '🍓', discountPct: 0 },
     { id: 'shokolad', name: 'Shokoladli', icon: '🍫', discountPct: 0 },
@@ -56,11 +57,21 @@ export class Store {
   constructor(state, env) { this.st = state.storage; this.env = env; this.fails = new Map(); this.meta = null; }
 
   async load() {
-    if (!this.meta) { this.meta = (await this.st.get('meta')) || seed(); this.meta.adminChats ||= []; }
+    if (!this.meta) {
+      const m = (await this.st.get('meta')) || seed();
+      m.adminChats ||= [];
+      if (!m.branches) { // eski bitta manzildan filialga ko'chirish
+        const o = m.settings;
+        m.branches = [{ id: 'asosiy', name: 'Dolcina Gelato', address: o.address || '', mapUrl: o.mapUrl || '', phone: o.phone || '', hours: o.hours || '', active: true }];
+        for (const k of ['phone', 'address', 'mapUrl', 'hours']) delete o[k];
+        await this.st.put('meta', m);
+      }
+      this.meta = m;
+    }
     return this.meta;
   }
   save() { return this.st.put('meta', this.meta); }
-  get adminPw() { return this.env.ADMIN_PASSWORD || 'dolcina2026'; }
+  get adminPw() { return this.env.ADMIN_PASSWORD || ''; }
   get token() { return this.env.BOT_TOKEN || ''; }
 
   // ----- Telegram -----
@@ -102,25 +113,41 @@ export class Store {
   }
 
   async botStart(chatId, origin) {
-    const s = this.meta.settings;
-    const caption = GELATO_INFO + (s.hours ? `\n\n🕘 Ish vaqti: ${esc(s.hours)}` : '') + (s.phone ? `\n📞 ${esc(s.phone)}` : '');
-    const rows = [[{ text: '🍦 Buyurtma berish', web_app: { url: origin + '/' } }], [{ text: '📍 Manzil (xarita)', url: s.mapUrl }]];
+    const br = this.meta.branches.filter((b) => b.active !== false);
+    const list = br.map((b) => `📍 <b>${esc(b.name)}</b>${b.address ? ' — ' + esc(b.address) : ''}${b.hours ? `\n🕘 ${esc(b.hours)}` : ''}${b.phone ? `\n📞 ${esc(b.phone)}` : ''}`).join('\n\n');
+    const caption = GELATO_INFO + (list ? `\n\n<b>Filiallarimiz:</b>\n${list}` : '');
+    const rows = [[{ text: '🍦 Buyurtma berish', web_app: { url: origin + '/' } }], ...br.map((b) => [{ text: `📍 ${b.name} — xarita`, url: b.mapUrl }])];
     const r = await this.tg('sendPhoto', { chat_id: chatId, photo: origin + '/img/logo.jpg', caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
     if (!r?.ok) await this.tg('sendMessage', { chat_id: chatId, text: caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
   }
   async onUpdate(u, origin) {
     const m = u.message;
     if (!m?.text) return;
-    const cmd = m.text.split(/[\s@]/)[0];
+    const parts = m.text.trim().split(/\s+/);
+    const cmd = parts[0].split('@')[0].toLowerCase();
     if (cmd === '/start' || cmd === '/menu') return this.botStart(m.chat.id, origin);
-    if (cmd === '/admin') return this.tg('sendMessage', { chat_id: m.chat.id, text: '🔐 Admin panel (parol kerak)', reply_markup: { inline_keyboard: [[{ text: 'Admin panelni ochish', web_app: { url: origin + '/admin.html' } }]] } });
-    if (cmd === '/location') return this.tg('sendMessage', { chat_id: m.chat.id, text: `📍 ${this.meta.settings.address}\n${this.meta.settings.mapUrl}` });
+    if (cmd === '/admin' && parts[1]) {
+      // Yashirin buyruq: "/admin <kod>" — kodni yozgan odam admin bo'ladi (menyuda ko'rinmaydi)
+      const key = 'bot:' + m.chat.id, f = this.fails.get(key);
+      if (f && f.n >= 5 && f.until > Date.now()) return;
+      if (this.adminPw && (await safeEq(parts[1].toLowerCase(), this.adminPw.toLowerCase()))) {
+        this.fails.delete(key);
+        if (!this.meta.adminChats.includes(m.chat.id)) { this.meta.adminChats.push(m.chat.id); await this.save(); }
+        await this.tg('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id });
+        return this.tg('sendMessage', { chat_id: m.chat.id, text: '✅ Siz admin bo\'ldingiz. Yangi buyurtmalar shu yerga keladi.', reply_markup: { inline_keyboard: [[{ text: '🔐 Admin panelni ochish', web_app: { url: origin + '/admin.html' } }]] } });
+      }
+      this.fails.set(key, { n: (f?.n || 0) + 1, until: Date.now() + 10 * 60e3 });
+    }
+    if (cmd === '/location') {
+      const br = this.meta.branches.filter((b) => b.active !== false);
+      return this.tg('sendMessage', { chat_id: m.chat.id, parse_mode: 'HTML', text: '📍 <b>Filiallarimiz</b>\n\n' + br.map((b) => `<b>${esc(b.name)}</b>\n${esc(b.address)}${b.hours ? `\n🕘 ${esc(b.hours)}` : ''}${b.phone ? `\n📞 ${esc(b.phone)}` : ''}`).join('\n\n'), reply_markup: { inline_keyboard: br.map((b) => [{ text: `📍 ${b.name} — xarita`, url: b.mapUrl }]) } });
+    }
     return this.tg('sendMessage', { chat_id: m.chat.id, text: 'Menyuni ochish uchun /start ni bosing 🍦' });
   }
   async notifyAdmins(o) {
     const lines = o.items.map((i) => `• ${esc(i.name)} × ${i.qty} = ${money(i.price * i.qty)}`).join('\n');
     const text = `🆕 <b>Yangi buyurtma #${o.id}</b>\n\n${lines}\n\n💰 <b>Jami: ${money(o.total)}</b>\n👤 ${esc(o.customer.name)}\n📞 ${esc(o.customer.phone)}\n` +
-      (o.type === 'delivery' ? `🚚 Yetkazib berish: ${esc(o.address)}` : '🏪 Olib ketish') + (o.comment ? `\n💬 ${esc(o.comment)}` : '');
+      (o.type === 'delivery' ? `🚚 Yetkazib berish: ${esc(o.address)}` : `🏪 Olib ketish: ${esc(o.branch?.name || '')}`) + (o.comment ? `\n💬 ${esc(o.comment)}` : '');
     const envIds = (this.env.ADMIN_CHAT_IDS || '').split(',').map((s) => Number(s.trim())).filter(Boolean);
     await Promise.allSettled([...new Set([...envIds, ...this.meta.adminChats])].map((id) => this.tg('sendMessage', { chat_id: id, parse_mode: 'HTML', text })));
   }
@@ -149,7 +176,7 @@ export class Store {
       return new Response(d.data, { headers: { 'Content-Type': d.type, 'Cache-Control': 'public, max-age=86400' } });
     }
 
-    if (route === 'GET /api/menu') return json({ settings: s, categories: meta.categories, products: meta.products.filter((p) => p.active !== false).map((p) => this.priced(p)) });
+    if (route === 'GET /api/menu') return json({ settings: s, branches: meta.branches.filter((b) => b.active !== false), categories: meta.categories, products: meta.products.filter((p) => p.active !== false).map((p) => this.priced(p)) });
 
     // Telegram webhook
     if (req.method === 'POST' && path === '/api/tg/' + (await this.hookSecret())) {
@@ -174,11 +201,13 @@ export class Store {
       const type = b.type === 'delivery' ? 'delivery' : 'pickup';
       const address = str(b.address, 200);
       if (type === 'delivery' && address.length < 4) return json({ error: 'Yetkazib berish manzilini kiriting' }, 400);
+      const branch = meta.branches.find((x) => x.id === b.branchId && x.active !== false);
+      if (type === 'pickup' && !branch) return json({ error: 'Olib ketish uchun filialni tanlang' }, 400);
       const user = await this.checkInitData(b.initData);
       const order = {
         id: ++meta.seq, createdAt: new Date().toISOString(), status: 'new',
         customer: { name, phone, tgId: user?.id || null, tgUsername: user?.username || null },
-        type, address: type === 'delivery' ? address : '', comment: str(b.comment, 300),
+        type, address: type === 'delivery' ? address : '', branch: type === 'pickup' ? { id: branch.id, name: branch.name, address: branch.address } : null, comment: str(b.comment, 300),
         items, count, total: items.reduce((a, i) => a + i.qty * i.price, 0),
       };
       await this.st.put('o:' + String(order.id).padStart(8, '0'), order);
@@ -199,7 +228,7 @@ export class Store {
       const f = this.fails.get(ip);
       if (f && f.n >= 5 && f.until > Date.now()) return json({ error: "Juda ko'p urinish. Birozdan so'ng qayta urining." }, 429);
       const b = await this.body(req);
-      if (!(await safeEq(b.password || '', this.adminPw))) { this.fails.set(ip, { n: (f?.n || 0) + 1, until: Date.now() + 5 * 60e3 }); return json({ error: "Parol noto'g'ri" }, 401); }
+      if (!this.adminPw || !(await safeEq(String(b.password || '').toLowerCase(), this.adminPw.toLowerCase()))) { this.fails.set(ip, { n: (f?.n || 0) + 1, until: Date.now() + 5 * 60e3 }); return json({ error: "Parol noto'g'ri" }, 401); }
       this.fails.delete(ip);
       const user = await this.checkInitData(b.initData);
       if (user && !meta.adminChats.includes(user.id)) { meta.adminChats.push(user.id); await this.save(); }
@@ -209,14 +238,14 @@ export class Store {
     if (path.startsWith('/api/admin/')) {
       if (!(await this.validToken((req.headers.get('Authorization') || '').replace('Bearer ', '')))) return json({ error: 'Kirish kerak' }, 401);
 
-      if (route === 'GET /api/admin/data') return json({ settings: s, categories: meta.categories, products: meta.products, orders: await this.orders(), bot: { token: !!this.token } });
+      if (route === 'GET /api/admin/data') return json({ settings: s, branches: meta.branches, categories: meta.categories, products: meta.products, orders: await this.orders(), bot: { token: !!this.token } });
 
       if (route === 'POST /api/admin/setup-bot') {
         if (!this.token) return json({ error: "BOT_TOKEN o'rnatilmagan" }, 400);
         const me = await this.tg('getMe', {});
         if (!me?.ok) return json({ error: "Bot tokeni noto'g'ri" }, 400);
         const hook = await this.tg('setWebhook', { url: `${origin}/api/tg/${await this.hookSecret()}`, allowed_updates: ['message'] });
-        await this.tg('setMyCommands', { commands: [{ command: 'start', description: 'Boshlash / menyu' }, { command: 'location', description: 'Manzil' }, { command: 'admin', description: 'Admin panel' }] });
+        await this.tg('setMyCommands', { commands: [{ command: 'start', description: 'Boshlash / menyu' }, { command: 'location', description: 'Filiallar va manzillar' }] });
         await this.tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Menyu', web_app: { url: origin + '/' } } });
         return json({ ok: !!hook?.ok, username: me.result.username, url: origin });
       }
@@ -259,11 +288,28 @@ export class Store {
         return json({ ok: true });
       }
 
+      if (route === 'POST /api/admin/branch') {
+        const b = await this.body(req);
+        const name = str(b.name, 60), mapUrl = str(b.mapUrl, 400);
+        if (!name) return json({ error: 'Filial nomini kiriting' }, 400);
+        if (!/^https:\/\//.test(mapUrl)) return json({ error: "Xarita havolasi https:// bilan boshlansin" }, 400);
+        const br = { id: meta.branches.some((x) => x.id === b.id) ? b.id : (slug(name) || 'f') + '-' + uid(), name, address: str(b.address, 200), mapUrl, phone: str(b.phone, 30), hours: str(b.hours, 80), active: b.active !== false };
+        const i = meta.branches.findIndex((x) => x.id === br.id);
+        if (i >= 0) meta.branches[i] = br; else meta.branches.push(br);
+        await this.save();
+        return json({ ok: true });
+      }
+      if (req.method === 'DELETE' && path.startsWith('/api/admin/branch/')) {
+        if (meta.branches.length <= 1) return json({ error: "Kamida bitta filial qolishi kerak" }, 400);
+        meta.branches = meta.branches.filter((x) => x.id !== path.split('/').pop());
+        await this.save();
+        return json({ ok: true });
+      }
+
       if (route === 'POST /api/admin/settings') {
         const b = await this.body(req);
         s.minQty = Math.max(1, num(b.minQty) || s.minQty);
-        for (const k of ['phone', 'address', 'hours', 'deliveryNote']) if (typeof b[k] === 'string') s[k] = str(b[k], 200);
-        if (typeof b.mapUrl === 'string' && /^https:\/\//.test(b.mapUrl)) s.mapUrl = str(b.mapUrl, 300);
+        if (typeof b.deliveryNote === 'string') s.deliveryNote = str(b.deliveryNote, 200);
         await this.save();
         return json({ ok: true, settings: s });
       }

@@ -89,7 +89,7 @@ function Orders({ orders, api, reload }) {
           <div style={{ margin: '8px 0' }}>{o.items.map((i) => <div key={i.id}>{i.name} × {i.qty} <span className="muted">= {fmt(i.price * i.qty)}</span></div>)}</div>
           <b>Jami: {fmt(o.total)}</b>
           <div style={{ marginTop: 6 }}>👤 {o.customer.name} · <a href={'tel:' + o.customer.phone}>{o.customer.phone}</a>{o.customer.tgUsername && <> · @{o.customer.tgUsername}</>}</div>
-          <div>{o.type === 'delivery' ? '🚚 ' + o.address : '🏪 Olib ketish'}</div>
+          <div>{o.type === 'delivery' ? '🚚 ' + o.address : '🏪 Olib ketish: ' + (o.branch?.name || '—')}</div>
           {o.comment && <div className="muted">💬 {o.comment}</div>}
           <div className="mini">
             {next[o.status] && <button className="on" onClick={() => set(o.id, next[o.status][0])}>{next[o.status][1]}</button>}
@@ -218,6 +218,42 @@ function Categories({ data, api, reload }) {
   );
 }
 
+function Branches({ data, api, reload }) {
+  const blank = { name: '', address: '', mapUrl: '', phone: '', hours: '10:00 – 23:00', active: true };
+  const [edit, setEdit] = useState(null);
+  const [err, setErr] = useState('');
+  const set = (k, v) => setEdit((x) => ({ ...x, [k]: v }));
+  const save = async () => { setErr(''); try { await api.saveBranch(edit); setEdit(null); reload(); } catch (e) { setErr(e.message); } };
+  const del = async (b) => { if (!confirm(`"${b.name}" filiali o'chirilsinmi?`)) return; try { await api.delBranch(b.id); reload(); } catch (e) { alert(e.message); } };
+  return (
+    <div className="sec">
+      <button className="btn" onClick={() => { setErr(''); setEdit(blank); }}>＋ Yangi filial</button>
+      <p className="muted">Har bir filialning o'z manzili, xaritasi, telefoni va ish vaqti bor. Mijozlar buyurtmani istalgan filialdan olib ketishi mumkin.</p>
+      {data.branches.map((b) => (
+        <div className="box" key={b.id} style={{ marginBottom: 12, opacity: b.active === false ? 0.55 : 1 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0, fontSize: 24 }}>📍 {b.name}</h3>{b.active === false && <span className="status" style={{ background: '#999' }}>Yashirin</span>}</div>
+          <div style={{ marginTop: 6 }}>{b.address}</div>
+          <div className="muted">🕘 {b.hours || '—'} · 📞 {b.phone || '—'}</div>
+          <div className="mini"><button onClick={() => { setErr(''); setEdit(b); }}>✏️ Tahrirlash</button><a href={b.mapUrl} target="_blank" rel="noreferrer"><button>🗺 Xarita</button></a><button onClick={() => del(b)}>🗑 O'chirish</button></div>
+        </div>
+      ))}
+      {edit && (
+        <div className="overlay" onClick={() => setEdit(null)}><div className="sheet" style={{ paddingTop: 18 }} onClick={(e) => e.stopPropagation()}>
+          <h2 style={{ marginTop: 0 }}>{edit.id ? 'Filialni tahrirlash' : 'Yangi filial'}</h2>
+          <label className="field"><span>Filial nomi</span><input value={edit.name} onChange={(e) => set('name', e.target.value)} placeholder="Masalan: Dolcina — Chilonzor" /></label>
+          <label className="field"><span>Manzil</span><input value={edit.address} onChange={(e) => set('address', e.target.value)} /></label>
+          <label className="field"><span>Lokatsiya (Google Maps havolasi)</span><input value={edit.mapUrl} onChange={(e) => set('mapUrl', e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
+          <label className="field"><span>Telefon</span><input type="tel" value={edit.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+998 ..." /></label>
+          <label className="field"><span>Ish vaqti</span><input value={edit.hours} onChange={(e) => set('hours', e.target.value)} /></label>
+          <label className="sw" style={{ marginBottom: 12 }}><input type="checkbox" checked={edit.active !== false} onChange={(e) => set('active', e.target.checked)} /> Faol (mijozlarga ko'rinadi)</label>
+          {err && <div className="warn">{err}</div>}
+          <button className="btn" onClick={save}>Saqlash</button>
+        </div></div>
+      )}
+    </div>
+  );
+}
+
 function Settings({ data, api, reload }) {
   const [s, setS] = useState(data.settings);
   const [ok, setOk] = useState(false);
@@ -227,10 +263,6 @@ function Settings({ data, api, reload }) {
   return (
     <div className="sec"><div className="box">
       <label className="field"><span>Minimal buyurtma (dona)</span><input type="number" value={s.minQty} onChange={(e) => set('minQty', e.target.value)} /></label>
-      <label className="field"><span>Telefon</span><input value={s.phone} placeholder="+998 ..." onChange={(e) => set('phone', e.target.value)} /></label>
-      <label className="field"><span>Manzil</span><input value={s.address} onChange={(e) => set('address', e.target.value)} /></label>
-      <label className="field"><span>Xarita havolasi (Google Maps)</span><input value={s.mapUrl} onChange={(e) => set('mapUrl', e.target.value)} /></label>
-      <label className="field"><span>Ish vaqti</span><input value={s.hours} onChange={(e) => set('hours', e.target.value)} /></label>
       <label className="field"><span>Yetkazib berish haqida</span><input value={s.deliveryNote} onChange={(e) => set('deliveryNote', e.target.value)} /></label>
       <button className="btn" onClick={save}>{ok ? '✓ Saqlandi' : 'Saqlash'}</button>
     </div>
@@ -255,7 +287,7 @@ export default function Admin() {
 
   if (!token) return <Login onLogin={setToken} />;
   if (!data) return <div className="empty"><i>🍦</i>Yuklanmoqda…</div>;
-  const tabs = [['stats', '📊 Statistika'], ['orders', '🧾 Buyurtmalar'], ['products', '🍦 Mahsulotlar'], ['promos', '🔥 Aksiya'], ['cats', '🗂 Kategoriya'], ['settings', '⚙️ Sozlamalar']];
+  const tabs = [['stats', '📊 Statistika'], ['orders', '🧾 Buyurtmalar'], ['products', '🍦 Mahsulotlar'], ['promos', '🔥 Aksiya'], ['branches', '📍 Filiallar'], ['cats', '🗂 Kategoriya'], ['settings', '⚙️ Sozlamalar']];
   const pending = data.orders.filter((o) => o.status === 'new').length;
   return (
     <>
@@ -264,6 +296,7 @@ export default function Admin() {
       {tab === 'orders' && <Orders orders={data.orders} api={api} reload={reload} />}
       {tab === 'products' && <Products data={data} api={api} reload={reload} />}
       {tab === 'promos' && <Promos data={data} api={api} reload={reload} />}
+      {tab === 'branches' && <Branches data={data} api={api} reload={reload} />}
       {tab === 'cats' && <Categories data={data} api={api} reload={reload} />}
       {tab === 'settings' && <Settings data={data} api={api} reload={reload} />}
     </>

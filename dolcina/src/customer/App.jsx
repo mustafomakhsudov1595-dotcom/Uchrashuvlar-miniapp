@@ -112,6 +112,7 @@ function Cart({ menu, cart, change, clear, onDone }) {
   const min = menu.settings.minQty;
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const type = f.type || 'pickup';
+  const bid = menu.branches.some((b) => b.id === f.branchId) ? f.branchId : menu.branches[0]?.id;
 
   if (done) return (
     <div className="empty"><div className="ic">🎉</div><h2>Buyurtma #{done.id} qabul qilindi!</h2>
@@ -123,8 +124,8 @@ function Cart({ menu, cart, change, clear, onDone }) {
   const submit = async () => {
     setErr(''); setBusy(true);
     try {
-      try { localStorage.setItem('dolcina-form', JSON.stringify({ name: f.name, phone: f.phone, address: f.address, type })); } catch {}
-      const r = await api.order({ items: lines.map((l) => ({ id: l.id, qty: l.qty })), name: f.name, phone: f.phone, type, address: f.address, comment: f.comment });
+      try { localStorage.setItem('dolcina-form', JSON.stringify({ name: f.name, phone: f.phone, address: f.address, type, branchId: bid })); } catch {}
+      const r = await api.order({ items: lines.map((l) => ({ id: l.id, qty: l.qty })), name: f.name, phone: f.phone, type, address: f.address, comment: f.comment, branchId: bid });
       haptic('medium'); clear(); setDone(r);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -160,7 +161,17 @@ function Cart({ menu, cart, change, clear, onDone }) {
           <label className="field"><span>Ismingiz</span><input value={f.name || ''} onChange={(e) => set('name', e.target.value)} autoComplete="name" /></label>
           <label className="field"><span>Telefon raqam</span><input type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={f.phone || ''} onChange={(e) => set('phone', e.target.value)} autoComplete="tel" /></label>
           {type === 'delivery' && <><label className="field"><span>Manzil</span><textarea rows={2} value={f.address || ''} onChange={(e) => set('address', e.target.value)} /></label><p className="muted" style={{ marginTop: -4 }}>{menu.settings.deliveryNote}</p></>}
-          {type === 'pickup' && <p className="muted">📍 {menu.settings.address}</p>}
+          {type === 'pickup' && (
+            <div style={{ marginBottom: 12 }}>
+              <div className="field" style={{ marginBottom: 6 }}><span>Qaysi filialdan olib ketasiz?</span></div>
+              {menu.branches.map((b) => (
+                <div key={b.id} onClick={() => set('branchId', b.id)} style={{ border: '2px solid ' + (bid === b.id ? 'var(--red)' : 'rgba(94,11,10,.15)'), background: bid === b.id ? 'rgba(227,30,36,.07)' : '#fff', borderRadius: 14, padding: '10px 12px', marginBottom: 8, cursor: 'pointer' }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}><b>{bid === b.id ? '● ' : '○ '}{b.name}</b><a href={b.mapUrl} onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(b.mapUrl); }} style={{ fontWeight: 700, fontSize: 13 }}>📍 Xarita</a></div>
+                  <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{[b.address, b.hours, b.phone].filter(Boolean).join(' · ')}</div>
+                </div>
+              ))}
+            </div>
+          )}
           <label className="field"><span>Izoh (ixtiyoriy)</span><input value={f.comment || ''} onChange={(e) => set('comment', e.target.value)} /></label>
           {err && <div className="warn" style={{ background: '#FDE0E0', color: '#9b1116' }}>{err}</div>}
           <div className="row" style={{ marginBottom: 10, justifyContent: 'space-between' }}><b>Jami: {fmt(total)}</b><span className="muted">{count} dona</span></div>
@@ -181,7 +192,7 @@ function Orders() {
       {st.orders.map((o) => (
         <div className="box" key={o.id} style={{ marginBottom: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}><b>#{o.id}</b><span className="status" style={{ background: STATUS[o.status].color }}>{STATUS[o.status].label}</span></div>
-          <div className="muted" style={{ fontSize: 13 }}>{dt(o.createdAt)}</div>
+          <div className="muted" style={{ fontSize: 13 }}>{dt(o.createdAt)}{o.branch ? ' · 🏪 ' + o.branch.name : o.type === 'delivery' ? ' · 🚚 Yetkazib berish' : ''}</div>
           <div style={{ margin: '6px 0' }}>{o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}</div>
           <b>{fmt(o.total)}</b>
         </div>
@@ -202,14 +213,17 @@ function Info({ menu }) {
         <li>🌡 <b>Yumshoq harorat</b> (−12…−14°C): ta'm tezroq ochiladi.</li>
         <li>🌿 Pista, shokolad, kokos va mevalar — <b>tabiiy ta'mlar</b>.</li>
       </ul></div>
-      <h2 style={{ marginTop: 24 }}>Bog'lanish</h2>
-      <div className="box">
-        <p style={{ margin: '0 0 8px' }}>📍 {s.address}</p>
-        <p style={{ margin: '0 0 8px' }}>🕘 Ish vaqti: {s.hours}</p>
-        {s.phone && <p style={{ margin: '0 0 8px' }}>📞 <a href={'tel:' + s.phone.replace(/\s/g, '')}>{s.phone}</a></p>}
-        <p style={{ margin: '0 0 12px' }}>💰 Har bir dona — {fmt(s.price)}, kamida {s.minQty} dona buyurtma.</p>
-        <button className="btn" onClick={() => openLink(s.mapUrl)}>📍 Xaritada ochish</button>
-      </div>
+      <h2 style={{ marginTop: 24 }}>Filiallarimiz</h2>
+      {menu.branches.map((b) => (
+        <div className="box" key={b.id} style={{ marginBottom: 12 }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 26 }}>{b.name}</h3>
+          {b.address && <p style={{ margin: '0 0 6px' }}>📍 {b.address}</p>}
+          {b.hours && <p style={{ margin: '0 0 6px' }}>🕘 {b.hours}</p>}
+          {b.phone && <p style={{ margin: '0 0 6px' }}>📞 <a href={'tel:' + b.phone.replace(/\s/g, '')}>{b.phone}</a></p>}
+          <button className="btn" style={{ marginTop: 8 }} onClick={() => openLink(b.mapUrl)}>📍 Xaritada ochish</button>
+        </div>
+      ))}
+      <p className="muted" style={{ textAlign: 'center' }}>💰 Har bir dona — {fmt(s.price)}, kamida {s.minQty} dona buyurtma.</p>
     </div>
   );
 }
