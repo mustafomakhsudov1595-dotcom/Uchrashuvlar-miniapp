@@ -197,6 +197,22 @@ async function igProfile(id) {
   } catch { return {}; }
 }
 
+// Tasdiqlash markazi uchun: egasi nomidan yuboriladigan javob QORALAMASI (egasi tasdiqlamaguncha yuborilmaydi)
+async function draftReply(st, lead) {
+  const c = await cfg(st);
+  c.ai = (await st.get('ig/ai', { type: 'json' })) || null;
+  try { const sm = require('./style'); c.styleTxt = sm.block(await sm.get(st)); } catch { c.styleTxt = ''; }
+  const lastU = [...lead.msgs].reverse().find((m) => m.r === 'u');
+  if (!lastU) return null;
+  const owner = { tz: 300, lang: 'uz', ai: c.ai };
+  const history = lead.msgs.slice(-12).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t.slice(0, 500) }));
+  if (history.length && history[history.length - 1].role === 'user') history.pop();
+  const sys = `${systemPrompt(c.about, c.mode, lead.src === 'tg' ? 'tg' : 'dm', '', c.styleTxt || '')}\n\nDRAFT MODE: you are writing the exact message the owner will review and then send in their own name to the customer's last message. Be concrete and genuinely helpful; do not say that the owner will reply later. If something needed to answer is missing (price, date, details), ask ONE short clarifying question or propose a short call. Output ONLY the message text.`;
+  const r = await ext.aiCall(owner, sys, lastU.t.slice(0, 1500), { auto: true, history, limit: IG_LIMIT });
+  await st.setJSON('ig/ai', owner.ai);
+  return r.text ? r.text.replace(/\[\[OPERATOR\]\]/gi, '').trim() : null;
+}
+
 /* ---------- xabarni qayta ishlash (webhook ham, sinov ham shu yerdan) ---------- */
 async function handleIncoming(st, c, senderId, text, opts = {}) {
   const now = Date.now();
@@ -454,4 +470,4 @@ async function remind(u, now) {
   return { dirty: false, sent: r.ok ? 1 : 0 };
 }
 
-module.exports = { handler: exports.handler, isVip, toggleVip, notifyVip, getLinks, cfg, getLead, saveLead, notifyOwner, onMessage, onCallback, remind, refreshToken, igToken, deleteLead, pruneLeads, isDeleteAsk, handleIncoming, classify, recentLeads, ACTS: ['igs', 'igt', 'iga', 'igx', 'igl', 'igr', 'igj', 'igo', 'igm', 'ign', 'igd', 'igu', 'igv', 'igvl', 'igvr', 'igp'] };
+module.exports = { handler: exports.handler, draftReply, igSend, leadName, systemPrompt, isVip, toggleVip, notifyVip, getLinks, cfg, getLead, saveLead, notifyOwner, onMessage, onCallback, remind, refreshToken, igToken, deleteLead, pruneLeads, isDeleteAsk, handleIncoming, classify, recentLeads, ACTS: ['igs', 'igt', 'iga', 'igx', 'igl', 'igr', 'igj', 'igo', 'igm', 'ign', 'igd', 'igu', 'igv', 'igvl', 'igvr', 'igp'] };

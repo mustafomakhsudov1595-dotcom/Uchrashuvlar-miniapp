@@ -27,11 +27,14 @@ function nextSubDue(x, today) {
   return c >= today ? c : null; // muddati oʻtgan — boshqa eslatma (subRem)
 }
 const clientLinks = async () => (await S.openStore({}).get('ig/clink', { type: 'json' }).catch(() => null)) || {};
-async function sendClient(lk, p, kind, over) {
-  const amount = S.money(S.owed(p)), nm = String(lk.name || '').split(' ')[0];
+function clientText(name, p, kind, over) {
+  const amount = S.money(S.owed(p)), nm = String(name || '').split(' ')[0];
   const when = kind === 'd3' ? `3 kundan keyin (${p.pdue})` : kind === 'd1' ? `ertaga (${p.pdue})` : kind === 'd0' ? 'bugun' : `${over} kun oldin edi (${p.pdue})`;
   const t = `Assalomu alaykum${nm ? `, ${nm}` : ''}! ${kind === 'o' ? 'Eslatma: ' : 'Eslatib qoʻyamiz: '}«${p.name}» loyihasi boʻyicha ${amount} soʻm toʻlov muddati ${when}. ${kind === 'o' ? 'Iltimos, imkon qadar tezroq toʻlab yuboring. ' : ''}Savollar boʻlsa yozing. Rahmat! — Impro It`;
-  const r = await require('./biz').sendAs(lk.conn, lk.chat, t);
+  return t;
+}
+async function sendClient(lk, p, kind, over) {
+  const r = await require('./biz').sendAs(lk.conn, lk.chat, clientText(lk.name, p, kind, over));
   return { ok: r.ok, error: r.description };
 }
 const kindOf = (d) => (d === 7 ? 'd7' : d === 3 ? 'd3' : d === 1 ? 'd1' : d === 0 ? 'd0' : '');
@@ -75,4 +78,4 @@ async function remind(u, now) {
   }
   return { dirty, sent };
 }
-module.exports = { remind, nextSubDue };
+module.exports = { remind, nextSubDue, clientText };
