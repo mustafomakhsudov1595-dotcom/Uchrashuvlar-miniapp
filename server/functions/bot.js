@@ -376,7 +376,7 @@ async function onMessage(st, m) {
   if (cmd && cmd !== '/yangi') u.state = null;
   if (!cmd && u.state && u.state.kind === 'p' && !text) { await send(chat, T.pleaseText); return S.saveUser(st, u); }
 
-  if (await team.onMessage(chat, u, cmd, st) || await pay.onMessage(chat, u, cmd, args, text) || await ig.onMessage(chat, u, cmd, args, text) || await health.onMessage(chat, u, cmd) || await wsm.onMessage(chat, u, cmd, args, text) || await tasksm.onMessage(chat, u, cmd, args, text) || await acc.onMessage(chat, u, cmd, args, text) || await require('./notes').onMessage(chat, u, cmd, args, text) || await require('./write').onMessage(chat, u, cmd, args, text) || await require('./dir').onMessage(chat, u, cmd, args) || await insight.onMessage(chat, u, cmd) || await chatAi.onMessage(chat, u, cmd) || await msgs.onMessage(chat, u, cmd, args) || await svc.onMessage(chat, u, cmd, args, text) || await ext.onMessage(chat, u, cmd, args, text) || await fin.onMessage(chat, u, cmd, args, text) || await proj.onMessage(chat, u, cmd, args, text)) { await S.saveUser(st, u); return null; }
+  if (await team.onMessage(chat, u, cmd, st) || await pay.onMessage(chat, u, cmd, args, text) || await ig.onMessage(chat, u, cmd, args, text) || await health.onMessage(chat, u, cmd) || await wsm.onMessage(chat, u, cmd, args, text) || await tasksm.onMessage(chat, u, cmd, args, text) || await acc.onMessage(chat, u, cmd, args, text) || await require('./style').onMessage(chat, u, cmd, args, text) || await require('./notes').onMessage(chat, u, cmd, args, text) || await require('./write').onMessage(chat, u, cmd, args, text) || await require('./dir').onMessage(chat, u, cmd, args) || await insight.onMessage(chat, u, cmd) || await chatAi.onMessage(chat, u, cmd) || await msgs.onMessage(chat, u, cmd, args) || await svc.onMessage(chat, u, cmd, args, text) || await ext.onMessage(chat, u, cmd, args, text) || await fin.onMessage(chat, u, cmd, args, text) || await proj.onMessage(chat, u, cmd, args, text)) { await S.saveUser(st, u); return null; }
 
   if (cmd === '/start') {
     if (args.startsWith('j_')) await joinInvite(chat, st, u, from, args.slice(2));
@@ -458,6 +458,7 @@ async function onCallback(st, q) {
   else if (acc.ACTS.includes(act)) { toast = await acc.onCallback(ctx, u, act, a); }
   else if (wsm.ACTS.includes(act)) { toast = await wsm.onCallback(ctx, u, act, a, b); }
   else if (tasksm.ACTS.includes(act)) { toast = await tasksm.onCallback(ctx, u, act, a); }
+  else if (require('./style').ACTS.includes(act)) { toast = await require('./style').onCallback(ctx, u, act, a); }
   else if (require('./notes').ACTS.includes(act)) { toast = await require('./notes').onCallback(ctx, u, act, a, b); }
   else if (require('./write').ACTS.includes(act)) { toast = await require('./write').onCallback(ctx, u, act, a, b); }
   else if (chatAi.ACTS.includes(act)) { toast = await chatAi.onCallback(ctx, u, act, a); }
@@ -547,6 +548,7 @@ exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 200, body: 'ok' };
   const secret = process.env.WEBHOOK_SECRET;
   if (secret && event.headers['x-telegram-bot-api-secret-token'] !== secret) return { statusCode: 401, body: 'unauthorized' };
+  const t0 = Date.now();
   try {
     const up = JSON.parse(event.body || '{}');
     const st = S.openStore(event);
@@ -562,5 +564,6 @@ exports.handler = async (event) => {
       if (ch) await S.tg('sendMessage', { chat_id: ch, text: '⚠️ Kichik nosozlik boʻldi. Iltimos, xabarni qayta yuboring.' });
     } catch { /* ignore */ }
   }
+  try { const perf = require('./perf'); perf.rec('msg', { ms: Date.now() - t0 }); await S.bg(perf.flush(S.openStore(event), false)); } catch { /* koʻrsatkich ixtiyoriy */ }
   return { statusCode: 200, body: 'ok' };
 };

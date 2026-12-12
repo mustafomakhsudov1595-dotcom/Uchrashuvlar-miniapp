@@ -13,6 +13,7 @@ async function notify(where, err) {
     if (now - last < 30 * 60000 || cnt >= 6) return;
     await st.set(key, now); await st.set(hourKey, cnt + 1);
     const text = `🚨 <b>Xato</b> · ${S.esc(where)}\n<code>${S.esc(msg)}</code>\n\n<i>${new Date(now + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} (UZ)</i>`;
+    try { const errs = (await st.get('health/errors', { type: 'json' })) || []; errs.unshift({ at: now, where: String(where).slice(0, 40), msg: msg.slice(0, 160) }); await st.setJSON('health/errors', errs.slice(0, 15)); } catch { /* jurnal ixtiyoriy */ }
     for (const id of S.adminIds()) await S.tg('sendMessage', { chat_id: id, text, parse_mode: 'HTML' });
   } catch (e) { console.error('alert', e.message); }
 }

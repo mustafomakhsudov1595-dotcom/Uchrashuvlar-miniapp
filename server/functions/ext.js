@@ -219,6 +219,7 @@ const MODELS = [
   { m: '@cf/openai/gpt-oss-120b', extra: { reasoning_effort: 'low' }, max: 1400 },
   { m: '@cf/mistralai/mistral-small-3.1-24b-instruct', max: 900 },
   { m: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', max: 900 },
+  { m: '@cf/meta/llama-4-scout-17b-16e-instruct', max: 900 }, // oxirgi zaxira
 ];
 const RULES = 'Never invent facts that were not given (phone numbers, addresses, prices, names, dates); if something is missing, leave it out or use a neutral placeholder like [telefon]. Write natural, fluent text the way a native speaker would, never a word-by-word translation.';
 const pickText = (out) => String((out && (out.response || (out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content) || out.result)) || '').trim();
@@ -238,17 +239,55 @@ async function aiCall(u, system, prompt, opts = {}) {
   if (u.ai.n >= (opts.limit || AI_LIMIT)) return { error: 'limit' };
   const langRule = opts.auto ? '' : ` Reply in ${LANGNAME[u.lang] || LANGNAME.uz}.`;
   const messages = [{ role: 'system', content: `${system}${langRule} Be concise and practical, no preface, no markdown symbols like ** or ##. ${RULES}` }, ...(opts.history || []), { role: 'user', content: opts.image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: opts.image } }] : prompt }];
-  for (const cfg of (opts.image ? VISION_MODELS : MODELS)) {
+  const chain = opts.image ? VISION_MODELS : MODELS, perf = require('./perf'), t0 = Date.now(), DEADLINE = 58000;
+  const bad = (globalThis.__aiBad = globalThis.__aiBad || {}); // model -> { f: ketma-ket xato, until }
+  // Ketma-ket xato qilgan model 3 daqiqaga chetlab oʻtiladi (hammasi shunday boʻlsa baribir urinib koʻramiz)
+  let order = chain.filter((c) => !(bad[c.m] && bad[c.m].until > t0));
+  if (!order.length) order = chain;
+  for (const [i, cfg] of order.entries()) {
+    const left = DEADLINE - (Date.now() - t0);
+    if (left < 4000) break;
+    const t1 = Date.now();
     try {
-      const out = await AI.run(cfg.m, { messages, max_tokens: cfg.max, temperature: 0.5, ...(cfg.extra || {}) });
+      const run = Promise.resolve().then(() => AI.run(cfg.m, { messages, max_tokens: cfg.max, temperature: 0.5, ...(cfg.extra || {}) }));
+      run.catch(() => {}); // kechikib kelgan xato yutiladi (unhandled rejection boʻlmasin)
+      let timer;
+      const out = await Promise.race([run, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), Math.min(i === 0 ? (globalThis.__aiT1 || 26000) : (globalThis.__aiT2 || 20000), left)); })]).finally(() => clearTimeout(timer));
       const text = cleanAi(pickText(out), u.lang);
-      if (!text || /^(analysis|reasoning)\b/i.test(text)) continue; // model oʻylashda toʻxtab qolgan — keyingisiga oʻtamiz
+      if (!text || /^(analysis|reasoning)\b/i.test(text)) throw new Error('empty'); // model oʻylashda toʻxtab qolgan — keyingisiga oʻtamiz
       u.ai.n += 1;
-      console.log('ai ok', cfg.m.split('/').pop(), text.length);
+      bad[cfg.m] = { f: 0, until: 0 };
+      perf.rec('ai', { ok: true, model: cfg.m.split('/').pop(), ms: Date.now() - t0, fb: cfg.m !== chain[0].m });
+      console.log('ai ok', cfg.m.split('/').pop(), text.length, `${Date.now() - t1}ms`);
       return { text: text.slice(0, 3800), model: cfg.m };
-    } catch (e) { console.error('ai', cfg.m, e.message); }
+    } catch (e) {
+      const b = bad[cfg.m] = bad[cfg.m] || { f: 0, until: 0 };
+      b.f += 1; if (b.f >= 3) b.until = Date.now() + 180000;
+      perf.rec('ai', { ok: false, model: cfg.m.split('/').pop() });
+      console.error('ai', cfg.m, e.message);
+    }
   }
+  perf.rec('ai', { ok: false, all: true });
+  await S.bg(require('./alert').notify('AI', new Error('Barcha AI modellar javob bermadi')));
   return { error: 'fail' };
+}
+// Salomatlik tekshiruvi: har modelga juda qisqa soʻrov. all=false — birinchi ishlagan modelda toʻxtaydi.
+async function probe(all) {
+  const AI = getAI(), res = [];
+  if (!AI) return res;
+  for (const cfg of MODELS) {
+    const t = Date.now();
+    try {
+      let timer;
+      const run = Promise.resolve().then(() => AI.run(cfg.m, { messages: [{ role: 'user', content: 'Reply with the single word: OK' }], max_tokens: 300, ...(cfg.extra || {}) }));
+      run.catch(() => {});
+      const out = await Promise.race([run, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 20000); })]).finally(() => clearTimeout(timer));
+      const ok = Boolean(pickText(out));
+      res.push({ m: cfg.m.split('/').pop(), ok, ms: Date.now() - t, err: ok ? '' : 'boʻsh javob' });
+      if (ok && !all) break;
+    } catch (e) { res.push({ m: cfg.m.split('/').pop(), ok: false, ms: Date.now() - t, err: String(e.message || e).slice(0, 80) }); }
+  }
+  return res;
 }
 async function aiRun(chat, u, system, prompt) {
   const P = S.Tof(u).p;
@@ -349,4 +388,4 @@ async function remind(u, now) {
   return { dirty, sent, slow };
 }
 
-module.exports = { aiCall, onMessage, onCallback, onDocument, remind, aiButtons, parseExpense, checkUrl, showExpenses, showGoal, buildBackup, ACTS: ['xl', 'xa', 'xp', 'xd', 'gl', 'gs', 'ml', 'mu', 'mx', 'mc', 'ai', 'ais', 'air'] };
+module.exports = { probe, aiCall, onMessage, onCallback, onDocument, remind, aiButtons, parseExpense, checkUrl, showExpenses, showGoal, buildBackup, ACTS: ['xl', 'xa', 'xp', 'xd', 'gl', 'gs', 'ml', 'mu', 'mx', 'mc', 'ai', 'ais', 'air'] };

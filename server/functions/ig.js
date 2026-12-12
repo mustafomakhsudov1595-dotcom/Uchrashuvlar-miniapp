@@ -91,7 +91,7 @@ function normPhone(raw) {
 }
 
 /* ---------- AI javob ---------- */
-function systemPrompt(about, mode = 'any', channel = 'dm', live = '') {
+function systemPrompt(about, mode = 'any', channel = 'dm', live = '', style = '') {
   const who = channel === 'tg'
     ? 'the personal virtual assistant of a busy person from Uzbekistan. You answer their private Telegram messages on their behalf while they are busy. You are a general, friendly assistant, NOT a sales bot'
     : 'the virtual Instagram Direct assistant of "Impro It", a small team in Uzbekistan that builds websites visible on Google, Telegram bots and Instagram promo videos';
@@ -110,7 +110,7 @@ Rules:
 - If asked whether you are a bot/AI, say honestly you are a virtual assistant and the owner can read the chat.
 - For medical, legal or financial questions give careful general information and suggest a specialist. Politely decline harmful or illegal requests.
 - If the person wants the owner personally or complains, say the owner will reply soon and add [[OPERATOR]] at the end.
-- Today is ${new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} (Uzbekistan time).${live ? `\n\nLIVE INTERNET DATA (use when relevant, never invent beyond it):\n${live}` : ''}`;
+- Today is ${new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} (Uzbekistan time).${live ? `\n\nLIVE INTERNET DATA (use when relevant, never invent beyond it):\n${live}` : ''}${style ? `\n\n${style}` : ''}`;
   return `You are ${who}.
 
 ${mode === 'work' ? '' : 'Background (mention it ONLY if the person asks what the owner does or clearly wants a website, Telegram bot or video; never open with it, never list services unprompted):\n'}Business facts (the ONLY facts you may state about the business, prices and contacts):
@@ -127,7 +127,7 @@ ${topics}
 - If asked whether you are a bot/AI, answer honestly that you are a virtual assistant and the owner will see the conversation.
 - For medical, legal or financial questions give only general, careful information and suggest a specialist. Politely decline harmful, illegal or abusive requests.
 - If the person wants the owner personally, complains, or asks something you cannot answer reliably, say the owner will reply soon and add the token [[OPERATOR]] at the very end.
-- Today is ${new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} (Uzbekistan time).${live ? `\n\nLIVE INTERNET DATA (use it when relevant, cite naturally, never invent beyond it):\n${live}` : ''}`;
+- Today is ${new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} (Uzbekistan time).${live ? `\n\nLIVE INTERNET DATA (use it when relevant, cite naturally, never invent beyond it):\n${live}` : ''}${style ? `\n\n${style}` : ''}`;
 }
 const LIVE_RE = /ob-?havo|havo harorat|kurs|dollar|valyuta|bitcoin|btc|yangilik|namoz|futbol|match|natija|bugun nima|погод|курс|новост|намаз|футбол|weather|exchange rate|rates?\b|news|score|prayer/i;
 async function aiReply(c, lead, text, channel = 'dm') {
@@ -139,7 +139,7 @@ async function aiReply(c, lead, text, channel = 'dm') {
   if (c.mode !== 'work' && LIVE_RE.test(text)) { // jonli maʼlumot: ob-havo, kurs, yangilik, namoz, sport
     try { const w = await require('./web').gather(owner, text, history.map((h) => ({ r: h.role === 'user' ? 'u' : 'a', t: h.content })), Date.now()); live = (w && w.block) || ''; } catch { /* ignore */ }
   }
-  const r = await ext.aiCall(owner, systemPrompt(c.about, c.mode, channel, live), text.slice(0, 1500), { auto: true, history, limit: IG_LIMIT });
+  const r = await ext.aiCall(owner, systemPrompt(c.about, c.mode, channel, live, c.styleTxt || ''), text.slice(0, 1500), { auto: true, history, limit: IG_LIMIT });
   c.ai = owner.ai;
   if (!r.text) return { error: r.error || 'fail' };
   const handoff = /\[\[OPERATOR\]\]/i.test(r.text);
@@ -222,6 +222,7 @@ async function handleIncoming(st, c, senderId, text, opts = {}) {
 
   let reply = null, ai = null;
   const muted = lead.muted && lead.muted > now;
+  if (c.on && !muted && !lead.spam && c.styleTxt === undefined) { try { const sm = require('./style'); c.styleTxt = sm.block(await sm.get(st)); } catch { c.styleTxt = ''; } }
   if (c.on && !muted && !lead.spam) {
     ai = await aiReply(c, lead, text, lead.src === 'tg' ? 'tg' : 'dm');
     if (ai.text) {
@@ -293,7 +294,7 @@ exports.handler = async (event) => {
         if (m.is_echo) { // jamoa Instagramdan oʻzi javob yozdi: AI 12 soat aralashmaydi
           const lead = await getLead(st, rcpt);
           if (lead && m.text && !lead.msgs.slice(-3).some((x) => x.r === 'b' && x.t.slice(0, 40) === m.text.slice(0, 40))) {
-            lead.msgs.push({ r: 'o', t: m.text.slice(0, 600), ts: Date.now() }); lead.muted = muteUntil(c); await saveLead(st, lead);
+            lead.msgs.push({ r: 'o', t: m.text.slice(0, 600), ts: Date.now() }); lead.muted = muteUntil(c); await saveLead(st, lead); await require('./style').add(st, m.text).catch(() => {});
           }
           continue;
         }
@@ -385,7 +386,7 @@ async function onMessage(chat, u, cmd, args, text) {
     const st = store(), l = await getLead(st, u.state.id); u.state = null;
     if (!l) { await send(chat, 'Lid topilmadi.'); return true; }
     const r = l.src === 'tg' ? await (async () => { const x = await require('./biz').sendAs(l.conn, l.chatId, text); return { ok: x.ok, error: x.description }; })() : await igSend(l.id, text);
-    if (r.ok) { l.msgs.push({ r: 'o', t: text.slice(0, 600), ts: Date.now() }); const c1 = await cfg(st); l.muted = muteUntil(c1); l.handoff = false; await saveLead(st, l); await send(chat, (l.src === 'tg' ? '✅ Telegramga yuborildi.' : '✅ Instagramga yuborildi.') + (c1.muteMin ? ` AI ${muteText(c1.muteMin)} aralashmaydi.` : ''), leadKb(l)); }
+    if (r.ok) { l.msgs.push({ r: 'o', t: text.slice(0, 600), ts: Date.now() }); const c1 = await cfg(st); await require('./style').add(st, text).catch(() => {}); l.muted = muteUntil(c1); l.handoff = false; await saveLead(st, l); await send(chat, (l.src === 'tg' ? '✅ Telegramga yuborildi.' : '✅ Instagramga yuborildi.') + (c1.muteMin ? ` AI ${muteText(c1.muteMin)} aralashmaydi.` : ''), leadKb(l)); }
     else await send(chat, `❌ Yuborilmadi: ${esc(r.error)}\n\n<i>Instagram faqat mijoz yozgandan keyin 24 soat ichida javob berishga ruxsat beradi.</i>`);
     return true;
   }

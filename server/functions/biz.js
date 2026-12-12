@@ -61,11 +61,13 @@ async function onMessage(st, m) {
   if (String(m.from.id) === conn.user) { // akkaunt egasi oʻzi yozdi: AI sozlangan vaqt (standart 1 soat) aralashmaydi
     const c0 = await ig.cfg(st);
     let l = await ig.getLead(st, leadId);
+    const own = String(m.text || m.caption || '');
+    if (l && own && l.msgs.slice(-4).some((x) => x.r === 'b' && x.t.slice(0, 40) === own.slice(0, 40))) return; // botning oʻz javobi (echo) — egasi yozgan deb hisoblanmasin
     if (!l && (m.text || m.caption)) { // egasi birinchi yozgan suhbat: mijoz javob bersa AI ham yangi lid deb aralashmasin
       const now = Date.now();
       l = { id: leadId, name: [m.chat.first_name, m.chat.last_name].filter(Boolean).join(' '), username: m.chat.username || '', src: 'tg', conn: conn.id, chatId: String(m.chat.id), first: now, last: now, intent: '', phone: '', hot: false, handoff: false, muted: 0, msgs: [], n: 0, spam: false };
     }
-    if (l && (m.text || m.caption)) { l.msgs.push({ r: 'o', t: String(m.text || m.caption).slice(0, 600), ts: Date.now() }); l.muted = c0.muteMin > 0 ? Date.now() + c0.muteMin * 60000 : 0; l.handoff = false; await ig.saveLead(st, l); }
+    if (l && (m.text || m.caption)) { l.msgs.push({ r: 'o', t: String(m.text || m.caption).slice(0, 600), ts: Date.now() }); l.muted = c0.muteMin > 0 ? Date.now() + c0.muteMin * 60000 : 0; l.handoff = false; await ig.saveLead(st, l); await require('./style').add(st, m.text || m.caption).catch(() => {}); }
     return;
   }
   if (m.from.is_bot) return;
