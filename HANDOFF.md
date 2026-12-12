@@ -79,3 +79,8 @@ Egasi chatda oʻzi yozsa AI shu chatda jim: `ig/cfg.muteMin` (15/60/240/720/0 da
 
 ## Direktor (haftalik tahlil va prognoz)
 `server/functions/dir.js`: dushanba 09:00 dan keyin (hafta ichida bir marta, KV `dir/<ws|id>`) haftalik hisobot: kirim/chiqim/foyda oʻtgan hafta bilan solishtirilgan, balans, bu haftadagi kutilayotgan/chiqadigan pul, kechikkanlar, hodimlar reytingi + AI tavsiyasi (AI ishlamasa qoida asosida). Buyruqlar: `/direktor` (hozir), `/prognoz [N] [narx]` (yil oxirigacha bashorat, oyiga N ta yangi loyiha).
+
+## Xotira daftari va Yozuv yordamchisi
+- `server/functions/notes.js`: `u.notes` (shaxsiy, 500 gacha, muhimlari saqlanadi). Yozish: "yozib qoʻy: ...", "... eslab qol", `/xotira <matn>`, ovoz bilan ham. Topish: "Anvar haqida nima yozgandim?" (kalit soʻz + AI faqat yozuvlar asosida), `/topish <soʻz>`. Roʻyxat/koʻrish/muhim/oʻchirish tugmalari (`nl nv np nd ndy na nq`). Vaqtli gap ("ertaga 15:00 ... eslab qol") va boshqa suhbat ichida (state) hijack qilinmaydi.
+- `server/functions/write.js`: `/matn` yoki tezkor "tuzat:/chiroyli qil:/rasmiy qil:/doʻstona qil:/qisqartir:/tarjima ruscha|inglizcha|oʻzbekcha: <matn>"; tugmalar `wr:<uslub>[:r]`; natija `<code>` ichida (bosib nusxalanadi). Asl matn `u.wr` (24 soat).
+- Zamonaviy deploy: ildizda `npm ci && npm run build` (dist kerak), keyin `npx wrangler deploy`.
