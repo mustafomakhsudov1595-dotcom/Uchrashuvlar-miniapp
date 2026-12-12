@@ -67,6 +67,7 @@ async function onMessage(st, m) {
       const now = Date.now();
       l = { id: leadId, name: [m.chat.first_name, m.chat.last_name].filter(Boolean).join(' '), username: m.chat.username || '', src: 'tg', conn: conn.id, chatId: String(m.chat.id), first: now, last: now, intent: '', phone: '', hot: false, handoff: false, muted: 0, msgs: [], n: 0, spam: false };
     }
+    if (m.text || m.caption) await require('./human').learn(st, leadId, String(m.text || m.caption)).catch(() => {});
     if (l && (m.text || m.caption)) { l.msgs.push({ r: 'o', t: String(m.text || m.caption).slice(0, 600), ts: Date.now() }); l.muted = c0.muteMin > 0 ? Date.now() + c0.muteMin * 60000 : 0; l.handoff = false; await ig.saveLead(st, l); await require('./style').add(st, m.text || m.caption).catch(() => {}); }
     return;
   }
@@ -98,13 +99,15 @@ async function onMessage(st, m) {
     if (ping) await ig.notifyVip(l, text, conn.chat);
     return;
   }
+  if (require('./human').isScam(text)) { await require('./human').onScam(st, m, conn, text); return; }
   const r = await ig.handleIncoming(st, c, leadId, text, { profile: { name: [m.from.first_name, m.from.last_name].filter(Boolean).join(' '), username: m.from.username || '' }, src: 'tg', conn: conn.id, chatId: String(m.chat.id) });
   if (r.reply && conn.can) {
-    const sent = await sendAs(conn.id, m.chat.id, r.reply);
+    const sent = await require('./human').sendHuman(conn.id, m.chat.id, r.reply);
     if (!sent.ok) await require('./alert').notify('Telegram Business javob', new Error(sent.description || 'xato'));
+    if (r.lead && r.lead.n % 4 === 0) await S.bg(require('./human').extract(st, c, r.lead).catch(() => {}));
   } else if (text === '[rasm/ovoz]' && c.on && !r.muted && conn.can) {
     await sendAs(conn.id, m.chat.id, 'Rahmat! Iltimos, savolingizni matn bilan yozing, yordam beramiz 🙂');
   }
-  if (r.isNew || r.becameHot || r.handoff || r.gotPhone) await ig.notifyOwner(c, r, conn.chat);
+  if (!(r.lead && r.lead.spam) && (r.isNew || r.becameHot || r.handoff || r.gotPhone)) await ig.notifyOwner(c, r, conn.chat);
 }
 module.exports = { onConnection, onMessage, sendAs, connections };

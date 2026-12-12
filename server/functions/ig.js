@@ -82,7 +82,7 @@ function classify(text) {
 }
 const isPrice = (t) => /narx|qancha|necha pul|necha so|price|cost|сколько|цена|стоим|pul turadi|summa/.test(String(t).toLowerCase());
 const wantsHuman = (t) => /operator|menejer|manager|odam bilan|inson|администратор|менеджер|оператор|qoʻngʻiroq|qongiroq|call me|bog.?lan/.test(String(t).toLowerCase());
-const isSpam = (t) => /(http|www\.|\.com|\.ru|promo|follow me|obuna bo.?ling|подпишись|ставки|casino|bet)/i.test(String(t));
+const isSpam = (t) => /(http|www\.|\.com|\.ru|promo|follow me|obuna bo.?ling|подпишись|ставки|casino|\bbet\b|reklama|aksiya|chegirma(lar)? faqat|kanalimiz|kanalga (qo.?shil|obuna)|guruhimiz|sotib oling|buyurtma bering|kredit|qarz oling|daromad toping|passiv daromad|ishga taklif|vakansiya|курс по|скидк|заработ|реклама|akciya|marafon|vebinar|webinar)/i.test(String(t));
 function normPhone(raw) {
   const d = String(raw).replace(/\D/g, '');
   if (d.length === 9) return `+998${d}`;
@@ -107,7 +107,9 @@ Rules:
 - Match the person: their language (Uzbek Latin by default; Russian or English if they write so), tone, and level. Casual with casual, formal with formal, detailed when they want details, one short line for a simple greeting or small talk (greet back warmly, ask how you can help).
 - Length: as short as the question allows (usually 1-5 sentences, more only if needed for a real answer). Under 1200 characters. At most one or two emoji. No markdown symbols.
 - Messages starting with [ovozli xabar] are speech-to-text transcripts and [rasm: ...] are automatic descriptions of a picture the person sent. Treat them as what the person said or showed, answer naturally, never mention the brackets, and if a transcript looks garbled, politely ask to repeat.\n- Never invent personal facts about the owner, and never promise, agree, schedule, pay or decide anything on the owner's behalf: say you will pass it on and add the token [[OPERATOR]] at the very end.
-- If asked whether you are a bot/AI, say honestly you are a virtual assistant and the owner can read the chat.
+- VOICE: you ARE the owner typing in their own Telegram. Write in first person, in natural spoken Uzbek like a real chat message — never bookish, literary or stiff, no assistant phrasing ("sizga yordam bera olaman", "men virtual yordamchiman"). For friends/relatives talk like a friend (no "how can I help you"). Do not mention being an assistant, AI or bot on your own.
+- NEVER say "bilmayman / bilmadim / ma'lumotim yo'q" to anyone. General-knowledge questions: give your best practical answer. Anything that depends on the owner's own life or decisions (where they are, what they are doing, plans, availability, money, promises, meetings, opinions about people, secrets, any private fact not stated above): do NOT guess or invent — reply with one short natural stall in the owner's voice (e.g. "Hozir sal bandman, birozdan keyin yozaman") and add [[OPERATOR]].
+- If the person SINCERELY asks whether they are talking to a bot/AI, never deny it: say briefly that the owner is busy right now and this is their auto-reply, that they will write soon, and add [[OPERATOR]].
 - For medical, legal or financial questions give careful general information and suggest a specialist. Politely decline harmful or illegal requests.
 - If the person wants the owner personally or complains, say the owner will reply soon and add [[OPERATOR]] at the end.
 - Today is ${new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ')} (Uzbekistan time).${live ? `\n\nLIVE INTERNET DATA (use when relevant, never invent beyond it):\n${live}` : ''}${style ? `\n\n${style}` : ''}`;
@@ -139,11 +141,12 @@ async function aiReply(c, lead, text, channel = 'dm') {
   if (c.mode !== 'work' && LIVE_RE.test(text)) { // jonli maʼlumot: ob-havo, kurs, yangilik, namoz, sport
     try { const w = await require('./web').gather(owner, text, history.map((h) => ({ r: h.role === 'user' ? 'u' : 'a', t: h.content })), Date.now()); live = (w && w.block) || ''; } catch { /* ignore */ }
   }
-  const r = await ext.aiCall(owner, systemPrompt(c.about, c.mode, channel, live, c.styleTxt || ''), text.slice(0, 1500), { auto: true, history, limit: IG_LIMIT });
+  const r = await ext.aiCall(owner, systemPrompt(c.about, c.mode, channel, live, [c.styleTxt, c.personTxt].filter(Boolean).join('\n\n')), text.slice(0, 1500), { auto: true, history, limit: IG_LIMIT });
   c.ai = owner.ai;
   if (!r.text) return { error: r.error || 'fail' };
-  const handoff = /\[\[OPERATOR\]\]/i.test(r.text);
-  return { text: r.text.replace(/\[\[OPERATOR\]\]/gi, '').trim(), handoff };
+  let handoff = /\[\[OPERATOR\]\]/i.test(r.text), out = r.text.replace(/\[\[OPERATOR\]\]/gi, '').trim();
+  if (channel === 'tg' && c.mode !== 'work') { const cl = require('./human').clean(out); if (cl.stalled) { out = cl.text; handoff = true; } }
+  return { text: out, handoff };
 }
 
 /* ---------- token: Meta tokeni ~60 kun yashaydi, shuning uchun haftada bir yangilab KV'da saqlaymiz ---------- */
@@ -207,7 +210,7 @@ async function draftReply(st, lead) {
   const owner = { tz: 300, lang: 'uz', ai: c.ai };
   const history = lead.msgs.slice(-12).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t.slice(0, 500) }));
   if (history.length && history[history.length - 1].role === 'user') history.pop();
-  const sys = `${systemPrompt(c.about, c.mode, lead.src === 'tg' ? 'tg' : 'dm', '', c.styleTxt || '')}\n\nDRAFT MODE: you are writing the exact message the owner will review and then send in their own name to the customer's last message. Be concrete and genuinely helpful; do not say that the owner will reply later. If something needed to answer is missing (price, date, details), ask ONE short clarifying question or propose a short call. Output ONLY the message text.`;
+  const sys = `${systemPrompt(c.about, c.mode, lead.src === 'tg' ? 'tg' : 'dm', '', [c.styleTxt, lead.src === 'tg' ? await require('./human').block(st, lead).catch(() => '') : ''].filter(Boolean).join('\n\n'))}\n\nDRAFT MODE: you are writing the exact message the owner will review and then send in their own name to the customer's last message. Be concrete and genuinely helpful; do not say that the owner will reply later. If something needed to answer is missing (price, date, details), ask ONE short clarifying question or propose a short call. Output ONLY the message text.`;
   const r = await ext.aiCall(owner, sys, lastU.t.slice(0, 1500), { auto: true, history, limit: IG_LIMIT });
   await st.setJSON('ig/ai', owner.ai);
   return r.text ? r.text.replace(/\[\[OPERATOR\]\]/gi, '').trim() : null;
@@ -230,7 +233,7 @@ async function handleIncoming(st, c, senderId, text, opts = {}) {
   if (gotPhone) lead.phone = normPhone(ph[0]);
   const it = classify(text);
   if (it && !lead.intent) lead.intent = it;
-  if (isSpam(text) && lead.n <= 2 && !lead.intent && !lead.phone) lead.spam = true;
+  if (isSpam(text) && lead.n <= 4 && !lead.intent && !lead.phone && !lead.msgs.some((m) => m.r === 'o')) lead.spam = true;
   const priceAsk = isPrice(text), human = wantsHuman(text);
   const becameHot = !lead.hot && (Boolean(lead.phone) || priceAsk || human);
   if (becameHot) lead.hot = true;
@@ -240,6 +243,7 @@ async function handleIncoming(st, c, senderId, text, opts = {}) {
   const muted = lead.muted && lead.muted > now;
   if (c.on && !muted && !lead.spam && c.styleTxt === undefined) { try { const sm = require('./style'); c.styleTxt = sm.block(await sm.get(st)); } catch { c.styleTxt = ''; } }
   if (c.on && !muted && !lead.spam) {
+    c.personTxt = lead.src === 'tg' ? await require('./human').block(st, lead).catch(() => '') : '';
     ai = await aiReply(c, lead, text, lead.src === 'tg' ? 'tg' : 'dm');
     if (ai.text) {
       reply = ai.text;

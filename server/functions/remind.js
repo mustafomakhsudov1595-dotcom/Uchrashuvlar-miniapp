@@ -58,8 +58,9 @@ async function processUser(u, now) {
   const tkr = await tasksm.remind(u, now);
   const dr = await require('./dir').remind(u, now).catch((e) => { console.error('dir', e.message); return { dirty: false, sent: 0 }; });
   const cr = await require('./center').remind(u, now).catch((e) => { console.error('center', e.message); return { dirty: false, sent: 0 }; });
+  const hr = await require('./human').remind(u, now).catch((e) => { console.error('human', e.message); return { dirty: false, sent: 0 }; });
   const ir = await ig.remind(u, now).catch((e) => { console.error('ig', e.message); return { dirty: false, sent: 0 }; });
-  return { dirty: dirty || pr.dirty || fr.dirty || er.dirty || sr.dirty || pr2.dirty || inr.dirty || tkr.dirty, sent: sent + pr.sent + fr.sent + er.sent + sr.sent + pr2.sent + inr.sent + ir.sent + tkr.sent + dr.sent + cr.sent, slow: Boolean(er.slow) };
+  return { dirty: dirty || pr.dirty || fr.dirty || er.dirty || sr.dirty || pr2.dirty || inr.dirty || tkr.dirty, sent: sent + pr.sent + fr.sent + er.sent + sr.sent + pr2.sent + inr.sent + ir.sent + tkr.sent + dr.sent + cr.sent + hr.sent, slow: Boolean(er.slow) };
 }
 
 exports.handler = async (event) => {

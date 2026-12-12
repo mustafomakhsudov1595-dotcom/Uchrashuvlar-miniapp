@@ -102,3 +102,13 @@ Egasi chatda oʻzi yozsa AI shu chatda jim: `ig/cfg.muteMin` (15/60/240/720/0 da
 - `run()` va `apg` ichida `autopilot()` yoqilgan turdagi xavfsiz ishlarni `approve(st,id,{auto:true})` bilan yuboradi; qolganlari odatdagidek tasdiqqa tushadi. Kuniga ≤10 ta/tur. 3 ketma-ket yuborish xatosi → shu tur oʻchadi + ogohlantirish.
 - Xavfsizlik (`safeItem`): lead — handoff/VIP/spam emas, matn ≤600 belgi, narx/summa/chegirma/kafolat soʻzlari yoʻq (`RISKY`), mijoz hali javob kutayotgan (ctx.ts mos); chase — ulangan mijozga; nudge — faqat `tg`.
 - bot.js: center callback endi `(ctx,u,act,a,b)`; `/help` ga `/avtopilot` qoʻshilgan.
+
+## 🎭 Egasidek gaplashish (human.js)
+- **Har odamga alohida murojaat**: `ig/pp/<leadId>` — egasi shu odamga yozgan xabarlar (≤14) va sen/siz sanogʻi. `block(st,lead)` promptga: ADDRESS (sen / siz / nomaʼlum → ikkalasidan qochadi), egasining haqiqiy xabarlari, faktlar. Eski suhbatdan ham orqaga oʻrganadi. biz.js egasi yozganda `human.learn`.
+- **Xotira**: har 4-xabarda `extract()` AI orqali shaxsiy faktlar (oila, sana, reja) + `rel` ajratadi, ≤25 ta.
+- **Qoidalar (ig.js general prompt)**: egasi nomidan birinchi shaxsda, oddiy ogʻzaki oʻzbekcha; «bilmayman» yoʻq (`human.clean` filtri → «Hozir sal bandman…» + [[OPERATOR]]); egasiga bogʻliq narsalarda oʻylab topmaydi; chin dildan «bot misiz?» deb soʻralsa inkor qilmaydi.
+- **Inson ritmi**: `sendHuman` — «yozmoqda…» (business sendChatAction) + matn uzunligiga qarab 1.4–9 soniya kechikish (`globalThis.__noDelay` testda oʻchiradi).
+- **Firibgarlik**: `isScam` (karta/SMS-kod/parol/pul oʻtkazish/yutuq/shubhali havola) → bot jim, egasiga ⚠️ ogohlantirish (30 daq.da 1 marta).
+- **Spam/reklama**: kengaytirilgan `isSpam`, spam lid uchun egasiga xabar yoʻq.
+- **Sanalar**: «23-yanvar Alining tugʻilgan kuni» (oddiy matn) yoki `/sana`. `ig/dates`; kuni 09:00 da (cron `human.remind`) AI egasining uslubida tabrik yozib, Business orqali oʻzi yuboradi, egasiga hisobot. Suhbat topilmasa matn egasiga yuboriladi.
+- 8-band (muhim odamlar) — `/muhim` (VIP) orqali egasi oʻzi belgilaydi.
