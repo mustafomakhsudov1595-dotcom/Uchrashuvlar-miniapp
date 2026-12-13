@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Smart Pro reklama v2</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;background:#000;overflow:hidden;font-family:'Inter',Arial,sans-serif;color:#fff}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;transform-origin:50% 45%;
+ background:radial-gradient(ellipse at 50% 40%,#04313a 0%,#021a1f 45%,#000 100%)}
+canvas{position:absolute;inset:0;pointer-events:none}
+.beam{position:absolute;width:900px;height:3000px;left:50%;top:50%;margin:-1500px 0 0 -450px;
+ background:linear-gradient(90deg,transparent,rgba(25,227,240,.16),transparent);filter:blur(30px)}
+.scene{position:absolute;inset:0;opacity:0}
+.c{position:absolute;left:0;width:1080px;text-align:center;padding:0 40px;white-space:nowrap}
+.sl{display:inline-block;opacity:0;font-weight:900;letter-spacing:-3px;line-height:.95;text-transform:uppercase}
+.w{display:inline-block;opacity:0}
+.tx{background:linear-gradient(180deg,#fff 0%,#c8fbff 38%,#19e3f0 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cy{background:linear-gradient(180deg,#bffbff 0%,#19e3f0 55%,#00a9ba 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.red{color:#ff4766}
+.tag{font-weight:800;letter-spacing:10px;font-size:34px;color:#4ee9f5;text-transform:uppercase}
+/* phone */
+.phone{position:absolute;left:340px;top:90px;width:400px;height:820px;transform-style:preserve-3d}
+.face{position:absolute;inset:0;border-radius:80px;padding:11px;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+ background:linear-gradient(145deg,#e9f4f6,#6f8a90 28%,#c9dde0 52%,#43595e 78%,#bfd3d6);
+ box-shadow:0 0 150px rgba(25,227,240,.45),0 50px 90px #000}
+.face.back{transform:rotateY(180deg)}
+.screen{position:relative;width:100%;height:100%;border-radius:70px;overflow:hidden;
+ background:radial-gradient(circle at 78% 88%,#14c9d6 0%,#065a66 28%,#021b20 62%),#000}
+.screen:before{content:"";position:absolute;left:-40%;top:25%;width:180%;height:30%;border-radius:50%;border-top:3px solid rgba(120,245,255,.35);transform:rotate(-14deg)}
+.island{position:absolute;top:22px;left:50%;margin-left:-62px;width:124px;height:36px;border-radius:20px;background:#000}
+.clock{position:absolute;top:150px;width:100%;text-align:center;font-size:150px;font-weight:300;letter-spacing:-4px}
+.date{position:absolute;top:118px;width:100%;text-align:center;font-size:26px;font-weight:600;color:#bff6fb}
+.notif{position:absolute;left:28px;right:28px;bottom:90px;height:130px;border-radius:30px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);
+ display:flex;align-items:center;gap:18px;padding:0 20px;font-size:25px;font-weight:700;line-height:1.25}
+.notif i{flex:none;width:68px;height:68px;border-radius:18px;background:linear-gradient(135deg,#5ff2ff,#00a9ba);display:flex;align-items:center;justify-content:center}
+.notif small{display:block;font-weight:500;font-size:22px;color:#d4fbff}
+.bk{background:radial-gradient(circle at 25% 15%,#2fd3df 0%,#0a6a75 40%,#032a30 100%)}
+.cam{position:absolute;left:28px;top:28px;width:190px;height:190px;border-radius:48px;background:rgba(0,20,24,.45);border:2px solid rgba(255,255,255,.3)}
+.lens{position:absolute;width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a6f75 0%,#06161a 45%,#000 70%);border:5px solid #9fc0c6;box-shadow:inset 0 0 12px #000}
+.bklogo{position:absolute;bottom:260px;width:100%;text-align:center;font-size:38px;font-weight:900;letter-spacing:6px;color:rgba(255,255,255,.75)}
+/* beats */
+.beat{position:absolute;left:0;width:1080px;top:990px;opacity:0}
+.bic{width:120px;height:120px;margin:0 auto 20px;border-radius:50%;background:linear-gradient(135deg,#7ff6ff,#00b4c4);display:flex;align-items:center;justify-content:center;box-shadow:0 0 60px rgba(25,227,240,.8)}
+.bsub{font-size:48px;font-weight:600;color:#bfeff4;margin-top:26px;letter-spacing:-.5px}
+.dot{position:absolute;top:1740px;width:60px;height:10px;border-radius:5px;background:rgba(255,255,255,.2)}
+/* chat */
+.panel{position:absolute;left:60px;top:300px;width:960px;height:1130px;border-radius:56px;overflow:hidden;
+ background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:2px solid rgba(25,227,240,.4);box-shadow:0 0 90px rgba(25,227,240,.22);backdrop-filter:blur(8px)}
+.ph{height:140px;border-bottom:1.5px solid rgba(255,255,255,.12);display:flex;align-items:center;gap:26px;padding:0 40px;font-size:42px;font-weight:800}
+.av{width:90px;height:90px;border-radius:50%;background:url(../logo/smartpro-logo-teal.png) 50% 43%/156% auto no-repeat;border:3px solid #19e3f0}
+.ph small{display:block;font-size:26px;font-weight:600;color:#4ee9f5}
+.bub{position:absolute;max-width:700px;padding:30px 38px;font-size:42px;font-weight:600;line-height:1.25;border-radius:44px;opacity:0}
+.me{right:44px;background:linear-gradient(135deg,#19e3f0,#0092a6);color:#00181c;border-bottom-right-radius:12px}
+.bot{left:44px;background:rgba(255,255,255,.13);border:1.5px solid rgba(255,255,255,.2);border-bottom-left-radius:12px}
+.typ{left:44px;padding:30px 40px;display:flex;gap:12px}
+.typ b{width:20px;height:20px;border-radius:50%;background:#9be9f1;display:block}
+.cta{position:absolute;left:100px;width:880px;height:180px;border-radius:100px;display:flex;align-items:center;justify-content:center;overflow:hidden;
+ background:linear-gradient(135deg,#7ff6ff,#19e3f0 50%,#00a9ba);color:#001a1e;font-size:72px;font-weight:900;letter-spacing:-1px}
+.cta i{position:absolute;top:-20%;bottom:-20%;width:120px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transform:skewX(-20deg)}
+.pill{display:inline-block;padding:18px 36px;border-radius:60px;border:2px solid rgba(25,227,240,.6);background:rgba(25,227,240,.1);font-size:42px;font-weight:800;margin:0 10px}
+</style></head><body>
+<div id="stage">
+ <div class="beam" id="b1" style="transform:rotate(-32deg)"></div>
+ <div class="beam" id="b2" style="transform:rotate(-32deg);opacity:.6"></div>
+ <canvas id="cv" width="1080" height="1920"></canvas>
+
+ <!-- A1 -->
+ <div class="scene" data-in="0" data-out="0.8" data-f="0.05">
+  <div class="c" style="top:560px"><span class="sl tx" data-sl="0" style="font-size:222px">TALABA</span></div>
+  <div class="c" style="top:850px"><span class="sl cy" data-sl="0.12" style="font-size:222px">MISIZ?</span></div>
+ </div>
+ <!-- A2 -->
+ <div class="scene" data-in="0.8" data-out="1.7" data-f="0.05">
+  <div class="c" style="top:600px"><span class="sl tx" data-sl="0" style="font-size:270px;font-style:italic;text-transform:none">iPhone</span></div>
+  <div class="c" style="top:930px"><span class="sl cy" data-sl="0.14" style="font-size:90px">OLMOQCHIMISIZ?</span></div>
+ </div>
+ <!-- A3 -->
+ <div class="scene" data-in="1.7" data-out="2.7" data-f="0.05">
+  <div class="c" style="top:560px"><span class="sl red" data-sl="0" data-gl="1" style="font-size:196px">PULINGIZ</span></div>
+  <div class="c" style="top:810px"><span class="sl red" data-sl="0.12" data-gl="1" style="font-size:108px">YETMAYAPTIMI?</span></div>
+  <div class="c" style="top:1040px;font-size:54px;font-weight:700;color:#a5bcc0"><span class="w" data-d=".45">Boshlang'ich to'lov kerakmi?</span></div>
+ </div>
+ <!-- A4 number roll -->
+ <div class="scene" id="sA4" data-in="2.7" data-out="4.9" data-f="0.05">
+  <div class="c tag" style="top:470px"><span class="w" data-d="0">Boshlang'ich to'lov</span></div>
+  <div class="c" id="roll" style="top:620px"><span class="sl red" id="rollnum" data-sl="0" data-from="1" style="font-size:190px;letter-spacing:-4px">15 000 000</span></div>
+  <div class="c" id="zero" style="top:560px;opacity:0"><span class="sl cy" id="zeronum" style="font-size:600px;letter-spacing:-20px">0</span></div>
+  <div class="c" id="som" style="top:1180px"><span class="sl tx" id="somtxt" style="font-size:180px;opacity:0">SO'M</span></div>
+ </div>
+ <!-- Logo -->
+ <div class="scene" id="sL" data-in="4.9" data-out="7.6" data-f="0.05">
+  <img id="logo" src="../logo/smartpro-logo-teal.png" style="position:absolute;left:-110px;top:120px;width:1300px;-webkit-mask-image:radial-gradient(circle at 50% 47%,#000 40%,transparent 64%);mask-image:radial-gradient(circle at 50% 47%,#000 40%,transparent 64%)">
+  <div class="c" style="top:1290px"><span class="sl tx" data-sl=".55" data-from="1.5" style="font-size:150px;letter-spacing:-5px">YORDAM</span></div>
+  <div class="c" style="top:1430px"><span class="sl cy" data-sl=".7" data-from="1.5" style="font-size:150px;letter-spacing:-5px">BERADI</span></div>
+ </div>
+ <!-- Beats -->
+ <div class="scene" id="sB" data-in="7.6" data-out="17.6" data-f="0.1">
+  <div class="phone" id="phone">
+   <div class="face"><div class="screen"><div class="island"></div><div class="date">Dushanba, 13 dekabr</div><div class="clock">9:41</div>
+     <div class="notif" id="notif"><i><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#00181c" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i><span>Smart Pro<small>Arizangiz tasdiqlandi — oling!</small></span></div></div></div>
+   <div class="face back"><div class="screen bk" style="background:radial-gradient(circle at 25% 15%,#2fd3df 0%,#0a6a75 40%,#032a30 100%)"><div class="cam">
+      <div class="lens" style="left:14px;top:14px"></div><div class="lens" style="left:14px;top:100px"></div><div class="lens" style="left:100px;top:56px"></div></div>
+      <div class="bklogo">SMART PRO</div></div></div>
+  </div>
+  <div class="beat" data-b="0"><div class="bic"><svg class="ck" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="#00181c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" pathLength="1"/></svg></div>
+    <div class="c"><span class="sl cy" data-sl="0.05" style="font-size:230px;letter-spacing:-6px">0 SO'M</span></div><div class="c bsub" style="margin-top:250px"><span class="w" data-d=".35">boshlang'ich to'lovsiz</span></div></div>
+  <div class="beat" data-b="2.5"><div class="bic"><svg class="ck" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="#00181c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" pathLength="1"/></svg></div>
+    <div class="c"><span class="sl tx" data-sl="0.05" style="font-size:132px;letter-spacing:-4px">iCLOUD</span><span class="sl cy" data-sl="0.12" style="font-size:132px;letter-spacing:-4px;margin-left:28px">TOZA</span></div><div class="c bsub" style="margin-top:250px"><span class="w" data-d=".35">bloksiz, ishonchli telefon</span></div></div>
+  <div class="beat" data-b="5"><div class="bic"><svg class="ck" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="#00181c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" pathLength="1"/></svg></div>
+    <div class="c"><span class="sl tx" data-sl="0.05" style="font-size:150px;letter-spacing:-5px">QUTI</span><span class="sl cy" data-sl="0.12" style="font-size:150px;letter-spacing:-5px;margin-left:30px">BILAN</span></div><div class="c bsub" style="margin-top:250px"><span class="w" data-d=".35">to'liq komplekt holda topshiriladi</span></div></div>
+  <div class="beat" data-b="7.5"><div class="bic"><svg class="ck" width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="#00181c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" pathLength="1"/></svg></div>
+    <div class="c"><span class="sl cy" data-sl="0.05" style="font-size:176px;letter-spacing:-5px">12–24 OY</span></div><div class="c bsub" style="margin-top:250px"><span class="w" data-d=".35">bo'lib to'lash muddati</span></div></div>
+  <div class="dot" style="left:300px"></div><div class="dot" style="left:380px"></div><div class="dot" style="left:460px"></div><div class="dot" style="left:540px"></div>
+ </div>
+ <!-- Chat -->
+ <div class="scene" id="sC" data-in="17.6" data-out="22.4" data-f="0.25">
+  <div class="c" style="top:130px"><span class="sl tx" data-sl="0" data-from="1.4" style="font-size:112px;letter-spacing:-3px">BITTA XABAR —</span></div>
+  <div class="c" style="top:250px;font-size:0"></div>
+  <div class="panel" style="top:330px;height:1090px">
+   <div class="ph"><div class="av"></div><div>smartpro.uz<small>● onlayn</small></div></div>
+   <div class="bub me" data-pop="0.4" style="top:190px">Salom! Talabaman, iPhone olmoqchiman</div>
+   <div class="bub bot typ" data-typ="1.1,2.0" style="top:390px"><b></b><b></b><b></b></div>
+   <div class="bub bot" data-pop="2.0" style="top:390px">Assalomu alaykum! Boshlang'ich to'lovsiz, 12–24 oygacha bo'lib to'laysiz</div>
+   <div class="bub me" data-pop="3.0" style="top:690px">iCloud toza bo'ladimi?</div>
+   <div class="bub bot typ" data-typ="3.3,3.95" style="top:820px"><b></b><b></b><b></b></div>
+   <div class="bub bot" data-pop="3.95" style="top:820px">Ha! Quti bilan, iCloud bloksiz. Buyurtma beramizmi?</div>
+  </div>
+  <div class="c" style="top:1500px;font-size:56px;font-weight:700;color:#bfeff4"><span class="w" data-d="1.0">Javob — bir necha daqiqada</span></div>
+ </div>
+ <!-- CTA -->
+ <div class="scene" id="sT" data-in="22.4" data-out="99" data-f="0.2">
+  <div class="c" style="top:180px"><span class="sl tx" data-sl="0" data-from="1.7" style="font-size:150px;letter-spacing:-5px">BUYURTMA</span></div>
+  <div class="c" style="top:330px"><span class="sl tx" data-sl=".12" data-from="1.7" style="font-size:150px;letter-spacing:-5px">UCHUN</span></div>
+  <div class="c" style="top:490px"><span class="sl cy" data-sl=".26" data-from="1.7" style="font-size:168px;letter-spacing:-6px">DIRECT'GA</span></div>
+  <div class="c" style="top:660px"><span class="sl cy" data-sl=".4" data-from="1.7" style="font-size:168px;letter-spacing:-6px">YOZING</span></div>
+  <div class="c" id="arrow" style="top:900px"><span class="w" data-d=".9"><svg width="170" height="170" viewBox="0 0 24 24" fill="none" stroke="#19e3f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v16M5 12l7 8 7-8"/></svg></span></div>
+  <div class="cta" id="cta" style="top:1130px"><i id="cshine"></i><span class="w" id="ctatx" data-d="1.1">@smartpro.uz</span></div>
+  <div class="c" style="top:1400px"><span class="w pill" data-d="1.5">0 so'm</span><span class="w pill" data-d="1.65">iCloud toza</span><span class="w pill" data-d="1.8">12–24 oy</span></div>
+  <div class="c" style="top:1560px;font-size:46px;font-weight:600;color:#8fd9e0"><span class="w" data-d="2.1">Smart Pro — telefon muddatli to'lovga</span></div>
+ </div>
+ <canvas id="fx" width="1080" height="1920"></canvas>
+ <div id="flash" style="position:absolute;inset:0;background:#c8fbff;opacity:0;pointer-events:none"></div>
+</div>
+<script>
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const eo=x=>1-Math.pow(1-x,3);
+const eb=x=>{const c=1.5;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const nz=k=>{const s=Math.sin(k*12.9898)*43758.5453;return s-Math.floor(s)};
+let sd=777;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+const PT=Array.from({length:70},()=>({x:rnd()*1080,y:rnd()*1920,r:1+rnd()*3,sp:15+rnd()*50,ph:rnd()*6.28,a:.3+rnd()*.6}));
+const cv=document.getElementById('cv').getContext('2d'),fx=document.getElementById('fx').getContext('2d');
+const stage=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+const scenes=[...document.querySelectorAll('.scene')];
+const SLAMS=[0,.12,.8,.94,1.7,1.82,3.9,4.9,7.6,10.1,12.6,15.1,22.4,22.52];
+const RINGS=[[3.9,540,860],[4.9,540,760],[22.4,540,300]];
+const FLASH=[0,.8,1.7,3.9,4.9,7.6,22.4];
+let F=0;
+function slam(el,x,o){ // x local seconds since start
+  if(x<0){el.style.opacity=0;return}
+  const p=clamp(x/.2),from=+(el.dataset.from||1.9);
+  const sc=1+(from-1)*Math.pow(1-p,3);
+  const amp=(+(el.dataset.shake||16))*Math.exp(-x*9);
+  const dx=(nz(F*2.1)-.5)*2*amp,dy=(nz(F*3.7)-.5)*2*amp;
+  let ts='none',sk=0;
+  if(el.dataset.gl){const g=(Math.floor(F/4)%4===0)?1:0;const off=g?(nz(F)*22-6):0;ts=`${-off}px 0 #00e5ff, ${off}px 0 #ff2d55`;sk=g?(nz(F+5)-.5)*14:0;}
+  else if(x<.35){const off=14*Math.exp(-x*8);ts=`${-off}px 0 rgba(25,227,240,.9), ${off}px 0 rgba(255,60,100,.8)`}
+  el.style.opacity=1;el.style.transform=`translate(${dx}px,${dy}px) scale(${sc}) skewX(${sk}deg)`;
+  el.style.filter=`blur(${(1-p)*10}px)`;el.style.textShadow=ts;
+}
+function render(t){
+  F=Math.round(t*30);
+  // punch
+  let pu=0;for(const s of SLAMS){const d=t-s;if(d>=0&&d<.5)pu=Math.max(pu,Math.exp(-d*9))}
+  stage.style.transform=`scale(${1+.045*pu})`;
+  // background
+  cv.clearRect(0,0,1080,1920);
+  // floor grid
+  cv.save();cv.globalAlpha=.22;cv.strokeStyle='#19e3f0';cv.lineWidth=2;
+  const hz=1180,sp=((t*0.8)%1);
+  for(let k=0;k<14;k++){const z=(k+sp)/14;const y=hz+Math.pow(z,2.2)*740;cv.beginPath();cv.moveTo(0,y);cv.lineTo(1080,y);cv.globalAlpha=.05+.3*z;cv.stroke()}
+  cv.globalAlpha=.16;for(let i=-10;i<=10;i++){cv.beginPath();cv.moveTo(540+i*40,hz);cv.lineTo(540+i*330,1920);cv.stroke()}
+  cv.restore();
+  for(const p of PT){const y=((p.y-p.sp*t)%1920+1920)%1920,x=p.x+Math.sin(t*.7+p.ph)*26;
+    const a=p.a*(.6+.4*Math.sin(t*2+p.ph));const g=cv.createRadialGradient(x,y,0,x,y,p.r*4);
+    g.addColorStop(0,`rgba(130,250,255,${a})`);g.addColorStop(1,'rgba(25,227,240,0)');cv.fillStyle=g;cv.beginPath();cv.arc(x,y,p.r*4,0,6.28);cv.fill()}
+  $('b1').style.transform=`rotate(-32deg) translateX(${Math.sin(t*.4)*260-300}px)`;
+  $('b2').style.transform=`rotate(-32deg) translateX(${Math.cos(t*.3)*300+420}px)`;
+  // scenes
+  for(const sc of scenes){
+    const a=+sc.dataset.in,b=+sc.dataset.out,f=+sc.dataset.f,lt=t-a;
+    if(t<a||t>b){sc.style.opacity=0;continue}
+    sc.style.opacity=Math.min(clamp(lt/f),clamp((b-t)/f));
+    sc.querySelectorAll('.sl[data-sl]').forEach(el=>slam(el,lt-(+el.dataset.sl)));
+    sc.querySelectorAll('.w').forEach(w=>{const p=eo(clamp((lt-(+w.dataset.d))/.45));
+      w.style.opacity=p;w.style.transform=`translateY(${(1-p)*40}px) scale(${.94+.06*p})`;w.style.filter=`blur(${(1-p)*10}px)`});
+  }
+  // number roll scene
+  if(t>=2.7&&t<4.9){const lt=t-2.7,p=clamp(lt/1.1);let v=Math.round(15000000*Math.pow(1-p,2.2));
+    const txt=v.toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+    const rn=$('rollnum');rn.textContent=txt;
+    if(p<1){$('roll').style.opacity=1;$('zero').style.opacity=0;$('som').style.opacity=0;
+      const sk=nz(F)*6;rn.style.transform=`translate(${(nz(F*3)-.5)*14}px,${(nz(F*5)-.5)*10}px)`;rn.style.opacity=1;rn.style.textShadow=`${-6-sk}px 0 #00e5ff,${6+sk}px 0 #ff2d55`;rn.style.filter='none'}
+    else{$('roll').style.opacity=0;$('zero').style.opacity=1;$('som').style.opacity=1;
+      const zn=$('zeronum');slam(zn,t-3.9,{});const st=$('somtxt');slam(st,t-3.98,{})}
+    if(t<3.8){$('zero').style.opacity=0;$('som').style.opacity=0}
+    if(t>=3.8){$('roll').style.opacity=0;$('zero').style.opacity=1;$('som').style.opacity=1;const zn=$('zeronum');slam(zn,t-3.9,{});slam($('somtxt'),t-3.98,{});
+      if(t<3.9){zn.style.opacity=0;$('somtxt').style.opacity=0}}
+  }
+  // logo
+  if(t>=4.9&&t<7.6){const l=t-4.9,p=eo(clamp(l/.8));const im=$('logo');im.style.opacity=clamp(l/.15);im.style.transform=`scale(${1.5-.5*p}) rotate(${(1-p)*-8}deg)`;im.style.filter=`blur(${(1-p)*8}px)`}
+  // beats
+  if(t>=7.6&&t<17.6){
+    const q=t-7.6,ph=$('phone'),p=eb(clamp(q/.9));
+    ph.style.transform=`perspective(1700px) translateY(${(1-p)*500}px) scale(${1.0*p}) rotateY(${q*38-20}deg) rotateX(${Math.sin(q*.7)*5}deg)`;
+    const nf=$('notif');const np=eo(clamp((q-1.0)/.5));nf.style.opacity=np;nf.style.transform=`translateY(${(1-np)*40}px)`;
+    document.querySelectorAll('#sB .beat').forEach(bt=>{
+      const b=+bt.dataset.b,x=q-b;
+      if(x<0||x>2.5){bt.style.opacity=0;return}
+      bt.style.opacity=Math.min(1,clamp((2.5-x)/.15));
+      bt.querySelectorAll('.sl[data-sl]').forEach(el=>slam(el,x-(+el.dataset.sl)));
+      bt.querySelectorAll('.w').forEach(w=>{const pp=eo(clamp((x-(+w.dataset.d))/.4));w.style.opacity=pp;w.style.transform=`translateY(${(1-pp)*30}px)`});
+      const ic=bt.querySelector('.bic'),ip=eb(clamp(x/.35));ic.style.transform=`scale(${ip})`;
+      const ck=bt.querySelector('.ck path');const cp=clamp((x-.2)/.35);ck.style.strokeDasharray=1;ck.style.strokeDashoffset=1-cp;
+    });
+    const dots=document.querySelectorAll('#sB .dot');const cur=Math.min(3,Math.floor(q/2.5));
+    dots.forEach((d,i)=>{d.style.background=i<=cur?'#19e3f0':'rgba(255,255,255,.2)';d.style.boxShadow=i==cur?'0 0 20px #19e3f0':'none'});
+  }
+  // chat
+  if(t>=17.6&&t<22.4){const q=t-17.6;
+    document.querySelectorAll('#sC .bub').forEach(bb=>{
+      if(bb.dataset.pop){const x=q-(+bb.dataset.pop);if(x<0){bb.style.opacity=0;return}const p=eb(clamp(x/.3));bb.style.opacity=clamp(x/.1);
+        bb.style.transform=`scale(${.5+.5*p}) translateY(${(1-p)*30}px)`;bb.style.transformOrigin=bb.classList.contains('me')?'100% 100%':'0% 100%'}
+      else if(bb.dataset.typ){const [a,b]=bb.dataset.typ.split(',').map(Number);if(q<a||q>=b){bb.style.opacity=0;return}bb.style.opacity=1;bb.style.transform='none';
+        bb.querySelectorAll('b').forEach((d,i)=>{d.style.transform=`translateY(${-Math.abs(Math.sin(q*8-i*.7))*14}px)`;d.style.opacity=.5+.5*Math.abs(Math.sin(q*8-i*.7))})}
+    });
+  }
+  // CTA
+  if(t>=22.4){const c=t-22.4;const cta=$('cta');const k=Math.sin(c*5);
+    cta.style.transform=`scale(${1+.035*k})`;cta.style.boxShadow=`0 0 ${70+50*k}px rgba(25,227,240,.85)`;
+    $('cshine').style.left=((c*520)%1300-300)+'px';
+    $('arrow').style.transform=`translateY(${Math.abs(Math.sin(c*3.4))*28}px)`}
+  // fx: rings + speed lines
+  fx.clearRect(0,0,1080,1920);
+  for(const [t0,cx,cy] of RINGS){const d=t-t0;if(d>=0&&d<1){const p=eo(d);fx.strokeStyle=`rgba(120,250,255,${.9*(1-d)})`;fx.lineWidth=18*(1-d)+2;fx.beginPath();fx.arc(cx,cy,60+1300*p,0,6.28);fx.stroke();
+    if(d<.9){fx.strokeStyle=`rgba(25,227,240,${.5*(1-d)})`;fx.lineWidth=6;fx.beginPath();fx.arc(cx,cy,30+900*eo(d*1.1),0,6.28);fx.stroke()}}}
+  for(const s of [0,.8,1.7,3.9,4.9,22.4]){const d=t-s;if(d>=0&&d<.3){const a=.55*(1-d/.3);fx.strokeStyle=`rgba(190,252,255,${a})`;fx.lineWidth=4;
+    for(let i=0;i<46;i++){const ang=nz(i*3.3+s)*6.283,r0=330+nz(i+s)*200+d*900,r1=r0+260+nz(i*7)*420;fx.beginPath();fx.moveTo(540+Math.cos(ang)*r0,860+Math.sin(ang)*r0);fx.lineTo(540+Math.cos(ang)*r1,860+Math.sin(ang)*r1);fx.stroke()}}}
+  let fl=0;for(const k of FLASH){const d=t-k;if(d>=0&&d<.2)fl=Math.max(fl,.35*(1-d/.2))}
+  $('flash').style.opacity=fl;
+}
+window.render=render;render(0);
+</script></body></html>
