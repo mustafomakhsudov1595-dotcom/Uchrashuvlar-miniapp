@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a1458"/>
+      <stop offset="1" stop-color="#0f0a2e"/>
+    </linearGradient>
+    <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#ff5e62"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.75" cy="0.85" r="0.7">
+      <stop offset="0" stop-color="#7c3aed" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- icon: two interlocking chevrons -->
+  <g transform="translate(512 360)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="44">
+    <path d="M-110 -10 L-10 -100 L90 -10" stroke="url(#ac)"/>
+    <path d="M110 10 L10 100 L-90 10" stroke="#ffffff"/>
+  </g>
+  <text x="512" y="700" text-anchor="middle" font-family="Poppins, 'Montserrat', 'Segoe UI', Arial, sans-serif" font-size="170" font-weight="700" letter-spacing="-2">
+    <tspan fill="#ffffff">Smart </tspan><tspan fill="url(#ac)">Pro</tspan>
+  </text>
+  <rect x="392" y="750" width="240" height="10" rx="5" fill="url(#ac)" opacity="0.8"/>
+</svg>
