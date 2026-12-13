@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Smart Pro reklama</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;background:#030303;overflow:hidden;font-family:'Inter','Inter Display',Arial,sans-serif;color:#fff}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;
+ background:radial-gradient(ellipse at 50% 45%,#141210 0%,#070707 55%,#000 100%)}
+canvas,svg.bg{position:absolute;inset:0}
+.scene{position:absolute;inset:0;opacity:0}
+.w{display:inline-block;opacity:0}
+.c{position:absolute;left:0;width:1080px;text-align:center;padding:0 60px}
+.gold{background:linear-gradient(180deg,#fff1c9 0%,#f0c56e 35%,#b9822f 70%,#f3d58f 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.silver{background:linear-gradient(180deg,#fff 0%,#d8dce3 45%,#8d929b 75%,#e9ecf0 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1{font-weight:800;letter-spacing:-2px;line-height:1.05}
+.tag{font-weight:600;letter-spacing:14px;font-size:30px;color:#c9a35a;text-transform:uppercase}
+.chip{position:absolute;left:90px;width:900px;height:132px;border-radius:34px;display:flex;align-items:center;gap:30px;padding:0 40px;
+ background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.03));border:1.5px solid rgba(240,197,110,.45);
+ box-shadow:0 0 40px rgba(240,180,80,.12), inset 0 1px 0 rgba(255,255,255,.2);backdrop-filter:blur(6px);font-size:46px;font-weight:700}
+.chip.w{display:flex}
+.chip .ic{flex:none;width:68px;height:68px;border-radius:50%;background:linear-gradient(135deg,#f6d48a,#b9822f);display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(240,180,80,.6)}
+.chip small{display:block;font-size:28px;font-weight:500;color:#b8b3a8;margin-top:4px}
+.phone{position:absolute;left:340px;top:150px;width:400px;height:820px;border-radius:78px;padding:11px;
+ background:linear-gradient(145deg,#f1f2f4,#7b7f87 28%,#dcdee3 52%,#555961 78%,#cfd2d8);
+ box-shadow:0 0 140px rgba(230,170,70,.40),0 50px 90px #000;transform-style:preserve-3d}
+.screen{position:relative;width:100%;height:100%;border-radius:68px;overflow:hidden;background:#000;
+ background:radial-gradient(circle at 70% 85%,#a8742a 0%,#3a2710 28%,#0a0a0a 62%),#000}
+.island{position:absolute;top:22px;left:50%;margin-left:-62px;width:124px;height:36px;border-radius:20px;background:#000}
+.clock{position:absolute;top:150px;width:100%;text-align:center;font-size:150px;font-weight:300;letter-spacing:-4px}
+.date{position:absolute;top:118px;width:100%;text-align:center;font-size:26px;font-weight:500;color:#e8d5aa}
+.brand{position:absolute;bottom:120px;width:100%;text-align:center;font-size:44px;font-weight:800;letter-spacing:2px}
+.shine{position:absolute;top:-10%;bottom:-10%;width:140px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);transform:skewX(-18deg)}
+.cta{position:absolute;left:110px;width:860px;height:170px;border-radius:90px;display:flex;align-items:center;justify-content:center;gap:30px;
+ background:linear-gradient(135deg,#f6d48a,#c8923c 55%,#f3d58f);color:#1a1205;font-size:60px;font-weight:800}
+</style></head><body>
+<div id="stage">
+ <canvas id="cv" width="1080" height="1920"></canvas>
+ <svg class="bg" id="arcs" viewBox="0 0 1080 1920" width="1080" height="1920">
+  <defs>
+   <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe6ad" stop-opacity="0"/><stop offset=".5" stop-color="#f0c56e"/><stop offset="1" stop-color="#ffe6ad" stop-opacity="0"/></linearGradient>
+   <filter id="blur"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <g id="ringA" style="transform-origin:540px 900px"><circle cx="540" cy="900" r="500" fill="none" stroke="url(#g1)" stroke-width="5" stroke-dasharray="1500 1700" filter="url(#blur)"/><circle cx="540" cy="900" r="500" fill="none" stroke="url(#g1)" stroke-width="2.5" stroke-dasharray="1500 1700"/></g>
+  <g id="ringB" style="transform-origin:540px 900px"><circle cx="540" cy="900" r="640" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/><circle cx="540" cy="900" r="640" fill="none" stroke="url(#g1)" stroke-width="2" stroke-dasharray="700 3400"/></g>
+ </svg>
+
+ <!-- S1 -->
+ <div class="scene" data-in="0.1" data-out="3.3">
+  <div class="c tag" style="top:560px"><span class="w" data-d="0">Smart Pro</span></div>
+  <div class="c" style="top:660px"><h1 style="font-size:132px;white-space:nowrap"><span class="w silver" data-d=".25">Talabamisiz?</span></h1></div>
+  <div class="c" style="top:900px"><h1 style="font-size:118px"><span class="w gold" data-d=".9">iPhone</span> <br><span class="w gold" data-d="1.15">olmoqchimisiz?</span></h1></div>
+ </div>
+ <!-- S2 -->
+ <div class="scene" data-in="3.3" data-out="5.9">
+  <div class="c" style="top:640px"><h1 style="font-size:124px"><span class="w silver" data-d="0">Pulingiz</span><br><span class="w silver" data-d=".25">yetmayaptimi?</span></h1></div>
+  <div class="c" style="top:1130px;font-size:54px;color:#9a968c;font-weight:500"><span class="w" data-d="1.0">Boshlang'ich to'lov yo'q desak-chi?</span></div>
+ </div>
+ <div class="scene" data-in="5.9" data-out="7.4">
+  <div class="c" style="top:700px"><h1 style="font-size:130px"><span class="w silver" data-d="0">Endi bu</span><br><span class="w gold" data-d=".2">muammo emas!</span></h1></div>
+ </div>
+ <!-- S3 logo -->
+ <div class="scene" id="s3" data-in="7.4" data-out="11.3">
+  <img id="logo" src="../logo/smartpro-logo-black-gold.png" style="position:absolute;left:-60px;top:140px;width:1200px;height:1200px;-webkit-mask-image:radial-gradient(circle,#000 52%,transparent 70%);mask-image:radial-gradient(circle,#000 52%,transparent 70%)">
+  <div class="c" style="top:1360px"><h1 style="font-size:104px"><span class="w silver" data-d=".9">Smart Pro</span></h1></div>
+  <div class="c" style="top:1500px;font-size:62px;font-weight:600"><span class="w gold" data-d="1.3">yordam beradi</span></div>
+ </div>
+ <!-- S4 phone + benefits -->
+ <div class="scene" id="s4" data-in="11.3" data-out="19.9">
+  <div class="phone" id="phone"><div class="screen"><div class="island"></div><div class="date">Dushanba, 13 dekabr</div><div class="clock">9:41</div><div class="brand gold">SMART PRO</div><div class="shine" id="shine"></div></div></div>
+  <div class="chip w" data-d="0.5" style="top:1030px"><span style="display:flex;align-items:center;gap:30px"><span class="ic"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1a1205" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span><span class="gold">0 so'm</span> boshlang'ich to'lov</span></span></div>
+  <div class="chip w" data-d="2.2" style="top:1185px"><span style="display:flex;align-items:center;gap:30px"><span class="ic"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1a1205" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span>iCloud <span class="gold">toza</span> — bloksiz</span></span></div>
+  <div class="chip w" data-d="3.9" style="top:1340px"><span style="display:flex;align-items:center;gap:30px"><span class="ic"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1a1205" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span><span class="gold">Quti</span> bilan topshiriladi</span></span></div>
+  <div class="chip w" data-d="5.6" style="top:1495px"><span style="display:flex;align-items:center;gap:30px"><span class="ic"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1a1205" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span><span class="gold">12 va 24 oy</span>gacha bo'lib to'lang</span></span></div>
+ </div>
+ <!-- S5 -->
+ <div class="scene" id="s5" data-in="19.9" data-out="23.0">
+  <div class="c tag" style="top:430px"><span class="w" data-d="0">Muddatli to'lov</span></div>
+  <div class="c" style="top:520px"><h1 style="font-size:310px;letter-spacing:-10px;white-space:nowrap"><span class="w gold" data-d=".2">12</span><span class="w silver" data-d=".4" style="font-size:160px;letter-spacing:0"> | </span><span class="w gold" data-d=".6">24</span></h1></div>
+  <div class="c" style="top:1020px"><h1 style="font-size:150px"><span class="w silver" data-d="1.0">OYGACHA</span></h1></div>
+  <div class="c" style="top:1260px;font-size:64px;font-weight:600;color:#d8d3c6"><span class="w" data-d="1.5">Orzuingizdagi iPhone — bugunoq.</span></div>
+ </div>
+ <!-- S6 CTA -->
+ <div class="scene" id="s6" data-in="23.0" data-out="99">
+  <div class="c tag" style="top:330px"><span class="w" data-d="0">Smart Pro</span></div>
+  <div class="c" style="top:420px"><h1 style="font-size:100px"><span class="w silver" data-d=".2">Buyurtma uchun</span><br><span class="w gold" data-d=".45">Direct'ga yozing</span></h1></div>
+  <div class="c" id="arrow" style="top:850px"><span class="w" data-d=".9"><svg width="170" height="170" viewBox="0 0 24 24" fill="none" stroke="#f0c56e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5 13l7 7 7-7"/></svg></span></div>
+  <div class="cta" id="cta" style="top:1110px"><span class="w" data-d="1.2" style="display:flex;align-items:center;gap:26px">@smartpro.uz</span></div>
+  <div class="c" style="top:1370px;font-size:50px;font-weight:600;color:#cfc9b8"><span class="w" data-d="1.6">Telefon — muddatli to'lovga</span></div>
+  <div class="c" style="top:1470px;font-size:42px;font-weight:500;color:#8f8a7c"><span class="w" data-d="1.9">Talabalar uchun maxsus shartlar</span></div>
+ </div>
+ <div id="flash" style="position:absolute;inset:0;background:#fff3d6;opacity:0;pointer-events:none"></div>
+</div>
+<script>
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const easeOut=x=>1-Math.pow(1-x,3);
+const easeBack=x=>{const c=1.4;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+// deterministic particles
+let s=12345;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+const P=Array.from({length:90},()=>({x:rnd()*1080,y:rnd()*1920,r:1+rnd()*3.2,sp:12+rnd()*40,ph:rnd()*6.28,a:.25+rnd()*.6}));
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const scenes=[...document.querySelectorAll('.scene')];
+function render(t){
+  // particles
+  cx.clearRect(0,0,1080,1920);
+  for(const p of P){const y=((p.y-p.sp*t)%1920+1920)%1920;const x=p.x+Math.sin(t*.6+p.ph)*24;
+    const g=cx.createRadialGradient(x,y,0,x,y,p.r*4);const a=p.a*(.6+.4*Math.sin(t*2+p.ph));
+    g.addColorStop(0,`rgba(255,215,140,${a})`);g.addColorStop(1,'rgba(255,200,110,0)');cx.fillStyle=g;cx.beginPath();cx.arc(x,y,p.r*4,0,6.28);cx.fill();}
+  // rings
+  document.getElementById('ringA').style.transform=`rotate(${t*14}deg)`;
+  document.getElementById('ringB').style.transform=`rotate(${-t*9+40}deg)`;
+  document.getElementById('arcs').style.opacity=.55+.25*Math.sin(t*1.2);
+  for(const sc of scenes){
+    const a=+sc.dataset.in,b=+sc.dataset.out,lt=t-a;
+    if(t<a-.01||t>b+.01){sc.style.opacity=0;continue}
+    const fi=clamp(lt/.35),fo=clamp((b-t)/.35);
+    sc.style.opacity=Math.min(fi,fo);
+    sc.querySelectorAll('.w').forEach(w=>{
+      const d=+w.dataset.d;const p=easeOut(clamp((lt-d)/.6));
+      w.style.opacity=p;w.style.transform=`translateY(${(1-p)*50}px) scale(${.96+.04*p})`;w.style.filter=`blur(${(1-p)*12}px)`;
+    });
+  }
+  // logo scene
+  const l=t-7.4;if(l>=0&&l<4){const p=easeOut(clamp(l/1.2));const img=document.getElementById('logo');
+    img.style.opacity=p;img.style.transform=`scale(${1.25-.25*p}) rotate(${(1-p)*-6}deg)`;}
+  // phone
+  const q=t-11.3;if(q>=0&&q<8.6){const p=easeBack(clamp(q/.9));const ph=document.getElementById('phone');
+    ph.style.transform=`perspective(1500px) translateY(${(1-p)*400}px) scale(${.82*p+.0}) rotateY(${Math.sin(q*.9)*26}deg) rotateX(${Math.sin(q*.6)*5}deg)`;
+    document.getElementById('shine').style.left=((q*260)%1100-300)+'px';}
+  // 12|24 pulse
+  const r=t-19.9;if(r>=0&&r<3.2){document.getElementById('s5').style.transform=`scale(${1+.015*Math.sin(r*3)})`}
+  // CTA pulse + arrow bounce
+  const c=t-23;if(c>=0){const cta=document.getElementById('cta');cta.style.transform=`scale(${1+.035*Math.sin(c*4.2)})`;
+    cta.style.boxShadow=`0 0 ${60+40*Math.sin(c*4.2)}px rgba(240,180,80,.75)`;
+    document.getElementById('arrow').style.transform=`translateY(${Math.abs(Math.sin(c*3.2))*26}px)`;}
+  // flashes on cuts
+  let f=0;for(const k of [3.3,5.9,7.4,11.3,19.9,23.0]){const d=t-k;if(d>=0&&d<.25)f=Math.max(f,.22*(1-d/.25))}
+  document.getElementById('flash').style.opacity=f;
+}
+window.render=render;render(0);
+</script></body></html>
